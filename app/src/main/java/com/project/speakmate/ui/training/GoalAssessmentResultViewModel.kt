@@ -76,7 +76,10 @@ constructor(
     }
 
     fun retrySave() {
-        if (_uiState.value.isSaveFailed && !_uiState.value.isSaving) completionRepository.retrySave(attemptId)
+        val state = _uiState.value
+        if (!state.isSaveFailed || state.isSaving || !state.canRetrySave) return
+        _uiState.update { it.copy(isSaving = true) }
+        completionRepository.retrySave(attemptId)
     }
 
     fun retry() {
@@ -116,7 +119,7 @@ constructor(
                                     val result = mapCompletion(completion).copy(isSaved = true)
                                     _uiState.update {
                                         if (completion.attempt.result == AssessmentResult.PASS && !isReplay) {
-                                            result.copy(presentation = GoalAssessmentPresentation.PROCESSING)
+                                            result.copy(isReadingProgress = true)
                                         } else result
                                     }
                                     if (completion.attempt.result == AssessmentResult.PASS && !isReplay) {
@@ -154,7 +157,8 @@ constructor(
                                                         _uiState.update {
                                                             result.copy(
                                                                 presentation =
-                                                                    GoalAssessmentPresentation.PATH_COMPLETED
+                                                                    GoalAssessmentPresentation.PATH_COMPLETED,
+                                                                goalCount = path.goals.size
                                                             )
                                                         }
                                                     progress.currentGoalOrder > activity.goalIndex ->
@@ -164,7 +168,11 @@ constructor(
                                                                 nextGoalId =
                                                                     path.goals
                                                                         .getOrNull(activity.goalIndex + 1)
-                                                                        ?.goalId
+                                                                        ?.goalId,
+                                                                nextGoalTitle =
+                                                                    path.goals
+                                                                        .getOrNull(activity.goalIndex + 1)
+                                                                        ?.title.defaultEmpty()
                                                             )
                                                         }
                                                 }
@@ -175,10 +183,16 @@ constructor(
                                             throw cancelled
                                         } catch (_: Exception) {
                                             currentCoroutineContext().ensureActive()
+                                            val isSameUser =
+                                                try {
+                                                    authRepository.requireCurrentUserId() == uid
+                                                } catch (cancelled: CancellationException) {
+                                                    throw cancelled
+                                                } catch (_: Exception) {
+                                                    false
+                                                }
                                             _uiState.update {
-                                                if (runCatching { authRepository.requireCurrentUserId() }.getOrNull() ==
-                                                    uid)
-                                                    result.copy(hasLoadError = true)
+                                                if (isSameUser) result.copy(hasLoadError = true)
                                                 else GoalAssessmentResultUiState(isUnavailable = true)
                                             }
                                         }
@@ -210,6 +224,7 @@ constructor(
                     null -> GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE
                 },
             isReplay = isReplay,
+            level = checkNotNull(completion.training).targetLevel,
             feedback = if (evaluated != null) completion.attempt.feedbackSummary.defaultEmpty() else "",
             insufficientReason = (completion.outcome as? AssessmentOutcome.InsufficientEvidence)?.reason,
             resultActions =

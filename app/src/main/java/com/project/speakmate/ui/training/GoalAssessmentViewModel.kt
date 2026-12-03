@@ -169,6 +169,13 @@ constructor(
                             currentCoroutineContext().ensureActive()
                             check(authRepository.requireCurrentUserId() == uid && path.targetLevel == profile.level)
                             val index = path.goals.indexOfFirst { it.goalId == goalId }
+                            if (index == -1) {
+                                preparedUserId = null
+                                _uiState.update {
+                                    GoalAssessmentUiState(status = TrainingContentStatus.ERROR, isRemoved = true)
+                                }
+                                return@collectLatest
+                            }
                             val location = TrainingActivity.GoalAssessmentActivity(index)
                             if (!TrainingProgressRules.canOpen(path = path, progress = progress, activity = location)) {
                                 preparedUserId = null
@@ -215,6 +222,9 @@ constructor(
                                         },
                                     activity = activity,
                                     isReplay = isReplay,
+                                    goalNumber = index + 1,
+                                    goalCount = path.goals.size,
+                                    completedUnitCount = goal.units.size,
                                     isStarting = if (keepContentState) current.isStarting else false,
                                     isStartReady = if (keepContentState) current.isStartReady else false,
                                     activeCallActivity = if (shouldLockCall) activity else current.activeCallActivity,

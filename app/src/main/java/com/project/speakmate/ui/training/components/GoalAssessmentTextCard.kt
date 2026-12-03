@@ -13,10 +13,10 @@ import com.project.speakmate.ui.theme.DesignColor
 fun GoalAssessmentTextCard(title: String, text: String, isHighlighted: Boolean, modifier: Modifier = Modifier) {
     SpeakMateCard(
         modifier = modifier,
-        backgroundColor = if (isHighlighted) DesignColor.SecondaryButton else DesignColor.Surface,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        backgroundColor = if (isHighlighted) DesignColor.SurfaceContainer else DesignColor.Surface,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         TitleText(text = title)
-        DetailText(text = text, color = if (isHighlighted) DesignColor.Primary else DesignColor.Muted)
+        DetailText(text = text, color = DesignColor.Muted)
     }
 }

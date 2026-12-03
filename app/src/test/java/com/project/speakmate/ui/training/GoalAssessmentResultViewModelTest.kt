@@ -6,6 +6,8 @@ import com.project.speakmate.data.session.PracticeCompletionTestFixtures
 import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.PracticeCompletionState
+import com.project.speakmate.domain.model.PracticeSaveFailure
+import com.project.speakmate.domain.repository.AuthRepository
 import com.project.speakmate.domain.model.SpeakingCriteriaResult
 import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
@@ -15,6 +17,7 @@ import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.test.SavedStateHandleRule
 import com.project.speakmate.ui.training.state.GoalAssessmentPresentation
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -61,6 +64,7 @@ class GoalAssessmentResultViewModelTest {
         val state = createViewModel().uiState.value
         assertEquals(GoalAssessmentPresentation.NEXT_GOAL, state.presentation)
         assertEquals(training.path.goals[1].goalId, state.nextGoalId)
+        assertEquals(training.path.goals[1].title, state.nextGoalTitle)
         assertTrue(state.isSaved)
         assertEquals(PracticeCompletionTestFixtures.FEEDBACK, state.feedback)
     }
@@ -71,11 +75,16 @@ class GoalAssessmentResultViewModelTest {
         training.pathGate = CompletableDeferred()
         completion.state.value = PracticeCompletionState.Saved(GoalAssessmentTestFixtures.completion())
         runCurrent()
-        assertEquals(GoalAssessmentPresentation.PROCESSING, viewModel.uiState.value.presentation)
+        assertEquals(GoalAssessmentPresentation.REPLAY_COMPLETED, viewModel.uiState.value.presentation)
+        assertTrue(viewModel.uiState.value.isReadingProgress)
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertTrue(viewModel.uiState.value.criteria.isNotEmpty())
+        assertFalse(viewModel.uiState.value.canContinue)
         assertNull(viewModel.uiState.value.nextGoalId)
         training.pathGate?.complete(Unit)
         runCurrent()
         assertEquals(GoalAssessmentPresentation.NEXT_GOAL, viewModel.uiState.value.presentation)
+        assertFalse(viewModel.uiState.value.isReadingProgress)
     }
 
     @Test
@@ -88,6 +97,8 @@ class GoalAssessmentResultViewModelTest {
         completion.state.value = PracticeCompletionState.Saved(GoalAssessmentTestFixtures.completion(goalIndex = 1))
         val state = createViewModel(GoalAssessmentTestFixtures.arguments(goalIndex = 1)).uiState.value
         assertEquals(GoalAssessmentPresentation.PATH_COMPLETED, state.presentation)
+        assertEquals(training.path.goals.size, state.goalCount)
+        assertEquals(training.path.targetLevel, state.level)
         assertEquals(0, users.saveCalls)
     }
 
@@ -197,11 +208,94 @@ class GoalAssessmentResultViewModelTest {
         training.failure = IllegalStateException()
         val viewModel = createViewModel()
         assertTrue(viewModel.uiState.value.hasLoadError)
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertFalse(viewModel.uiState.value.isReadingProgress)
+        assertTrue(viewModel.uiState.value.criteria.isNotEmpty())
         training.failure = null
         viewModel.retry()
         runCurrent()
         assertEquals(GoalAssessmentPresentation.NEXT_GOAL, viewModel.uiState.value.presentation)
         assertTrue(completion.retriedIds.isEmpty())
+    }
+
+    @Test
+    fun terminalSaveFailuresKeepResultsAndCannotRetryTheSave() = runTest {
+        val viewModel = createViewModel()
+        val graded = GoalAssessmentTestFixtures.completion()
+        for (reason in listOf(
+            PracticeSaveFailure.ACCESS_DENIED,
+            PracticeSaveFailure.CONFLICT,
+            PracticeSaveFailure.INVALID_COMPLETION
+        )) {
+            completion.state.value = PracticeCompletionState.SaveFailed(completion = graded, reason = reason)
+            runCurrent()
+            val state = viewModel.uiState.value
+            assertFalse(state.canRetrySave)
+            assertFalse(state.canContinue)
+            assertFalse(state.isSaved)
+            assertEquals(PracticeCompletionTestFixtures.FEEDBACK, state.feedback)
+            assertTrue(state.criteria.isNotEmpty())
+            viewModel.retrySave()
+        }
+        assertTrue(completion.retriedIds.isEmpty())
+    }
+
+    @Test
+    fun savingReplayDoesNotClaimSavedResultsOrOpenAnotherGoal() = runTest {
+        completion.state.value = PracticeCompletionState.Saving(GoalAssessmentTestFixtures.completion())
+        val state = createViewModel(GoalAssessmentTestFixtures.arguments(isReplay = true)).uiState.value
+        assertTrue(state.isSaving)
+        assertTrue(state.isReplay)
+        assertFalse(state.isSaved)
+        assertFalse(state.canContinue)
+        assertNull(state.nextGoalId)
+        assertTrue(state.nextGoalTitle.isEmpty())
+        assertEquals(PracticeCompletionTestFixtures.FEEDBACK, state.feedback)
+    }
+
+    @Test
+    fun savingUnassessedSessionDoesNotClaimItIsAlreadyInHistory() = runTest {
+        val graded = GoalAssessmentTestFixtures.completion(
+            outcome = AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.NOT_ENOUGH_SPEECH)
+        )
+        completion.state.value = PracticeCompletionState.Saving(graded)
+        val viewModel = createViewModel()
+        assertEquals(GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE, viewModel.uiState.value.presentation)
+        assertTrue(viewModel.uiState.value.isSaving)
+        assertFalse(viewModel.uiState.value.isSaved)
+        completion.state.value = PracticeCompletionState.Saved(graded)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertFalse(viewModel.uiState.value.isSaving)
+        assertTrue(viewModel.uiState.value.canContinue)
+    }
+
+    @Test
+    fun cancellationDuringProgressFailureDoesNotBecomeUnavailable() = runTest {
+        training.failure = IllegalStateException()
+        completion.state.value = PracticeCompletionState.Saved(GoalAssessmentTestFixtures.completion())
+        val cancellableAuth = object : AuthRepository by auth {
+            override fun requireCurrentUserId(): String = throw CancellationException()
+        }
+        val state = createViewModel(authRepository = cancellableAuth).uiState.value
+        assertTrue(state.isSaved)
+        assertFalse(state.isUnavailable)
+        assertFalse(state.hasLoadError)
+    }
+
+    @Test
+    fun signOutDuringProgressReadCannotRestoreTheOldResult() = runTest {
+        training.pathGate = CompletableDeferred()
+        completion.state.value = PracticeCompletionState.Saved(GoalAssessmentTestFixtures.completion())
+        val viewModel = createViewModel()
+        assertTrue(viewModel.uiState.value.isReadingProgress)
+        auth.signedInUserId.value = null
+        runCurrent()
+        training.pathGate?.complete(Unit)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isUnavailable)
+        assertNull(viewModel.uiState.value.nextGoalId)
+        assertTrue(viewModel.uiState.value.criteria.isEmpty())
     }
 
     @Test
@@ -220,12 +314,15 @@ class GoalAssessmentResultViewModelTest {
         assertTrue(viewModel.uiState.value.isUnavailable)
     }
 
-    private fun createViewModel(arguments: SavedStateHandle = GoalAssessmentTestFixtures.arguments()) =
+    private fun createViewModel(
+        arguments: SavedStateHandle = GoalAssessmentTestFixtures.arguments(),
+        authRepository: AuthRepository = auth
+    ) =
         GoalAssessmentResultViewModel(
             savedStateHandle = arguments,
             completionRepository = completion,
             trainingRepository = training,
-            authRepository = auth,
+            authRepository = authRepository,
             userRepository = users
         )
             .also { store.put(GoalAssessmentTestFixtures.VIEW_MODEL_KEY, it) }

@@ -14,14 +14,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
+import com.project.speakmate.ui.components.button.PrimaryButton
+import com.project.speakmate.ui.components.button.SecondaryButton
 import com.project.speakmate.ui.components.header.BackAppBar
+import com.project.speakmate.ui.components.text.CaptionText
+import com.project.speakmate.ui.components.text.HeadingText
 import com.project.speakmate.ui.theme.DesignColor
-import com.project.speakmate.ui.training.components.GoalAssessmentCriteriaContent
-import com.project.speakmate.ui.training.components.GoalAssessmentFooter
-import com.project.speakmate.ui.training.components.GoalAssessmentOutcome
 import com.project.speakmate.ui.training.components.GoalAssessmentRequiredActions
 import com.project.speakmate.ui.training.components.GoalAssessmentTextCard
-import com.project.speakmate.ui.training.state.GoalAssessmentPresentation
 import com.project.speakmate.ui.training.state.GoalAssessmentUiState
 
 @Composable
@@ -34,7 +34,11 @@ fun GoalAssessmentScreen(
     scrollState: ScrollState = rememberScrollState(),
     noticeContent: @Composable () -> Unit = {}
 ) {
-    Column(modifier = modifier.fillMaxSize().background(DesignColor.Background)) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(DesignColor.Background)
+    ) {
         BackAppBar(title = stringResource(R.string.goal_assessment_header), onBack = onBack)
         Column(
             modifier =
@@ -42,30 +46,58 @@ fun GoalAssessmentScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(scrollState)
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 12.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            GoalAssessmentOutcome(
-                presentation = GoalAssessmentPresentation.INTRODUCTION,
-                title = state.title,
-                description = stringResource(R.string.goal_assessment_runtime_introduction, state.description)
+            CaptionText(
+                text = if (state.isReplay) {
+                    stringResource(R.string.goal_assessment_replay_eyebrow, state.goalNumber, state.goalCount)
+                } else {
+                    stringResource(
+                        R.string.goal_assessment_intro_eyebrow,
+                        state.goalNumber,
+                        state.goalCount,
+                        state.completedUnitCount
+                    )
+                }
             )
-            GoalAssessmentRequiredActions(state.requiredActions)
-            GoalAssessmentCriteriaContent(isIntroduction = true, isInsufficientEvidence = false)
+            HeadingText(text = state.title)
             GoalAssessmentTextCard(
-                title = stringResource(R.string.goal_assessment_introduction_feedback_title),
-                text = stringResource(R.string.goal_assessment_introduction_feedback),
+                title = stringResource(
+                    if (state.isReplay) R.string.goal_assessment_replay_introduction_title
+                    else R.string.goal_assessment_introduction_title
+                ),
+                text = stringResource(
+                    if (state.isReplay) R.string.goal_assessment_replay_introduction
+                    else R.string.goal_assessment_runtime_introduction,
+                    state.description
+                ),
+                isHighlighted = false
+            )
+            GoalAssessmentTextCard(
+                title = stringResource(R.string.goal_assessment_calculation_title),
+                text = stringResource(R.string.goal_assessment_calculation_actions, state.requiredActions.size),
                 isHighlighted = true
             )
+            GoalAssessmentRequiredActions(actions = state.requiredActions)
         }
         noticeContent()
-        GoalAssessmentFooter(
-            primaryText = stringResource(R.string.placement_start),
-            secondaryText = stringResource(R.string.goal_assessment_review_before_start),
-            onPrimaryAction = onStartAssessment,
-            onSecondaryAction = onReviewLessons,
-            isPrimaryEnabled = !state.isStarting
-        )
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            PrimaryButton(
+                text = stringResource(
+                    if (state.isReplay) R.string.goal_assessment_replay_action else R.string.goal_assessment_start
+                ),
+                onClick = onStartAssessment,
+                enabled = !state.isStarting
+            )
+            SecondaryButton(
+                text = stringResource(R.string.goal_assessment_review_before_start),
+                onClick = onReviewLessons
+            )
+        }
     }
 }

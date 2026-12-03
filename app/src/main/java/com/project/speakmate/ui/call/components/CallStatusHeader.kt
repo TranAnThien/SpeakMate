@@ -51,12 +51,20 @@ fun CallStatusHeader(
     goalTitle: String = "",
     isReplay: Boolean = false
 ) {
+    val isAssessmentCall = activityType == CallActivityType.INITIAL_PLACEMENT ||
+        activityType == CallActivityType.REASSESSMENT
     val headerTitle =
         if (activityType == CallActivityType.INITIAL_PLACEMENT) {
             stringResource(R.string.call_placement_title)
         } else if (activityType == CallActivityType.GOAL_ASSESSMENT) {
             stringResource(
                 if (isReplay) R.string.call_goal_assessment_replay_title else R.string.goal_assessment_header
+            )
+        } else if (activityType == CallActivityType.REASSESSMENT) {
+            rememberReassessmentCallTitle(
+                presentation = presentation,
+                activityIndex = activityIndex,
+                activityLevel = activityLevel
             )
         } else {
             title
@@ -69,7 +77,7 @@ fun CallStatusHeader(
     val pillBackground =
         when {
             showMutedStatus -> DesignColor.ErrorSurface
-            activityType == CallActivityType.INITIAL_PLACEMENT && presentation == CallPresentation.CONNECTING ->
+            isAssessmentCall && presentation == CallPresentation.CONNECTING ->
                 DesignColor.SuccessContainer
             presentation == CallPresentation.READY || presentation == CallPresentation.CONNECTING ->
                 DesignColor.SurfaceContainerHigh
@@ -85,7 +93,7 @@ fun CallStatusHeader(
     val pillDotColor =
         when {
             showMutedStatus -> DesignColor.Error
-            activityType == CallActivityType.INITIAL_PLACEMENT && presentation == CallPresentation.CONNECTING ->
+            isAssessmentCall && presentation == CallPresentation.CONNECTING ->
                 DesignColor.Success
             presentation == CallPresentation.READY || presentation == CallPresentation.CONNECTING ->
                 DesignColor.Outline
@@ -101,7 +109,7 @@ fun CallStatusHeader(
     val pillTextColor =
         when {
             showMutedStatus -> DesignColor.OnErrorContainer
-            activityType == CallActivityType.INITIAL_PLACEMENT && presentation == CallPresentation.CONNECTING ->
+            isAssessmentCall && presentation == CallPresentation.CONNECTING ->
                 DesignColor.OnSuccessContainer
             presentation == CallPresentation.READY || presentation == CallPresentation.CONNECTING ->
                 DesignColor.Muted
@@ -187,12 +195,17 @@ fun CallStatusHeader(
                         )
                     } else stringResource(R.string.call_placement_active_subtitle)
                     CallActivityType.REASSESSMENT ->
-                        if (activityIndex != null) stringResource(R.string.call_reassessment_subtitle, activityIndex)
-                        else stringResource(R.string.promotion_header)
+                        rememberReassessmentCallSubtitle(
+                            presentation = presentation,
+                            activityIndex = activityIndex,
+                            activityLevel = activityLevel
+                        )
                 }
             CaptionText(text = subtitle, color = DesignColor.Muted, textAlign = TextAlign.Center)
         }
-        if (!isCompact && activityType == CallActivityType.INITIAL_PLACEMENT && activityLevel != null) {
+        if (!isCompact && activityType == CallActivityType.REASSESSMENT) {
+            ReassessmentCallStep(activityIndex = activityIndex, activityLevel = activityLevel)
+        } else if (!isCompact && activityType == CallActivityType.INITIAL_PLACEMENT && activityLevel != null) {
             DetailText(
                 text = stringResource(
                     R.string.placement_task_label,
@@ -209,7 +222,7 @@ fun CallStatusHeader(
         } else if (!isCompact && activityLevel != null) {
             DetailText(text = stringResource(R.string.call_target_level, rememberSpeakingLevelLabel(activityLevel)))
         }
-        if (!isCompact && activityRole != null && activityType != CallActivityType.INITIAL_PLACEMENT) {
+        if (!isCompact && activityRole != null && !isAssessmentCall) {
             DetailText(
                 text =
                     stringResource(
@@ -234,7 +247,7 @@ fun CallStatusHeader(
             DetailText(text = statusText, style = DesignTypography.CallStatus, color = pillTextColor)
         }
         Spacer(Modifier.height(8.dp))
-        if (activityType == CallActivityType.INITIAL_PLACEMENT ||
+        if (isAssessmentCall ||
             (presentation != CallPresentation.READY && presentation != CallPresentation.CONNECTING)) {
             durationContent()
         }

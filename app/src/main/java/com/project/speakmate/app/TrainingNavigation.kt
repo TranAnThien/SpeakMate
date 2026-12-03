@@ -133,6 +133,7 @@ fun NavGraphBuilder.trainingNavigation(
             GoalAssessmentCallRoute(
                 isRetry = route.isRetry,
                 onBack = navController::popBackStack,
+                onReturnToPath = actions::returnToPath,
                 onCompleted = { attemptId, isReplay ->
                     if (navController.currentBackStackEntry == backStackEntry) {
                         navController.navigate(
@@ -165,6 +166,7 @@ fun NavGraphBuilder.trainingNavigation(
         } else {
             GoalAssessmentRoute(
                 onBack = navController::popBackStack,
+                onReturnToPath = actions::returnToPath,
                 onStartAssessment = {
                     if (navController.currentBackStackEntry == backStackEntry) {
                         navController.navigate(route.copy(isCalling = true))
@@ -203,7 +205,16 @@ fun NavGraphBuilder.trainingNavigation(
                 }
             },
             onReturnToPath = actions::returnToPath,
-            onReviewLessons = { actions.openGoal(route.goalId) }
+            onReviewLessons = { actions.openGoal(route.goalId) },
+            onViewSession = if (route.attemptId.isBlank()) null else {
+                {
+                    if (navController.currentBackStackEntry == backStackEntry) {
+                        navController.navigate(AppRoute.SessionDetail(attemptId = route.attemptId)) {
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            }
         )
     }
     composable<AppRoute.PathCompletion> {

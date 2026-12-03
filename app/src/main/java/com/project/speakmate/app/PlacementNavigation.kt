@@ -78,11 +78,12 @@ fun NavGraphBuilder.placementNavigation(actions: AppNavigationActions, navContro
                     onOpenPromotedPath = actions::returnToPath,
                     onHome = actions::returnToPath,
                     onOpenProfile = {
-                        if (navController.currentBackStackEntry == backStackEntry)
+                        if (navController.currentBackStackEntry == backStackEntry) {
+                            actions.returnToPath()
                             navController.navigate(AppRoute.Profile) {
-                                popUpTo<AppRoute.Reassessment> { inclusive = true }
                                 launchSingleTop = true
                             }
+                        }
                     }
                 )
             }
