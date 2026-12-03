@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
 import com.project.speakmate.ui.components.button.PrimaryButton
+import com.project.speakmate.ui.components.button.SecondaryButton
 import com.project.speakmate.ui.components.card.SpeakMateCard
 import com.project.speakmate.ui.components.header.BackAppBar
 import com.project.speakmate.ui.components.state.SpeakMateLoadingIndicator
@@ -42,7 +42,8 @@ fun PlacementIntroductionScreen(
     onSkipAssessment: () -> Unit,
     modifier: Modifier = Modifier,
     hasSaveFailed: Boolean = false,
-    isSaving: Boolean = false
+    isSaving: Boolean = false,
+    isStarting: Boolean = false
 ) {
     Column(modifier.fillMaxSize().background(DesignColor.Background)) {
         BackAppBar(stringResource(R.string.placement_title), onBack)
@@ -50,7 +51,7 @@ fun PlacementIntroductionScreen(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             CaptionText(
@@ -71,11 +72,8 @@ fun PlacementIntroductionScreen(
                     color = DesignColor.Muted
                 )
             }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(DesignColor.SurfaceContainer, RoundedCornerShape(16.dp))
-                    .padding(16.dp),
+            SpeakMateCard(
+                backgroundColor = DesignColor.SurfaceContainer,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TitleText(text = stringResource(R.string.assessment_estimate_heading))
@@ -104,22 +102,22 @@ fun PlacementIntroductionScreen(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 16.dp)
                 .padding(top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             PrimaryButton(
                 text = stringResource(R.string.placement_start),
                 onClick = onStartAssessment,
-                enabled = !isSaving
+                enabled = !isSaving && !isStarting,
+                isLoading = isStarting
             )
             if (isSaving) SpeakMateLoadingIndicator()
-            TextButton(onClick = onSkipAssessment, enabled = !isSaving, modifier = Modifier.fillMaxWidth()) {
-                DetailText(
-                    text = stringResource(if (isSaving) R.string.placement_saving else R.string.placement_later),
-                    style = DesignTypography.Button
-                )
-            }
+            SecondaryButton(
+                text = stringResource(if (isSaving) R.string.placement_saving else R.string.placement_later),
+                onClick = onSkipAssessment,
+                enabled = !isSaving && !isStarting
+            )
         }
     }
 }

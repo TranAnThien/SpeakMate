@@ -37,6 +37,7 @@ import com.project.speakmate.ui.placement.state.PlacementNextTask
 import com.project.speakmate.ui.placement.state.PlacementStatus
 import com.project.speakmate.ui.placement.state.PlacementStatusFlow
 import com.project.speakmate.ui.placement.state.PlacementStatusUiState
+import com.project.speakmate.ui.placement.components.PlacementTaskStatusContent
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.theme.DesignTypography
 import com.project.speakmate.utils.AppConstant
@@ -51,6 +52,18 @@ fun PlacementStatusScreen(
     onGoHome: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (state.flow == PlacementStatusFlow.PLACEMENT) {
+        PlacementTaskStatusContent(
+            state = state,
+            onBack = onBack,
+            onContinueAssessment = onContinueAssessment,
+            onRetryAssessment = onRetryAssessment,
+            onDeferAssessment = onDeferAssessment,
+            onGoHome = onGoHome,
+            modifier = modifier
+        )
+        return
+    }
     val isProcessing = state.status == PlacementStatus.PROCESSING || state.status == PlacementStatus.LOADING
     val isConfirmation = state.status == PlacementStatus.CONFIRMATION
     val canRetry = state.status == PlacementStatus.INSUFFICIENT_EVIDENCE || state.canRetryLoad

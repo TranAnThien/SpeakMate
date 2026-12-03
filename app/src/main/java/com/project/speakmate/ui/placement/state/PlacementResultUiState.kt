@@ -2,6 +2,7 @@ package com.project.speakmate.ui.placement.state
 
 import androidx.compose.runtime.Immutable
 import com.project.speakmate.domain.model.SpeakingLevel
+import com.project.speakmate.domain.model.AssessmentResult
 
 @Immutable
 data class PlacementResultUiState(
@@ -14,5 +15,6 @@ data class PlacementResultUiState(
     val isLowestLevelAssigned: Boolean = false,
     val isSavingResult: Boolean = false,
     val saveFailed: Boolean = false,
-    val isResultSaved: Boolean = false
+    val isResultSaved: Boolean = false,
+    val taskResult: AssessmentResult? = null
 )

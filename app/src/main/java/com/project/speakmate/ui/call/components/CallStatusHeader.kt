@@ -52,7 +52,9 @@ fun CallStatusHeader(
     isReplay: Boolean = false
 ) {
     val headerTitle =
-        if (activityType == CallActivityType.GOAL_ASSESSMENT) {
+        if (activityType == CallActivityType.INITIAL_PLACEMENT) {
+            stringResource(R.string.call_placement_title)
+        } else if (activityType == CallActivityType.GOAL_ASSESSMENT) {
             stringResource(
                 if (isReplay) R.string.call_goal_assessment_replay_title else R.string.goal_assessment_header
             )
@@ -67,6 +69,8 @@ fun CallStatusHeader(
     val pillBackground =
         when {
             showMutedStatus -> DesignColor.ErrorSurface
+            activityType == CallActivityType.INITIAL_PLACEMENT && presentation == CallPresentation.CONNECTING ->
+                DesignColor.SuccessContainer
             presentation == CallPresentation.READY || presentation == CallPresentation.CONNECTING ->
                 DesignColor.SurfaceContainerHigh
             presentation == CallPresentation.PROCESSING || presentation == CallPresentation.FINALIZING ->
@@ -81,6 +85,8 @@ fun CallStatusHeader(
     val pillDotColor =
         when {
             showMutedStatus -> DesignColor.Error
+            activityType == CallActivityType.INITIAL_PLACEMENT && presentation == CallPresentation.CONNECTING ->
+                DesignColor.Success
             presentation == CallPresentation.READY || presentation == CallPresentation.CONNECTING ->
                 DesignColor.Outline
             presentation == CallPresentation.PROCESSING || presentation == CallPresentation.FINALIZING ->
@@ -95,6 +101,8 @@ fun CallStatusHeader(
     val pillTextColor =
         when {
             showMutedStatus -> DesignColor.OnErrorContainer
+            activityType == CallActivityType.INITIAL_PLACEMENT && presentation == CallPresentation.CONNECTING ->
+                DesignColor.OnSuccessContainer
             presentation == CallPresentation.READY || presentation == CallPresentation.CONNECTING ->
                 DesignColor.Muted
             presentation == CallPresentation.PROCESSING || presentation == CallPresentation.FINALIZING ->
@@ -165,19 +173,42 @@ fun CallStatusHeader(
                             resolvedGoalTitle.ifBlank { stringResource(R.string.goal_assessment_header) }
                         }
                     }
-                    CallActivityType.INITIAL_PLACEMENT ->
-                        if (activityIndex != null) stringResource(R.string.call_placement_subtitle, activityIndex)
-                        else stringResource(R.string.placement_title)
+                    CallActivityType.INITIAL_PLACEMENT -> if (
+                        presentation == CallPresentation.CONNECTING && activityLevel != null
+                    ) {
+                        stringResource(
+                            when (activityRole) {
+                                PlacementRole.INITIAL, null -> R.string.call_placement_connecting_initial
+                                PlacementRole.PROBE -> R.string.call_placement_connecting_probe
+                                PlacementRole.CONFIRMATION -> R.string.call_placement_connecting_confirmation
+                            },
+                            activityLevel.name
+                        )
+                    } else stringResource(R.string.call_placement_active_subtitle)
                     CallActivityType.REASSESSMENT ->
                         if (activityIndex != null) stringResource(R.string.call_reassessment_subtitle, activityIndex)
                         else stringResource(R.string.promotion_header)
                 }
             CaptionText(text = subtitle, color = DesignColor.Muted, textAlign = TextAlign.Center)
         }
-        if (!isCompact && activityLevel != null) {
+        if (!isCompact && activityType == CallActivityType.INITIAL_PLACEMENT && activityLevel != null) {
+            DetailText(
+                text = stringResource(
+                    R.string.placement_task_label,
+                    activityLevel.name,
+                    stringResource(
+                        when (activityRole) {
+                            PlacementRole.INITIAL, null -> R.string.placement_role_initial
+                            PlacementRole.PROBE -> R.string.placement_role_probe
+                            PlacementRole.CONFIRMATION -> R.string.placement_role_confirmation
+                        }
+                    )
+                )
+            )
+        } else if (!isCompact && activityLevel != null) {
             DetailText(text = stringResource(R.string.call_target_level, rememberSpeakingLevelLabel(activityLevel)))
         }
-        if (!isCompact && activityRole != null) {
+        if (!isCompact && activityRole != null && activityType != CallActivityType.INITIAL_PLACEMENT) {
             DetailText(
                 text =
                     stringResource(
@@ -202,7 +233,8 @@ fun CallStatusHeader(
             DetailText(text = statusText, style = DesignTypography.CallStatus, color = pillTextColor)
         }
         Spacer(Modifier.height(8.dp))
-        if (presentation != CallPresentation.READY && presentation != CallPresentation.CONNECTING) {
+        if (activityType == CallActivityType.INITIAL_PLACEMENT ||
+            (presentation != CallPresentation.READY && presentation != CallPresentation.CONNECTING)) {
             durationContent()
         }
     }
