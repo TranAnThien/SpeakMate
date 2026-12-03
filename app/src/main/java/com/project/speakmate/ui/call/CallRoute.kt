@@ -1,12 +1,17 @@
 package com.project.speakmate.ui.call
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -35,6 +40,7 @@ fun CallRoute(
     shouldSavePractice: Boolean = true
 ) {
     val assessmentContext = activityContext as? CallActivityContext.Assessment
+    val trainingContext = activityContext as? CallActivityContext.Training
     val viewModel: CallViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val onExitRequested by rememberUpdatedState(onExit)
@@ -96,51 +102,79 @@ fun CallRoute(
         }
     }
 
-    val microphonePermission = state.microphonePermission
-    if (microphonePermission != null) {
-        MicrophonePermissionScreen(
-            state = microphonePermission,
-            onRequestPermission = permissionController.onRequestPermission,
-            onOpenSettings = permissionController.onOpenSettings,
-            onRecheckPermission = permissionController.onRequestStart,
-            onBack = permissionController.onDismissPermission,
-            onExit = viewModel::exitCall,
-            modifier = modifier
-        )
-    } else {
-        val shouldShowDuration = state.presentation != CallPresentation.READY
-        CallScreen(
-            state = state,
-            title = scenario.name,
-            activityIndex = assessmentContext?.step.default(state.activityIndex),
-            activityLevel = assessmentContext?.targetLevel,
-            activityRole = assessmentContext?.role,
-            onStartCall = permissionController.onRequestStart,
-            onReturnToPreparation = viewModel::exitCall,
-            onToggleMute = viewModel::toggleMute,
-            onEndCall = viewModel::requestEndCall,
-            onConfirmEndCall = viewModel::confirmEndCall,
-            onContinueCall = viewModel::dismissEndConfirmation,
-            onRetry = if (state.hasCompletionError) viewModel::retryCompletion else permissionController.onRequestStart,
-            onExit = viewModel::exitCall,
-            onOpenTranscript = viewModel::openTranscript,
-            onCloseTranscript = viewModel::closeTranscript,
-            onSelectTranscriptWord = viewModel::selectWord,
-            onCloseDictionary = viewModel::closeDictionary,
-            onPlayDictionaryWord = viewModel::playDictionaryWord,
-            onSaveDictionaryWord = viewModel::saveDictionaryWord,
-            modifier = modifier,
-            onResumeCall = viewModel::resumeCall,
-            onRetryDictionary = viewModel::retryLookup,
-            durationContent = {
-                if (shouldShowDuration) {
-                    CallLiveDuration(viewModel.durationLabel)
-                }
-            },
-            audioMeter = { meterModifier -> CallLiveAudioMeter(viewModel.audioLevel, meterModifier) },
-            onShowTitle = viewModel::showTitle,
-            onHideTitle = viewModel::hideTitle,
-            onStopDictionaryWord = viewModel::stopDictionaryWord
+    Box(modifier = Modifier.fillMaxSize()) {
+        val microphonePermission = state.microphonePermission
+        if (microphonePermission != null) {
+            MicrophonePermissionScreen(
+                state = microphonePermission,
+                onRequestPermission = permissionController.onRequestPermission,
+                onOpenSettings = permissionController.onOpenSettings,
+                onRecheckPermission = permissionController.onRecheckPermission,
+                onBack = permissionController.onDismissPermission,
+                modifier = modifier,
+                title = scenario.name
+            )
+        } else {
+            val shouldShowDuration =
+                state.presentation != CallPresentation.READY && state.presentation != CallPresentation.CONNECTING
+            val isAudioMeterActive =
+                !state.isMuted &&
+                    state.presentation != CallPresentation.READY &&
+                    state.presentation != CallPresentation.CONNECTING &&
+                    state.presentation != CallPresentation.PAUSED &&
+                    state.presentation != CallPresentation.RECONNECTING &&
+                    state.presentation != CallPresentation.FINALIZING &&
+                    state.presentation != CallPresentation.MICROPHONE_BLOCKED &&
+                    state.presentation != CallPresentation.PROCESSING
+            CallScreen(
+                state = state,
+                title = scenario.name,
+                activityIndex = assessmentContext?.step.default(state.activityIndex),
+                activityLevel = assessmentContext?.targetLevel,
+                activityRole = assessmentContext?.role,
+                goalNumber = trainingContext?.goalNumber ?: state.goalNumber,
+                goalTitle = trainingContext?.goalTitle?.ifBlank { state.goalTitle } ?: state.goalTitle,
+                isReplay = trainingContext?.isReplay ?: state.isReplay,
+                onReturnToPreparation = viewModel::exitCall,
+                onToggleMute = viewModel::toggleMute,
+                onEndCall = viewModel::requestEndCall,
+                onConfirmEndCall = viewModel::confirmEndCall,
+                onContinueCall = viewModel::dismissEndConfirmation,
+                onRetry =
+                    if (state.hasCompletionError) viewModel::retryCompletion else permissionController.onRequestStart,
+                onExit = viewModel::exitCall,
+                onOpenTranscript = viewModel::openTranscript,
+                onCloseTranscript = viewModel::closeTranscript,
+                onSelectTranscriptWord = viewModel::selectWord,
+                onShowTranscriptWordHint = viewModel::showTranscriptWordHint,
+                onCloseDictionary = viewModel::closeDictionary,
+                onPlayDictionaryWord = viewModel::playDictionaryWord,
+                onSaveDictionaryWord = viewModel::saveDictionaryWord,
+                modifier = modifier,
+                onResumeCall = viewModel::resumeCall,
+                onRetryDictionary = viewModel::retryLookup,
+                durationContent = {
+                    if (shouldShowDuration) {
+                        CallLiveDuration(viewModel.durationLabel)
+                    }
+                },
+                audioMeter = { meterModifier ->
+                    CallLiveAudioMeter(
+                        level = viewModel.audioLevel,
+                        isActive = isAudioMeterActive,
+                        modifier = meterModifier
+                    )
+                },
+                onShowTitle = viewModel::showTitle,
+                onHideTitle = viewModel::hideTitle,
+                onStopDictionaryWord = viewModel::stopDictionaryWord,
+                onOpenMicrophoneSettings = permissionController.onOpenSettings
+            )
+        }
+        CallPermissionNoticeRoute(
+            isNoticeReady = state.isSettingsUnavailableNoticeReady,
+            viewModel = viewModel,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)
         )
     }
 }
@@ -152,8 +186,8 @@ private fun CallLiveDuration(duration: StateFlow<String>) {
 }
 
 @Composable
-private fun CallLiveAudioMeter(level: StateFlow<Float>, modifier: Modifier) {
+private fun CallLiveAudioMeter(level: StateFlow<Float>, isActive: Boolean, modifier: Modifier) {
     val audioLevel = level.collectAsStateWithLifecycle()
     val readLevel = remember(audioLevel) { { audioLevel.value } }
-    CallAudioVisualizer(readLevel, modifier)
+    CallAudioVisualizer(readLevel = readLevel, modifier = modifier, isActive = isActive)
 }

@@ -31,7 +31,8 @@ fun GoalAssessmentScreen(
     onStartAssessment: () -> Unit,
     onReviewLessons: () -> Unit,
     modifier: Modifier = Modifier,
-    scrollState: ScrollState = rememberScrollState()
+    scrollState: ScrollState = rememberScrollState(),
+    noticeContent: @Composable () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize().background(DesignColor.Background)) {
         BackAppBar(title = stringResource(R.string.goal_assessment_header), onBack = onBack)
@@ -58,6 +59,7 @@ fun GoalAssessmentScreen(
                 isHighlighted = true
             )
         }
+        noticeContent()
         GoalAssessmentFooter(
             primaryText = stringResource(R.string.placement_start),
             secondaryText = stringResource(R.string.goal_assessment_review_before_start),

@@ -15,6 +15,7 @@ data class CallSessionState(
     val isUserSpeaking: Boolean = false,
     val isAiInterrupted: Boolean = false,
     val hasUserSpeech: Boolean = false,
+    val hasInterimOnlySpeech: Boolean = false,
     val outcome: CallOutcome? = null,
     val transcript: List<TranscriptMessage> = emptyList(),
     val interruption: CallInterruption? = null,
@@ -24,7 +25,11 @@ data class CallSessionState(
     val assessmentAudioDurationMillis: Long? = null,
     val hasReachedAssessmentAudioLimit: Boolean = false,
     val startedAtEpochMillis: Long? = null,
-    val pronunciationText: String = ""
+    val pronunciationText: String = "",
+    val hasMicrophoneRecoveryFailed: Boolean = false,
+    val hasMicrophoneRecoveryExpired: Boolean = false,
+    val hasNetworkRecoveredWhilePaused: Boolean = false,
+    val hasReachedTranscriptLimit: Boolean = false
 ) {
     val endedAtEpochMillis: Long?
         get() {

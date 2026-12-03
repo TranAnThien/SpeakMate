@@ -228,10 +228,39 @@ class LiveTranscriptAssemblerTest {
             assembler.appendAiText("x", true)
         }
         assembler.snapshot().let { assertEquals(MAX_MESSAGES, it.size) }
+        assertTrue(assembler.hasReachedTranscriptLimit)
 
         val single = LiveTranscriptAssembler()
         single.appendUserText("a".repeat(MAX_CONTENT_LENGTH + 10), false)
 
         assertEquals(MAX_CONTENT_LENGTH, single.snapshot().single().content.length)
+        assertTrue(single.hasReachedTranscriptLimit)
+    }
+
+    @Test
+    fun exactMessageAndContentLimitsDoNotReportMissingText() {
+        repeat(MAX_MESSAGES) {
+            assembler.appendAiText(text = "x", isFinished = true)
+        }
+        val single = LiveTranscriptAssembler()
+        single.appendUserText(text = "a".repeat(MAX_CONTENT_LENGTH), isFinished = false)
+
+        assertFalse(assembler.hasReachedTranscriptLimit)
+        assertFalse(single.hasReachedTranscriptLimit)
+    }
+
+    @Test
+    fun discardedTextReportsLimitEvenWhenSnapshotDoesNotChange() {
+        assembler.appendUserText(text = "a".repeat(MAX_CONTENT_LENGTH), isFinished = false)
+        val before = assembler.snapshot()
+
+        assembler.appendUserText(text = "b", isFinished = false)
+
+        assertEquals(before, assembler.snapshot())
+        assertTrue(assembler.hasReachedTranscriptLimit)
+        assembler.interruptOpenTurns()
+        assertTrue(assembler.hasReachedTranscriptLimit)
+        assertTrue(assembler.snapshot().single().isFinal)
+        assertFalse(LiveTranscriptAssembler().hasReachedTranscriptLimit)
     }
 }

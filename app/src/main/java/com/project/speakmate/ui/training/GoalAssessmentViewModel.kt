@@ -218,7 +218,8 @@ constructor(
                                     isStarting = if (keepContentState) current.isStarting else false,
                                     isStartReady = if (keepContentState) current.isStartReady else false,
                                     activeCallActivity = if (shouldLockCall) activity else current.activeCallActivity,
-                                    activeCallIsReplay = if (shouldLockCall) isReplay else current.activeCallIsReplay
+                                    activeCallIsReplay = if (shouldLockCall) isReplay else current.activeCallIsReplay,
+                                    goalTitle = goal.title
                                 )
                             }
                             if (shouldLockCall) this@launch.cancel()

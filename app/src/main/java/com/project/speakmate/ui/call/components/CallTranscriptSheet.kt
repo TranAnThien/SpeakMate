@@ -1,27 +1,15 @@
 package com.project.speakmate.ui.call.components
 
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,7 +20,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -40,16 +27,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.project.speakmate.R
 import com.project.speakmate.ui.call.state.CallDictionaryUiState
 import com.project.speakmate.ui.call.state.CallTranscriptMessageUiState
 import com.project.speakmate.ui.theme.DesignColor
-import com.project.speakmate.ui.theme.DesignTypography
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -66,10 +49,17 @@ fun CallTranscriptSheet(
     onRetryDictionary: () -> Unit,
     modifier: Modifier = Modifier,
     initialDictionaryAnchorTop: Dp = 0.dp,
-    onStopPronunciation: () -> Unit = {}
+    onStopPronunciation: () -> Unit = {},
+    hasReachedTranscriptLimit: Boolean = false,
+    hintWord: String? = null,
+    onShowWordHint: (String) -> Unit = {}
 ) {
     val visibleMessages = remember(messages) { messages.distinctBy { it.id } }
-    Surface(modifier.fillMaxSize(), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), color = DesignColor.Surface) {
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = DesignColor.SurfaceContainerLow
+    ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val sheetMaxHeight = maxHeight
             val density = LocalDensity.current
@@ -112,24 +102,18 @@ fun CallTranscriptSheet(
                     if (selection != null && selection.messageId == id && selection.selectionStart == start) anchor = bounds
                 }
             }
-            Column(Modifier.fillMaxSize().onGloballyPositioned { sheetPosition = it.positionInWindow() }) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.call_transcript_title), Modifier.weight(1f), style = DesignTypography.Title, color = DesignColor.Primary)
-                    IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_call_close), stringResource(R.string.call_transcript_close)) }
-                }
-                if (sheetMaxHeight > 360.dp) Text(stringResource(R.string.call_transcript_hint), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = DesignTypography.Detail, color = DesignColor.Muted)
-                if (visibleMessages.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Text(stringResource(R.string.call_transcript_empty), style = DesignTypography.Detail, color = DesignColor.Muted)
-                    }
-                } else LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(visibleMessages, key = { it.id }, contentType = { it.isUser }) { message ->
-                        CallTranscriptMessage(message, dictionary?.takeIf { it.messageId == message.id }, selectWord, onSelectionBoundsChanged = updateAnchor)
-                    }
-                }
-                if (hasNewMessages) TextButton(onClick = {
+            CallTranscriptContent(
+                messages = visibleMessages,
+                dictionary = dictionary,
+                listState = listState,
+                hasNewMessages = hasNewMessages,
+                hasReachedTranscriptLimit = hasReachedTranscriptLimit,
+                hintWord = hintWord,
+                onClose = onClose,
+                onSelectWord = selectWord,
+                onSelectionBoundsChanged = updateAnchor,
+                onShowWordHint = onShowWordHint,
+                onGoToLatest = {
                     onCloseDictionary()
                     isFollowing = true
                     hasNewMessages = false
@@ -139,8 +123,9 @@ fun CallTranscriptSheet(
                             listState.layoutInfo.visibleItemsInfo.lastOrNull()?.let { listState.scrollBy(it.size.toFloat()) }
                         }
                     }
-                }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.call_transcript_new_messages)) }
-            }
+                },
+                modifier = Modifier.fillMaxSize().onGloballyPositioned { sheetPosition = it.positionInWindow() }
+            )
             if (dictionary != null) {
                 val width = minOf(316.dp, (maxWidth - 32.dp).coerceAtLeast(0.dp))
                 val widthPx = with(density) { width.roundToPx() }

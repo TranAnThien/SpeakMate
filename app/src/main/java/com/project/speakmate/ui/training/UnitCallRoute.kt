@@ -49,7 +49,11 @@ fun UnitCallRoute(
             onCallFinished = { session ->
                 if (session.outcome == CallOutcome.CANCELLED) onCallCancelled() else onBack()
             },
-            activityContext = CallActivityContext.Training(callActivity),
+            activityContext =
+                CallActivityContext.Training(
+                    activityScenario = callActivity,
+                    isReplay = state.activeCallIsReplay
+                ),
             onPracticeCompleted = { attemptId -> onCompleted(attemptId, state.activeCallIsReplay) },
             modifier = modifier
         )

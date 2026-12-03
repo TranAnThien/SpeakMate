@@ -10,7 +10,7 @@ interface CallRepository {
 
     fun startCall(context: CallActivityContext)
     fun toggleMute()
-    fun setForeground(isForeground: Boolean)
+    fun setForeground(isForeground: Boolean, isMicrophoneSettingsOpen: Boolean = false)
     fun resumeCall()
     fun endCall()
     fun playPronunciation(text: String)

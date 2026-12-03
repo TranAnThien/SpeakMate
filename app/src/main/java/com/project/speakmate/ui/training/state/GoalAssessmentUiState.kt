@@ -15,5 +15,6 @@ data class GoalAssessmentUiState(
     val isStarting: Boolean = false,
     val isStartReady: Boolean = false,
     val activeCallActivity: TrainingActivityScenario? = null,
-    val activeCallIsReplay: Boolean = false
+    val activeCallIsReplay: Boolean = false,
+    val goalTitle: String = ""
 )

@@ -24,6 +24,9 @@ class LiveTranscriptAssembler {
     private var nextMessageId = 0L
     private var isAiOutputSuppressed = false
 
+    var hasReachedTranscriptLimit: Boolean = false
+        private set
+
     val hasOpenAiTurn: Boolean get() = openAi != null
 
     val hasOpenUserTurn: Boolean get() = openUser != null
@@ -94,7 +97,10 @@ class LiveTranscriptAssembler {
     }
 
     private fun openEntry(senderType: SenderType, index: Int): Entry? {
-        if (entries.size >= MAX_MESSAGES) return null
+        if (entries.size >= MAX_MESSAGES) {
+            hasReachedTranscriptLimit = true
+            return null
+        }
         val entry = Entry(MESSAGE_ID_PREFIX + nextMessageId++, senderType)
         entries.add(index.coerceIn(0, entries.size), entry)
         if (senderType == SenderType.USER) openUser = entry else openAi = entry
@@ -107,7 +113,10 @@ class LiveTranscriptAssembler {
             entry.text.setLength(0)
         }
         entry.text.append(text)
-        if (entry.text.length > MAX_CONTENT_LENGTH) entry.text.setLength(MAX_CONTENT_LENGTH)
+        if (entry.text.length > MAX_CONTENT_LENGTH) {
+            hasReachedTranscriptLimit = true
+            entry.text.setLength(MAX_CONTENT_LENGTH)
+        }
     }
 
     private fun keepPlayedText(entry: Entry, playedRatio: Float) {

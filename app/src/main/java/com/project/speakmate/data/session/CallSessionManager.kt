@@ -157,23 +157,35 @@ class CallSessionManager(
         }
     }
 
-    fun setForeground(isForeground: Boolean) {
+    fun setForeground(isForeground: Boolean, isMicrophoneSettingsOpen: Boolean = false) {
         if (!isForeground) revokeMedia()
         commands.trySend command@{
             this.isForeground = isForeground
             val current = session ?: return@command
             if (current.isFinalizing) return@command
             if (isForeground) {
-                if (hasPauseExpired()) finish(current, CallFailure.PAUSE_EXPIRED)
+                if (mutableSessionState.value.interruption != CallInterruption.MICROPHONE && hasPauseExpired())
+                    finish(current, CallFailure.PAUSE_EXPIRED)
                 return@command
             }
             when (mutableSessionState.value.state) {
                 CallState.CALLING -> finish(current)
-                CallState.ACTIVE -> pause(current)
+                CallState.ACTIVE ->
+                    pause(
+                        current = current,
+                        shouldKeepMicrophoneRecovery =
+                            isMicrophoneSettingsOpen &&
+                                mutableSessionState.value.interruption == CallInterruption.MICROPHONE
+                    )
                 CallState.PAUSED -> {
                     current.resumeJob?.cancel()
                     current.resumeJob = null
                     current.shouldResumeAfterReconnect = false
+                    if (!isMicrophoneSettingsOpen &&
+                        mutableSessionState.value.interruption == CallInterruption.MICROPHONE) {
+                        pause(current)
+                        return@command
+                    }
                     current.media.suspendMedia()
                     mutableSessionState.update { it.copy(isResuming = false) }
                 }
@@ -188,12 +200,12 @@ class CallSessionManager(
             val current = session ?: return@command
             val state = mutableSessionState.value
             if (state.state == CallState.ACTIVE && state.interruption == CallInterruption.MICROPHONE) {
-                if (isForeground &&
-                    isMediaCurrent(revision) &&
-                    !current.isFinalizing &&
-                    current.media.hasMicrophonePermission() &&
-                    !current.media.isMicrophoneSilenced())
+                if (!isForeground || !isMediaCurrent(revision) || current.isFinalizing) return@command
+                if (current.media.hasMicrophonePermission() && !current.media.isMicrophoneSilenced()) {
                     setMicrophoneSilenced(current = current, isSilenced = false)
+                } else {
+                    mutableSessionState.update { it.copy(hasMicrophoneRecoveryFailed = true) }
+                }
                 return@command
             }
             if (state.state != CallState.PAUSED ||
@@ -204,9 +216,15 @@ class CallSessionManager(
                 current.resumeJob?.isActive == true)
                 return@command
             current.mediaRevision = revision
+            val isMicrophoneRecovery = state.interruption == CallInterruption.MICROPHONE
+            if (isMicrophoneRecovery &&
+                (!current.media.hasMicrophonePermission() || current.media.isMicrophoneSilenced())) {
+                mutableSessionState.update { it.copy(hasMicrophoneRecoveryFailed = true) }
+                return@command
+            }
             val failure =
                 when {
-                    hasPauseExpired() -> CallFailure.PAUSE_EXPIRED
+                    !isMicrophoneRecovery && hasPauseExpired() -> CallFailure.PAUSE_EXPIRED
                     !current.media.hasMicrophonePermission() -> CallFailure.MICROPHONE_PERMISSION
                     else -> current.media.getConnectionFailure()
                 }
@@ -214,7 +232,7 @@ class CallSessionManager(
                 finish(current, failure)
                 return@command
             }
-            mutableSessionState.update { it.copy(isResuming = true) }
+            mutableSessionState.update { it.copy(isResuming = true, hasNetworkRecoveredWhilePaused = false) }
             val generation = ++current.audioGeneration
             current.resumeJob = current.scope.launch { resumeAudio(current, generation) }
         }
@@ -340,7 +358,13 @@ class CallSessionManager(
                 if (session !== current) return
                 startTimeout(current = current, delayMillis = RECONNECT_WINDOW_MILLIS, failure = CallFailure.NETWORK)
             }
-            mutableSessionState.update { it.copy(interruption = CallInterruption.NETWORK, isResuming = false) }
+            mutableSessionState.update {
+                it.copy(
+                    interruption = CallInterruption.NETWORK,
+                    isResuming = false,
+                    hasNetworkRecoveredWhilePaused = false
+                )
+            }
         }
         val remainingMillis =
             reconnectWindow.getRemainingMillis(
@@ -388,8 +412,11 @@ class CallSessionManager(
         current.timeoutJob?.cancel()
         current.disconnectedAtMillis = null
         current.reconnectAttempt = 0
-        mutableSessionState.update { it.copy(interruption = null) }
-        if (current.shouldResumeAfterReconnect && canOpenAudio(current)) {
+        val shouldResume = current.shouldResumeAfterReconnect && canOpenAudio(current)
+        mutableSessionState.update {
+            it.copy(interruption = null, hasNetworkRecoveredWhilePaused = !shouldResume)
+        }
+        if (shouldResume) {
             current.shouldResumeAfterReconnect = false
             openAudio(current)
             return
@@ -470,7 +497,7 @@ class CallSessionManager(
                 return
             }
         if (!canOpenAudio(current)) return
-        val failure = if (hasTurnBoundary) downlinkFailure else CallFailure.TIMEOUT
+        val failure = if (hasTurnBoundary) downlinkFailure else CallFailure.RESUME_TIMEOUT
         if (failure != null) finish(current, failure) else openAudio(current, enabledDownlinkGeneration = generation)
     }
 
@@ -523,7 +550,7 @@ class CallSessionManager(
             startTimeout(
                 current = current,
                 delayMillis = RESPONSE_TIMEOUT_MILLIS,
-                failure = CallFailure.TIMEOUT
+                failure = CallFailure.RESPONSE_TIMEOUT
             )
             current.speechEvidence.endSpeech(nowMillis())
         }
@@ -535,7 +562,7 @@ class CallSessionManager(
 
     private fun handleInputTranscription(current: CallSession, event: GeminiLiveEvent.InputTranscription) {
         if (session === current && mutableSessionState.value.startedAtMillis != null) {
-            current.speechEvidence.recordUserTranscript(event.text)
+            current.speechEvidence.recordUserTranscript(text = event.text, isFinished = event.isFinished)
             publishSpeechEvidence(current)
             current.transcript.appendUserText(event.text, event.isFinished)
             publishTranscript(current)
@@ -565,7 +592,11 @@ class CallSessionManager(
             current.timeoutJob?.cancel()
             mutableSessionState.update { it.copy(isProcessing = false) }
         } else if (content.hasModelTurn) {
-            startTimeout(current = current, delayMillis = RESPONSE_TIMEOUT_MILLIS, failure = CallFailure.TIMEOUT)
+            startTimeout(
+                current = current,
+                delayMillis = RESPONSE_TIMEOUT_MILLIS,
+                failure = CallFailure.RESPONSE_TIMEOUT
+            )
             mutableSessionState.update { it.copy(isProcessing = content.audio.isEmpty() && !it.isPlaying) }
         }
     }
@@ -608,7 +639,9 @@ class CallSessionManager(
             val activeAt = nowMillis()
             val activationFailure =
                 when {
-                    isResuming && hasPauseExpired() -> CallFailure.PAUSE_EXPIRED
+                    isResuming &&
+                        mutableSessionState.value.interruption != CallInterruption.MICROPHONE &&
+                        hasPauseExpired() -> CallFailure.PAUSE_EXPIRED
                     !isResuming && activeAt - current.callingAtMillis >= SETUP_TIMEOUT_MILLIS -> CallFailure.TIMEOUT
                     else -> current.media.getConnectionFailure()
                 }
@@ -669,19 +702,24 @@ class CallSessionManager(
                 current.media.finishAudioInput()
             }
             if (session !== current) return
-            mutableSessionState.update { it.copy(interruption = CallInterruption.MICROPHONE) }
+            mutableSessionState.update {
+                it.copy(interruption = CallInterruption.MICROPHONE, hasMicrophoneRecoveryFailed = false)
+            }
             current.microphoneJob?.cancel()
             current.microphoneJob =
                 current.scope.launch {
                     delay(MICROPHONE_WINDOW_MILLIS)
-                    finish(current, CallFailure.MICROPHONE_PERMISSION)
+                    if (session === current) {
+                        mutableSessionState.update { it.copy(hasMicrophoneRecoveryExpired = true) }
+                        finish(current, CallFailure.MICROPHONE_PERMISSION)
+                    }
                 }
             return
         }
         if (state.interruption != CallInterruption.MICROPHONE) return
         current.microphoneJob?.cancel()
         current.microphoneJob = null
-        mutableSessionState.update { it.copy(interruption = null) }
+        mutableSessionState.update { it.copy(interruption = null, hasMicrophoneRecoveryFailed = false) }
         if (shouldSendMicrophone(current)) runMediaOperation(current) { enableUplink(current, uplinkRevision.get()) }
     }
 
@@ -743,6 +781,10 @@ class CallSessionManager(
     private fun activate(current: CallSession, audioLevel: StateFlow<Float>, activeAt: Long) {
         if (mutableSessionState.value.startedAtMillis == null) updateMarker { saveActiveMarker(markerOwnerId) }
         current.timeoutJob?.cancel()
+        if (mutableSessionState.value.interruption == CallInterruption.MICROPHONE) {
+            current.microphoneJob?.cancel()
+            current.microphoneJob = null
+        }
         activeAudioLevel.value = audioLevel
         val startedAtEpochMillis = mutableSessionState.value.startedAtEpochMillis ?: epochMillis()
         mutableSessionState.update {
@@ -753,16 +795,22 @@ class CallSessionManager(
                 startedAtEpochMillis = startedAtEpochMillis,
                 pausedAtMillis = null,
                 totalPausedMillis = it.totalPausedMillis + pauseMillis,
+                hasNetworkRecoveredWhilePaused = false,
                 isResuming = false,
-                isProcessing = false
+                isProcessing = false,
+                interruption =
+                    it.interruption.takeUnless { interruption -> interruption == CallInterruption.MICROPHONE },
+                hasMicrophoneRecoveryFailed = false
             )
         }
     }
 
-    private fun pause(current: CallSession) {
+    private fun pause(current: CallSession, shouldKeepMicrophoneRecovery: Boolean = false) {
         val now = nowMillis()
-        current.microphoneJob?.cancel()
-        current.microphoneJob = null
+        if (!shouldKeepMicrophoneRecovery) {
+            current.microphoneJob?.cancel()
+            current.microphoneJob = null
+        }
         cancelPronunciation(current)
         current.isCallAudioHeld = false
         current.speechEvidence.endSpeech(now)
@@ -781,10 +829,12 @@ class CallSessionManager(
                     isProcessing = false,
                     isResuming = false,
                     isAiInterrupted = false,
-                    interruption = null
+                    hasNetworkRecoveredWhilePaused = false,
+                    interruption = if (shouldKeepMicrophoneRecovery) CallInterruption.MICROPHONE else null
                 )
             }
-            startTimeout(current = current, delayMillis = PAUSE_TIMEOUT_MILLIS, failure = CallFailure.PAUSE_EXPIRED)
+            if (!shouldKeepMicrophoneRecovery)
+                startTimeout(current = current, delayMillis = PAUSE_TIMEOUT_MILLIS, failure = CallFailure.PAUSE_EXPIRED)
         }
     }
 
@@ -846,14 +896,24 @@ class CallSessionManager(
     private fun publishSpeechEvidence(current: CallSession) {
         val evidence = current.speechEvidence
         mutableSessionState.update {
-            if (it.isUserSpeaking == evidence.isUserSpeaking && it.hasUserSpeech == evidence.hasUserSpeech) it
-            else it.copy(isUserSpeaking = evidence.isUserSpeaking, hasUserSpeech = evidence.hasUserSpeech)
+            if (it.isUserSpeaking == evidence.isUserSpeaking &&
+                it.hasUserSpeech == evidence.hasUserSpeech &&
+                it.hasInterimOnlySpeech == evidence.hasInterimOnlySpeech) it
+            else it.copy(
+                isUserSpeaking = evidence.isUserSpeaking,
+                hasUserSpeech = evidence.hasUserSpeech,
+                hasInterimOnlySpeech = evidence.hasInterimOnlySpeech
+            )
         }
     }
 
     private fun publishTranscript(current: CallSession) {
         val transcript = current.transcript.snapshot()
-        mutableSessionState.update { if (it.transcript == transcript) it else it.copy(transcript = transcript) }
+        val hasReachedTranscriptLimit = current.transcript.hasReachedTranscriptLimit
+        mutableSessionState.update {
+            if (it.transcript == transcript && it.hasReachedTranscriptLimit == hasReachedTranscriptLimit) it
+            else it.copy(transcript = transcript, hasReachedTranscriptLimit = hasReachedTranscriptLimit)
+        }
     }
 
     private fun finish(current: CallSession, failure: CallFailure? = null, isEndedByUser: Boolean = false) {
@@ -926,6 +986,7 @@ class CallSessionManager(
                 isUserSpeaking = false,
                 isAiInterrupted = false,
                 hasUserSpeech = current.speechEvidence.hasUserSpeech,
+                hasInterimOnlySpeech = current.speechEvidence.hasInterimOnlySpeech,
                 endedAtMillis = endedAt,
                 totalPausedMillis =
                     it.totalPausedMillis +
@@ -942,7 +1003,8 @@ class CallSessionManager(
                 isPlaying = false,
                 isProcessing = false,
                 isResuming = false,
-                isClosed = isClosed.get()
+                isClosed = isClosed.get(),
+                hasNetworkRecoveredWhilePaused = false
             )
         }
     }

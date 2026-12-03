@@ -144,7 +144,21 @@ fun NavGraphBuilder.trainingNavigation(
                         }
                     }
                 },
-                viewModel = hiltViewModel(preparationEntry ?: backStackEntry)
+                viewModel = hiltViewModel(preparationEntry ?: backStackEntry),
+                onCallCancelled = {
+                    if (navController.currentBackStackEntry == backStackEntry && actions.isSessionReady) {
+                        val previousEntry = navController.previousBackStackEntry
+                        val shouldPop = previousEntry?.destination?.hasRoute<AppRoute.GoalAssessment>() == true &&
+                            previousEntry.toRoute<AppRoute.GoalAssessment>().let { previous ->
+                                previous.goalId == route.goalId && !previous.isCalling
+                            }
+                        actions.returnToPreparation(
+                            destination = AppRoute.GoalAssessment(goalId = route.goalId),
+                            shouldPop = shouldPop,
+                            popUpToRoute = AppRoute.GoalAssessment::class
+                        )
+                    }
+                }
             )
         } else {
             GoalAssessmentRoute(
@@ -154,7 +168,11 @@ fun NavGraphBuilder.trainingNavigation(
                         navController.navigate(route.copy(isCalling = true))
                     }
                 },
-                onReviewLessons = { actions.openGoal(route.goalId) }
+                onReviewLessons = { actions.openGoal(route.goalId) },
+                noticeContent = {
+                    if (notice.entryId == backStackEntry.id)
+                        AppNavigationNoticeContent(hostState = notice.hostState)
+                }
             )
         }
     }

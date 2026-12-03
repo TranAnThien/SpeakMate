@@ -50,16 +50,73 @@ class SpeechEvidenceTrackerTest {
 
     @Test
     fun blankTranscriptIsNotEvidence() {
-        tracker.recordUserTranscript(" \n ")
+        tracker.recordUserTranscript(text = " \n ", isFinished = false)
 
         assertFalse(tracker.hasUserSpeech)
     }
 
     @Test
     fun userTranscriptIsEvidence() {
-        tracker.recordUserTranscript("Hi")
+        tracker.recordUserTranscript(text = "Hi", isFinished = false)
 
         assertTrue(tracker.hasUserSpeech)
+    }
+
+    @Test
+    fun interimTranscriptKeepsExistingEvidenceWithoutFinalSpeech() {
+        tracker.recordUserTranscript(text = "A large", isFinished = false)
+
+        assertTrue(tracker.hasUserSpeech)
+        assertTrue(tracker.hasInterimOnlySpeech)
+        assertFalse(tracker.hasFinalUserSpeech)
+    }
+
+    @Test
+    fun finalTranscriptClearsInterimOnlySpeech() {
+        tracker.recordUserTranscript(text = "A large", isFinished = false)
+        tracker.recordUserTranscript(text = "A large latte", isFinished = true)
+
+        assertTrue(tracker.hasFinalUserSpeech)
+        assertFalse(tracker.hasInterimOnlySpeech)
+    }
+
+    @Test
+    fun emptyFinalMarkerConfirmsPreviousInterimSpeech() {
+        tracker.recordUserTranscript(text = "Hello", isFinished = false)
+        tracker.recordUserTranscript(text = "", isFinished = true)
+
+        assertTrue(tracker.hasFinalUserSpeech)
+        assertFalse(tracker.hasInterimOnlySpeech)
+    }
+
+    @Test
+    fun emptyFinalMarkerWithoutTranscriptDoesNotCreateSpeech() {
+        tracker.recordUserTranscript(text = " ", isFinished = true)
+
+        assertFalse(tracker.hasUserSpeech)
+        assertFalse(tracker.hasFinalUserSpeech)
+        assertFalse(tracker.hasInterimOnlySpeech)
+    }
+
+    @Test
+    fun laterInterimTranscriptDoesNotEraseConfirmedSpeech() {
+        tracker.recordUserTranscript(text = "Hello", isFinished = true)
+        tracker.recordUserTranscript(text = "Another", isFinished = false)
+
+        assertTrue(tracker.hasFinalUserSpeech)
+        assertFalse(tracker.hasInterimOnlySpeech)
+    }
+
+    @Test
+    fun audioAndModelEvidenceDoNotConfirmInterimText() {
+        tracker.startSpeech(0L)
+        tracker.endSpeech(1_000L)
+        tracker.recordUserTranscript(text = "Hello", isFinished = false)
+        tracker.recordModelTurn()
+
+        assertTrue(tracker.hasUserSpeech)
+        assertTrue(tracker.hasInterimOnlySpeech)
+        assertFalse(tracker.hasFinalUserSpeech)
     }
 
     @Test

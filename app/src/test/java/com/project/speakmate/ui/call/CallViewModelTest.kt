@@ -8,6 +8,7 @@ import com.project.speakmate.domain.model.AssessmentResult
 import com.project.speakmate.domain.model.CallActivityContext
 import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallFailure
+import com.project.speakmate.domain.model.CallInterruption
 import com.project.speakmate.domain.model.CallOutcome
 import com.project.speakmate.domain.model.CallSessionState
 import com.project.speakmate.domain.model.CallState
@@ -21,6 +22,7 @@ import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.SenderType
 import com.project.speakmate.domain.model.SpeakingCriteriaResult
 import com.project.speakmate.domain.model.SpeakingEvaluation
+import com.project.speakmate.domain.model.TrainingActivity
 import com.project.speakmate.domain.model.TranscriptMessage
 import com.project.speakmate.domain.model.VocabularyItem
 import com.project.speakmate.domain.model.VocabularySaveResult
@@ -36,6 +38,7 @@ import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.ui.call.state.CallPresentation
 import com.project.speakmate.ui.call.state.CallDictionaryStatus
 import com.project.speakmate.ui.call.state.CallVocabularySaveStatus
+import com.project.speakmate.ui.call.state.MicrophonePermissionPresentation
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -134,6 +137,98 @@ class CallViewModelTest {
         Assert.assertFalse(viewModel.consumeStartReady())
         Assert.assertFalse(viewModel.uiState.value.isExiting)
         Assert.assertFalse(viewModel.uiState.value.isStartReady)
+    }
+
+    @Test
+    fun settingsNoticeSurvivesSessionUpdatesAndIsConsumedOnce() = runTest {
+        viewModel.showMicrophonePermission(MicrophonePermissionPresentation.DENIED)
+        viewModel.showSettingsUnavailableNotice()
+        sessionStateFlow.value = CallSessionState(state = CallState.CALLING)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isSettingsUnavailableNoticeReady)
+        assertTrue(viewModel.uiState.value.microphonePermission?.hasSettingsLaunchFailed == true)
+        assertTrue(viewModel.consumeSettingsUnavailableNotice())
+        Assert.assertFalse(viewModel.consumeSettingsUnavailableNotice())
+    }
+
+    @Test
+    fun failedPermissionRecheckKeepsDeniedFeedbackWithoutStartingACall() {
+        viewModel.showMicrophoneRecheckFailed()
+        val permission = viewModel.uiState.value.microphonePermission
+        assertEquals(MicrophonePermissionPresentation.DENIED, permission?.presentation)
+        assertTrue(permission?.hasRecheckFailed == true)
+        Assert.assertFalse(viewModel.consumeStartReady())
+        verify(exactly = 0) { callRepository.startCall(any()) }
+        viewModel.dismissMicrophonePermission()
+        assertNull(viewModel.uiState.value.microphonePermission)
+    }
+
+    @Test
+    fun newCallClearsPermissionFeedbackAndPendingNotice() {
+        viewModel.showMicrophoneRecheckFailed()
+        viewModel.showSettingsUnavailableNotice()
+        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        assertNull(viewModel.uiState.value.microphonePermission)
+        Assert.assertFalse(viewModel.uiState.value.isSettingsUnavailableNoticeReady)
+        Assert.assertFalse(viewModel.uiState.value.hasMicrophoneRecoveryFailed)
+        Assert.assertFalse(viewModel.uiState.value.hasMicrophoneRecoveryExpired)
+    }
+
+    @Test
+    fun microphoneSettingsLifecycleIsForwardedToTheSessionOwner() {
+        viewModel.setForeground(isForeground = false, isMicrophoneSettingsOpen = true)
+        verify(exactly = 1) {
+            callRepository.setForeground(isForeground = false, isMicrophoneSettingsOpen = true)
+        }
+    }
+
+    @Test
+    fun microphoneSettingsPauseKeepsBlockedUiAndClearsFeedbackAfterRecovery() = runTest {
+        sessionStateFlow.value = CallSessionState(
+            state = CallState.PAUSED,
+            interruption = CallInterruption.MICROPHONE,
+            hasMicrophoneRecoveryFailed = true,
+            isMuted = true
+        )
+        runCurrent()
+        assertEquals(CallPresentation.MICROPHONE_BLOCKED, viewModel.uiState.value.presentation)
+        assertTrue(viewModel.uiState.value.hasMicrophoneRecoveryFailed)
+        viewModel.resumeCall()
+        verify(exactly = 1) { callRepository.resumeCall() }
+        verify(exactly = 0) { callRepository.startCall(any()) }
+        sessionStateFlow.value = CallSessionState(state = CallState.ACTIVE, isMuted = true)
+        runCurrent()
+        Assert.assertFalse(viewModel.uiState.value.hasMicrophoneRecoveryFailed)
+        assertTrue(viewModel.uiState.value.isMuted)
+    }
+
+    @Test
+    fun microphoneExpiryRemainsFailedWhenReturningFromSettings() = runTest {
+        sessionStateFlow.value = CallSessionState(
+            state = CallState.FAILED,
+            failure = CallFailure.MICROPHONE_PERMISSION,
+            hasMicrophoneRecoveryExpired = true
+        )
+        runCurrent()
+        viewModel.setForeground(isForeground = true)
+        assertEquals(CallPresentation.FAILED, viewModel.uiState.value.presentation)
+        assertTrue(viewModel.uiState.value.hasMicrophoneRecoveryExpired)
+        verify(exactly = 0) { callRepository.startCall(any()) }
+    }
+
+    @Test
+    fun endConfirmationSurvivesBlockedFeedbackAfterSettingsReturn() = runTest {
+        sessionStateFlow.value = CallSessionState(
+            state = CallState.PAUSED,
+            interruption = CallInterruption.MICROPHONE
+        )
+        runCurrent()
+        viewModel.requestEndCall()
+        sessionStateFlow.value = sessionStateFlow.value.copy(hasMicrophoneRecoveryFailed = true)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isEndConfirmationVisible)
+        viewModel.dismissEndConfirmation()
+        Assert.assertFalse(viewModel.uiState.value.isEndConfirmationVisible)
     }
 
     @Test
@@ -531,6 +626,220 @@ class CallViewModelTest {
         runCurrent()
         verify(exactly = 1) { callRepository.close() }
         assertTrue(viewModel.uiState.value.dictionary?.status == CallDictionaryStatus.LOADING)
+    }
+
+    @Test
+    fun startCallPopulatesHeaderMetadataAndResetsAcrossContextTypes() {
+        val unitScenario =
+            PracticeCompletionTestFixtures.training.copy(
+                scenario = testScenario,
+                activity = TrainingActivity.UnitActivity(goalIndex = 1, unitIndex = 2)
+            )
+        viewModel.startCall(CallActivityContext.Training(activityScenario = unitScenario, isReplay = false))
+
+        var state = viewModel.uiState.value
+        assertEquals(CallActivityType.TRAINING_UNIT, state.activityType)
+        assertEquals(3, state.activityIndex)
+        assertEquals(2, state.goalNumber)
+        assertEquals("", state.goalTitle)
+        assertEquals(false, state.isReplay)
+
+        val goalScenario =
+            PracticeCompletionTestFixtures.training.copy(
+                scenario = testScenario,
+                activity = TrainingActivity.GoalAssessmentActivity(goalIndex = 0)
+            )
+        viewModel.startCall(
+            CallActivityContext.Training(
+                activityScenario = goalScenario,
+                isReplay = true,
+                goalTitle = "Order at a cafe"
+            )
+        )
+
+        state = viewModel.uiState.value
+        assertEquals(CallActivityType.GOAL_ASSESSMENT, state.activityType)
+        assertNull(state.activityIndex)
+        assertEquals(1, state.goalNumber)
+        assertEquals("Order at a cafe", state.goalTitle)
+        assertTrue(state.isReplay)
+
+        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+
+        state = viewModel.uiState.value
+        assertEquals(CallActivityType.FREE_PRACTICE, state.activityType)
+        assertNull(state.activityIndex)
+        assertNull(state.goalNumber)
+        assertEquals("", state.goalTitle)
+        assertEquals(false, state.isReplay)
+    }
+
+    @Test
+    fun networkRecoveryStaysPausedAndAllowsReadingTranscript() = runTest {
+        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        sessionStateFlow.value = CallSessionState(
+            state = CallState.PAUSED,
+            startedAtMillis = 0L,
+            pausedAtMillis = 1L,
+            interruption = CallInterruption.NETWORK
+        )
+        runCurrent()
+        assertEquals(CallPresentation.RECONNECTING, viewModel.uiState.value.presentation)
+        viewModel.openTranscript()
+        sessionStateFlow.value = sessionStateFlow.value.copy(
+            interruption = null,
+            hasNetworkRecoveredWhilePaused = true
+        )
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertEquals(CallPresentation.PAUSED, state.presentation)
+        assertTrue(state.hasNetworkRecoveredWhilePaused)
+        assertTrue(state.hasCallStarted)
+        assertTrue(state.isTranscriptVisible)
+        verify(exactly = 0) { callRepository.resumeCall() }
+        viewModel.resumeCall()
+        verify(exactly = 1) { callRepository.resumeCall() }
+    }
+
+    @Test
+    fun retryClearsThePreviousCallStartAndNetworkRecoveryNotice() = runTest {
+        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        sessionStateFlow.value = CallSessionState(
+            state = CallState.PAUSED,
+            startedAtMillis = 0L,
+            hasNetworkRecoveredWhilePaused = true
+        )
+        runCurrent()
+        assertTrue(viewModel.uiState.value.hasNetworkRecoveredWhilePaused)
+        sessionStateFlow.value = sessionStateFlow.value.copy(
+            state = CallState.FAILED,
+            failure = CallFailure.NETWORK,
+            outcome = CallOutcome.FAILED
+        )
+        runCurrent()
+        assertTrue(viewModel.uiState.value.hasCallStarted)
+
+        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+
+        Assert.assertFalse(viewModel.uiState.value.hasCallStarted)
+        Assert.assertFalse(viewModel.uiState.value.hasNetworkRecoveredWhilePaused)
+        verify(exactly = 2) { callRepository.startCall(any()) }
+    }
+
+    @Test
+    fun timeoutFailuresKeepTheirDistinctCausesAndCallStartContext() = runTest {
+        for (failure in listOf(CallFailure.TIMEOUT, CallFailure.RESPONSE_TIMEOUT, CallFailure.RESUME_TIMEOUT)) {
+            viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+            sessionStateFlow.value = CallSessionState(state = CallState.CALLING)
+            runCurrent()
+            sessionStateFlow.value = CallSessionState(
+                state = CallState.FAILED,
+                startedAtMillis = if (failure == CallFailure.TIMEOUT) null else 0L,
+                failure = failure,
+                outcome = CallOutcome.FAILED
+            )
+            runCurrent()
+
+            val state = viewModel.uiState.value
+            assertEquals(CallPresentation.FAILED, state.presentation)
+            assertEquals(failure, state.failure)
+            assertEquals(failure != CallFailure.TIMEOUT, state.hasCallStarted)
+            assertNull(state.activeDialog)
+            assertNull(state.completionAttemptId)
+        }
+    }
+
+    @Test
+    fun wordHintOnlyAppearsInTheOpenTranscriptAndClearsOnClose() = runTest {
+        viewModel.showTranscriptWordHint("Hello")
+        assertNull(viewModel.uiState.value.transcriptHintWord)
+        openDictionarySession()
+
+        viewModel.showTranscriptWordHint("Hello")
+
+        assertEquals("Hello", viewModel.uiState.value.transcriptHintWord)
+        assertNull(viewModel.uiState.value.dictionary)
+        viewModel.closeTranscript()
+        assertNull(viewModel.uiState.value.transcriptHintWord)
+        Assert.assertFalse(viewModel.uiState.value.isTranscriptVisible)
+        verify(exactly = 0) { callRepository.endCall() }
+        verify(exactly = 0) { callRepository.toggleMute() }
+    }
+
+    @Test
+    fun selectingAWordClearsTheTapHintAndOpensTheDictionary() = runTest {
+        openDictionarySession()
+        viewModel.showTranscriptWordHint("Hello")
+
+        viewModel.selectWord(messageId = "message", selectionStart = 0, word = "Hello")
+        runCurrent()
+
+        assertNull(viewModel.uiState.value.transcriptHintWord)
+        assertEquals("Hello", viewModel.uiState.value.dictionary?.word)
+    }
+
+    @Test
+    fun transcriptLimitIsObservedWithoutNewMessagesAndRetryClearsItWithTheHint() = runTest {
+        openDictionarySession()
+        val messages = viewModel.uiState.value.messages
+        sessionStateFlow.value = sessionStateFlow.value.copy(hasReachedTranscriptLimit = true)
+        runCurrent()
+
+        assertTrue(viewModel.uiState.value.hasReachedTranscriptLimit)
+        assertEquals(messages, viewModel.uiState.value.messages)
+        viewModel.showTranscriptWordHint("")
+        assertEquals("", viewModel.uiState.value.transcriptHintWord)
+        sessionStateFlow.value = sessionStateFlow.value.copy(state = CallState.FAILED, failure = CallFailure.NETWORK)
+        runCurrent()
+
+        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+
+        Assert.assertFalse(viewModel.uiState.value.hasReachedTranscriptLimit)
+        assertNull(viewModel.uiState.value.transcriptHintWord)
+        Assert.assertFalse(viewModel.uiState.value.isTranscriptVisible)
+    }
+
+    @Test
+    fun interimSpeechUpdatesThePendingDialogAndFinalizingState() = runTest {
+        sessionStateFlow.value = CallSessionState(
+            state = CallState.ACTIVE,
+            startedAtMillis = 0L,
+            hasUserSpeech = true,
+            hasInterimOnlySpeech = true
+        )
+        runCurrent()
+        viewModel.requestEndCall()
+
+        assertTrue(viewModel.uiState.value.isEndConfirmationVisible)
+        assertTrue(viewModel.uiState.value.hasInterimOnlySpeech)
+        sessionStateFlow.value = sessionStateFlow.value.copy(hasInterimOnlySpeech = false)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isEndConfirmationVisible)
+        Assert.assertFalse(viewModel.uiState.value.hasInterimOnlySpeech)
+
+        sessionStateFlow.value = sessionStateFlow.value.copy(hasInterimOnlySpeech = true, isFinalizing = true)
+        runCurrent()
+        assertEquals(CallPresentation.FINALIZING, viewModel.uiState.value.presentation)
+        assertTrue(viewModel.uiState.value.hasInterimOnlySpeech)
+        Assert.assertFalse(viewModel.uiState.value.isEndConfirmationVisible)
+    }
+
+    @Test
+    fun retryClearsPreviousInterimSpeechBeforeTheRepositoryPublishes() = runTest {
+        sessionStateFlow.value = CallSessionState(
+            state = CallState.FAILED,
+            failure = CallFailure.NETWORK,
+            hasUserSpeech = true,
+            hasInterimOnlySpeech = true
+        )
+        runCurrent()
+        assertTrue(viewModel.uiState.value.hasInterimOnlySpeech)
+
+        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+
+        Assert.assertFalse(viewModel.uiState.value.hasUserSpeech)
+        Assert.assertFalse(viewModel.uiState.value.hasInterimOnlySpeech)
     }
 
     private suspend fun openDictionarySession() {

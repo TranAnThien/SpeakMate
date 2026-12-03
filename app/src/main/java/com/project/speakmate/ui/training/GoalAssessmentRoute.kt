@@ -25,7 +25,8 @@ fun GoalAssessmentRoute(
     onStartAssessment: () -> Unit,
     onReviewLessons: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: GoalAssessmentViewModel = hiltViewModel()
+    viewModel: GoalAssessmentViewModel = hiltViewModel(),
+    noticeContent: @Composable () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
@@ -47,6 +48,7 @@ fun GoalAssessmentRoute(
                 errorMessage = if (state.isLocked) stringResource(R.string.goal_assessment_locked) else "",
                 modifier = Modifier.weight(1f)
             )
+            noticeContent()
         }
     } else {
         GoalAssessmentScreen(
@@ -54,7 +56,8 @@ fun GoalAssessmentRoute(
             onBack = onBack,
             onStartAssessment = viewModel::prepareStart,
             onReviewLessons = onReviewLessons,
-            modifier = modifier
+            modifier = modifier,
+            noticeContent = noticeContent
         )
     }
 }

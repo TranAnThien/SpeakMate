@@ -23,7 +23,6 @@ class MicrophonePermissionScreenTest {
     private var settingsCount = 0
     private var recheckCount = 0
     private var backCount = 0
-    private var exitCount = 0
 
     @Test
     fun rationaleShowsExplanationAndAllowButtonRequestsPermission() {
@@ -36,13 +35,12 @@ class MicrophonePermissionScreenTest {
     }
 
     @Test
-    fun rationaleBackButtonInvokesBack() {
+    fun rationaleLaterButtonInvokesBack() {
         showScreen(MicrophonePermissionPresentation.RATIONALE)
 
-        composeRule.onNodeWithText(text(R.string.call_back)).performClick()
+        composeRule.onNodeWithText(text(R.string.call_permission_later)).performClick()
 
         assertEquals(1, backCount)
-        assertEquals(0, exitCount)
     }
 
     @Test
@@ -64,18 +62,6 @@ class MicrophonePermissionScreenTest {
         composeRule.onNodeWithText(text(R.string.call_allow_microphone)).assertDoesNotExist()
     }
 
-    @Test
-    fun revokedShowsExitActionInsteadOfRecheck() {
-        showScreen(MicrophonePermissionPresentation.REVOKED)
-
-        composeRule.onNodeWithText(text(R.string.call_permission_revoked_title)).assertExists()
-        composeRule.onNodeWithText(text(R.string.call_recheck_permission)).assertDoesNotExist()
-        composeRule.onNodeWithText(text(R.string.call_exit)).performClick()
-
-        assertEquals(1, exitCount)
-        assertEquals(0, recheckCount)
-    }
-
     private fun showScreen(presentation: MicrophonePermissionPresentation) {
         composeRule.setContent {
             SpeakMateTheme {
@@ -84,8 +70,7 @@ class MicrophonePermissionScreenTest {
                     onRequestPermission = { requestCount++ },
                     onOpenSettings = { settingsCount++ },
                     onRecheckPermission = { recheckCount++ },
-                    onBack = { backCount++ },
-                    onExit = { exitCount++ }
+                    onBack = { backCount++ }
                 )
             }
         }

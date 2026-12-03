@@ -48,6 +48,7 @@ class GoalAssessmentViewModelTest {
         assertEquals(goal.canDoDescription, activity.communicativeGoal)
         assertEquals(training.path.targetLevel, activity.targetLevel)
         assertEquals(TrainingActivity.GoalAssessmentActivity(goalIndex = 0), activity.activity)
+        assertEquals(goal.title, state.goalTitle)
         assertFalse(state.isReplay)
     }
 

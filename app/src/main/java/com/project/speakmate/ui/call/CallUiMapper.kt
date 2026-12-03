@@ -28,8 +28,14 @@ object CallUiMapper {
             ),
             presentation = if (state.hasCompletionError) CallPresentation.FAILED else getPresentation(session),
             hasUserSpeech = session.hasUserSpeech,
+            hasInterimOnlySpeech = session.hasInterimOnlySpeech,
+            hasReachedTranscriptLimit = session.hasReachedTranscriptLimit,
             isMuted = session.isMuted,
             isResuming = session.isResuming,
+            hasCallStarted = session.startedAtMillis != null,
+            hasNetworkRecoveredWhilePaused = session.hasNetworkRecoveredWhilePaused,
+            hasMicrophoneRecoveryFailed = session.hasMicrophoneRecoveryFailed,
+            hasMicrophoneRecoveryExpired = session.hasMicrophoneRecoveryExpired,
             failure = session.failure,
             activeDialog =
                 state.activeDialog.takeUnless { dialog ->
@@ -37,7 +43,8 @@ object CallUiMapper {
                         !(session.state == CallState.ACTIVE && !session.isFinalizing ||
                             session.state == CallState.PAUSED &&
                                 (state.presentation == CallPresentation.PAUSED ||
-                                    state.presentation == CallPresentation.RECONNECTING))
+                                    state.presentation == CallPresentation.RECONNECTING ||
+                                    state.presentation == CallPresentation.MICROPHONE_BLOCKED))
                 },
             isExitReady = state.isExiting && session.isClosed && !state.hasConsumedExit,
             isFinishedSessionReady =
@@ -52,10 +59,10 @@ object CallUiMapper {
                 if (session.outcome == CallOutcome.COMPLETED) CallPresentation.FINALIZING else CallPresentation.READY
             CallState.CALLING -> CallPresentation.CONNECTING
             CallState.PAUSED -> {
-                if (session.interruption == CallInterruption.NETWORK) {
-                    CallPresentation.RECONNECTING
-                } else {
-                    CallPresentation.PAUSED
+                when (session.interruption) {
+                    CallInterruption.NETWORK -> CallPresentation.RECONNECTING
+                    CallInterruption.MICROPHONE -> CallPresentation.MICROPHONE_BLOCKED
+                    else -> CallPresentation.PAUSED
                 }
             }
 

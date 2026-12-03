@@ -52,7 +52,8 @@ class CallRepositoryImpl @Inject constructor(private val session: CallSessionMan
 
     override fun toggleMute() = session.toggleMute()
 
-    override fun setForeground(isForeground: Boolean) = session.setForeground(isForeground)
+    override fun setForeground(isForeground: Boolean, isMicrophoneSettingsOpen: Boolean) =
+        session.setForeground(isForeground = isForeground, isMicrophoneSettingsOpen = isMicrophoneSettingsOpen)
 
     override fun resumeCall() = session.resumeCall()
 

@@ -10,6 +10,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.project.speakmate.R
 import com.project.speakmate.domain.model.CallActivityContext
 import com.project.speakmate.domain.model.CallActivityType
+import com.project.speakmate.domain.model.CallOutcome
 import com.project.speakmate.ui.call.CallRoute
 import com.project.speakmate.ui.training.components.TrainingUnavailableScreen
 import com.project.speakmate.ui.training.state.TrainingContentStatus
@@ -20,7 +21,8 @@ fun GoalAssessmentCallRoute(
     onBack: () -> Unit,
     onCompleted: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: GoalAssessmentViewModel = hiltViewModel()
+    viewModel: GoalAssessmentViewModel = hiltViewModel(),
+    onCallCancelled: () -> Unit = onBack
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(isRetry, viewModel) { viewModel.prepareCall(isRetry = isRetry) }
@@ -39,7 +41,15 @@ fun GoalAssessmentCallRoute(
             scenario = callActivity.scenario,
             activityType = CallActivityType.GOAL_ASSESSMENT,
             onExit = onBack,
-            activityContext = CallActivityContext.Training(callActivity),
+            onCallFinished = { session ->
+                if (session.outcome == CallOutcome.CANCELLED) onCallCancelled() else onBack()
+            },
+            activityContext =
+                CallActivityContext.Training(
+                    activityScenario = callActivity,
+                    isReplay = state.activeCallIsReplay,
+                    goalTitle = state.goalTitle
+                ),
             onPracticeCompleted = { attemptId -> onCompleted(attemptId, state.activeCallIsReplay) },
             modifier = modifier
         )

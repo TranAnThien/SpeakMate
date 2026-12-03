@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,6 +37,8 @@ import com.project.speakmate.ui.call.state.CallTranscriptMessageUiState
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.theme.DesignTypography
 import com.project.speakmate.utils.AppConstant
+import com.project.speakmate.utils.extension.default
+import com.project.speakmate.utils.extension.defaultEmpty
 import java.text.BreakIterator
 import java.util.Locale
 
@@ -47,7 +48,8 @@ fun CallTranscriptMessage(
     dictionary: CallDictionaryUiState?,
     onSelectWord: (String, Int, String, Rect) -> Unit,
     modifier: Modifier = Modifier,
-    onSelectionBoundsChanged: (String, Int, Rect) -> Unit = { _, _, _ -> }
+    onSelectionBoundsChanged: (String, Int, Rect) -> Unit = { _, _, _ -> },
+    onShowWordHint: (String) -> Unit = {}
 ) {
     var textLayout by remember(message.id) { mutableStateOf<TextLayoutResult?>(null) }
     var textCoordinates by remember(message.id) { mutableStateOf<LayoutCoordinates?>(null) }
@@ -75,6 +77,12 @@ fun CallTranscriptMessage(
     }
     val previousWordsLabel = stringResource(R.string.call_transcript_previous_words)
     val nextWordsLabel = stringResource(R.string.call_transcript_next_words)
+    val showWordHint = remember(words, onShowWordHint) {
+        { offset: Int ->
+            val word = words.lastOrNull { it.first <= offset }.default(words.firstOrNull())
+            onShowWordHint(word?.second.defaultEmpty())
+        }
+    }
     val wordActions = remember(words, pageWords, wordLabels, firstWord, previousWordsLabel, nextWordsLabel, message.id, message.text, onSelectWord) {
         buildList {
             pageWords.forEachIndexed { index, (start, word) ->
@@ -93,15 +101,31 @@ fun CallTranscriptMessage(
             })
         }
     }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp),
-        horizontalAlignment = if (message.isUser) Alignment.End else Alignment.Start) {
-        Text(stringResource(if (message.isUser) R.string.call_transcript_user else R.string.call_transcript_ai),
-            style = DesignTypography.Badge, color = DesignColor.Muted)
-        Column(Modifier.widthIn(max = 300.dp).fillMaxWidth()
-            .background(if (message.isUser) DesignColor.TranscriptUser else DesignColor.ExampleSurface, RoundedCornerShape(16.dp)).padding(12.dp)) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = if (message.isUser) Alignment.End else Alignment.Start
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 300.dp)
+                .fillMaxWidth()
+                .background(
+                    color = if (message.isUser) DesignColor.PrimaryContainer else DesignColor.SurfaceContainer,
+                    shape = RoundedCornerShape(16.dp)
+                )
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            CallTranscriptSpeakerLabel(
+                isUser = message.isUser,
+                isPartial = message.isPartial,
+                isInterrupted = message.isInterrupted
+            )
             BasicText(
                 text = message.text,
-                style = DesignTypography.Detail.copy(color = if (message.isPartial) DesignColor.Muted else DesignColor.Text),
+                style = DesignTypography.Body.copy(
+                    color = if (message.isInterrupted) DesignColor.Muted else DesignColor.Text
+                ),
                 onTextLayout = { textLayout = it },
                 modifier = Modifier.onGloballyPositioned { coordinates ->
                     textCoordinates = coordinates
@@ -132,24 +156,46 @@ fun CallTranscriptMessage(
                             } else drawPath(layout.getPathForRange(start, end), DesignColor.DictionarySelection)
                         }
                     }
-                }.semantics { customActions = wordActions }.pointerInput(message.id, message.text, onSelectWord) {
-                    detectTapGestures(onLongPress = onLongPress@{ point ->
-                        val layout = textLayout ?: return@onLongPress
-                        val coordinates = textCoordinates ?: return@onLongPress
-                        if (!coordinates.isAttached || message.text.isEmpty() || layout.layoutInput.text.text != message.text) return@onLongPress
-                        val offset = layout.getOffsetForPosition(point).coerceIn(0, message.text.lastIndex)
-                        val range = layout.getWordBoundary(offset)
-                        val start = range.min.coerceIn(0, message.text.length)
-                        val end = range.max.coerceIn(start, message.text.length)
-                        val word = message.text.substring(start, end)
-                        selectTranscriptWord(message, start, word, layout, coordinates, onSelectWord)
-                    })
                 }
+                    .semantics { customActions = wordActions }
+                    .pointerInput(
+                        message.id,
+                        message.text,
+                        onSelectWord,
+                        showWordHint
+                    ) {
+                        detectTapGestures(
+                            onTap = { point ->
+                                textLayout?.takeIf { it.layoutInput.text.text == message.text }?.let {
+                                    showWordHint(it.getOffsetForPosition(point))
+                                }
+                            },
+                            onLongPress = onLongPress@{ point ->
+                                val layout = textLayout ?: return@onLongPress
+                                val coordinates = textCoordinates ?: return@onLongPress
+                                if (!coordinates.isAttached || message.text.isEmpty() ||
+                                    layout.layoutInput.text.text != message.text) return@onLongPress
+                                val offset = layout.getOffsetForPosition(point).coerceIn(0, message.text.lastIndex)
+                                val range = layout.getWordBoundary(offset)
+                                val start = range.min.coerceIn(0, message.text.length)
+                                val end = range.max.coerceIn(start, message.text.length)
+                                val word = message.text.substring(start, end)
+                                if (word.none { it.isLetterOrDigit() }) {
+                                    showWordHint(offset)
+                                    return@onLongPress
+                                }
+                                selectTranscriptWord(
+                                    message = message,
+                                    start = start,
+                                    word = word,
+                                    layout = layout,
+                                    coordinates = coordinates,
+                                    onSelectWord = onSelectWord
+                                )
+                            }
+                        )
+                    }
             )
-        }
-        if (message.isPartial && !message.isInterrupted) Text(stringResource(R.string.call_transcript_partial), style = DesignTypography.Caption, color = DesignColor.Muted)
-        if (message.isInterrupted) {
-            Text(stringResource(R.string.call_transcript_interrupted), style = DesignTypography.Caption, color = DesignColor.Muted)
         }
     }
 }
