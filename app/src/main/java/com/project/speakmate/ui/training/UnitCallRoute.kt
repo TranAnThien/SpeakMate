@@ -3,6 +3,7 @@ package com.project.speakmate.ui.training
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -20,7 +21,7 @@ fun UnitCallRoute(
     unitId: String,
     isRetry: Boolean,
     onBack: () -> Unit,
-    onCompleted: (String, Boolean) -> Unit,
+    onCompleted: (String, Boolean, String, String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: UnitPreparationViewModel = hiltViewModel(),
     onCallCancelled: () -> Unit = onBack
@@ -42,6 +43,17 @@ fun UnitCallRoute(
             modifier = modifier
         )
     } else {
+        val isReplay = state.activeCallIsReplay
+        val onPracticeCompleted = remember(onCompleted, isReplay, callActivity.scenario) {
+            { attemptId: String ->
+                onCompleted(
+                    attemptId,
+                    isReplay,
+                    callActivity.scenario.name,
+                    callActivity.scenario.description
+                )
+            }
+        }
         CallRoute(
             scenario = callActivity.scenario,
             activityType = CallActivityType.TRAINING_UNIT,
@@ -54,7 +66,7 @@ fun UnitCallRoute(
                     activityScenario = callActivity,
                     isReplay = state.activeCallIsReplay
                 ),
-            onPracticeCompleted = { attemptId -> onCompleted(attemptId, state.activeCallIsReplay) },
+            onPracticeCompleted = onPracticeCompleted,
             modifier = modifier
         )
     }

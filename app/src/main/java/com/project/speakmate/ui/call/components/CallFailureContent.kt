@@ -17,8 +17,15 @@ fun CallFailureContent(
     hasCompletionError: Boolean,
     onRetry: () -> Unit,
     onExit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isUnitReplay: Boolean = false,
+    activityIndex: Int? = null,
+    goalNumber: Int? = null
 ) {
+    val isUnitReplayConnectionFailure = isUnitReplay &&
+        !hasCallStarted &&
+        !hasCompletionError &&
+        failure == CallFailure.CONFIGURATION
     val title = stringResource(
         if (hasCompletionError) R.string.call_completion_error_title
         else when (failure) {
@@ -39,6 +46,7 @@ fun CallFailureContent(
     )
     val description = stringResource(
         if (hasCompletionError) R.string.call_completion_error
+        else if (isUnitReplayConnectionFailure) R.string.call_unit_replay_connection_failure
         else when (failure) {
             CallFailure.CONFIGURATION -> R.string.call_failure_configuration
             CallFailure.ACCESS -> R.string.call_failure_access
@@ -57,7 +65,9 @@ fun CallFailureContent(
             null -> R.string.call_failure_description
         }
     )
-    val status = if (hasCompletionError) "" else when (failure) {
+    val status = if (isUnitReplayConnectionFailure) {
+        rememberCallUnitReplayLabel(activityIndex = activityIndex, goalNumber = goalNumber)
+    } else if (hasCompletionError) "" else when (failure) {
         CallFailure.CONFIGURATION -> stringResource(R.string.call_failure_configuration_status)
         CallFailure.TIMEOUT -> stringResource(R.string.call_failure_timeout_status)
         CallFailure.PAUSE_EXPIRED -> stringResource(R.string.call_failure_pause_expired_status)

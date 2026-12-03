@@ -159,9 +159,10 @@ fun CallStatusHeader(
                     CallActivityType.FREE_PRACTICE -> stringResource(R.string.call_free_practice_subtitle)
                     CallActivityType.TRAINING_UNIT ->
                         when {
-                            isReplay && activityIndex != null ->
-                                stringResource(R.string.call_unit_replay_subtitle, activityIndex)
-                            isReplay -> stringResource(R.string.call_unit_replay_fallback)
+                            isReplay -> rememberCallUnitReplayLabel(
+                                activityIndex = activityIndex,
+                                goalNumber = goalNumber
+                            )
                             activityIndex != null -> stringResource(R.string.call_unit_subtitle, activityIndex)
                             else -> stringResource(R.string.history_type_unit)
                         }

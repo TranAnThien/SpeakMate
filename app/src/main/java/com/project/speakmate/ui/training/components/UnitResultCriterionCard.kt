@@ -11,18 +11,24 @@ import com.project.speakmate.ui.training.state.UnitResultCriterionUiState
 import com.project.speakmate.ui.training.state.UnitResultEvaluation
 
 @Composable
-fun UnitResultCriterionCard(criterion: UnitResultCriterionUiState, modifier: Modifier = Modifier) {
+fun UnitResultCriterionCard(
+    criterion: UnitResultCriterionUiState,
+    modifier: Modifier = Modifier,
+    title: String = ""
+) {
     AssessmentCriterionCard(
         title =
-            stringResource(
-                when (criterion.criterion) {
-                    AssessmentCriterionType.RANGE -> R.string.unit_result_criterion_name_0
-                    AssessmentCriterionType.ACCURACY -> R.string.unit_result_criterion_name_1
-                    AssessmentCriterionType.FLUENCY -> R.string.unit_result_criterion_name_2
-                    AssessmentCriterionType.INTERACTION -> R.string.unit_result_criterion_name_3
-                    AssessmentCriterionType.COHERENCE -> R.string.unit_result_criterion_name_4
-                }
-            ),
+            title.ifBlank {
+                stringResource(
+                    when (criterion.criterion) {
+                        AssessmentCriterionType.RANGE -> R.string.unit_result_criterion_name_0
+                        AssessmentCriterionType.ACCURACY -> R.string.unit_result_criterion_name_1
+                        AssessmentCriterionType.FLUENCY -> R.string.unit_result_criterion_name_2
+                        AssessmentCriterionType.INTERACTION -> R.string.unit_result_criterion_name_3
+                        AssessmentCriterionType.COHERENCE -> R.string.unit_result_criterion_name_4
+                    }
+                )
+            },
         description =
             criterion.description.ifBlank {
                 stringResource(

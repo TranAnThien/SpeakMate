@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
+import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallFailure
 import com.project.speakmate.domain.model.PlacementRole
 import com.project.speakmate.domain.model.SpeakingLevel
@@ -97,7 +98,10 @@ fun CallScreen(
                 hasCallStarted = state.hasCallStarted,
                 hasCompletionError = state.hasCompletionError,
                 onRetry = onRetry,
-                onExit = onExit
+                onExit = onExit,
+                isUnitReplay = state.activityType == CallActivityType.TRAINING_UNIT && isReplay,
+                activityIndex = activityIndex,
+                goalNumber = goalNumber
             )
         } else if (state.presentation == CallPresentation.FINALIZING) {
             CallFinalizingContent(hasInterimOnlySpeech = state.hasInterimOnlySpeech)
@@ -230,6 +234,7 @@ fun CallScreen(
                     activityType = state.activityType,
                     hasUserSpeech = state.hasUserSpeech,
                     hasInterimOnlySpeech = state.hasInterimOnlySpeech,
+                    isReplay = isReplay,
                     onConfirmEndCall = onConfirmEndCall,
                     onContinueCall = onContinueCall
                 )

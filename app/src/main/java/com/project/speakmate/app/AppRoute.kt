@@ -31,7 +31,13 @@ sealed interface AppRoute {
     @Serializable data class UnitCall(val unitId: String, val isRetry: Boolean = false) : AppRoute
 
     @Serializable
-    data class UnitResult(val unitId: String, val attemptId: String, val isReplay: Boolean = false) : AppRoute
+    data class UnitResult(
+        val unitId: String,
+        val attemptId: String,
+        val isReplay: Boolean = false,
+        val scenarioTitle: String = "",
+        val scenarioDescription: String = ""
+    ) : AppRoute
 
     @Serializable
     data class GoalAssessment(val goalId: String, val isCalling: Boolean = false, val isRetry: Boolean = false) :

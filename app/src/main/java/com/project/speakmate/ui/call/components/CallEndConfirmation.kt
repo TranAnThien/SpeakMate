@@ -15,7 +15,8 @@ fun CallEndConfirmation(
     hasInterimOnlySpeech: Boolean,
     onConfirmEndCall: () -> Unit,
     onContinueCall: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isReplay: Boolean = false
 ) {
     val isSilent = !hasUserSpeech && !hasInterimOnlySpeech
     val isAssessment = activityType == CallActivityType.GOAL_ASSESSMENT ||
@@ -34,6 +35,8 @@ fun CallEndConfirmation(
                 hasInterimOnlySpeech -> R.string.call_end_interim_description
                 isSilent -> R.string.call_end_silent_description
                 activityType == CallActivityType.FREE_PRACTICE -> R.string.call_end_free_spoken_description
+                activityType == CallActivityType.TRAINING_UNIT && isReplay ->
+                    R.string.call_end_unit_replay_description
                 activityType == CallActivityType.TRAINING_UNIT -> R.string.call_end_confirmation_description
                 activityType == CallActivityType.GOAL_ASSESSMENT -> R.string.call_end_goal_description
                 else -> R.string.call_end_assessment_description

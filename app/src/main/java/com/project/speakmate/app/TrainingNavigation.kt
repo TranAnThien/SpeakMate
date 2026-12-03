@@ -63,13 +63,15 @@ fun NavGraphBuilder.trainingNavigation(
             unitId = route.unitId,
             isRetry = route.isRetry,
             onBack = navController::popBackStack,
-            onCompleted = { attemptId, isReplay ->
+            onCompleted = { attemptId, isReplay, scenarioTitle, scenarioDescription ->
                 if (navController.currentBackStackEntry == backStackEntry) {
                     navController.navigate(
                         AppRoute.UnitResult(
                             unitId = route.unitId,
                             attemptId = attemptId,
-                            isReplay = isReplay
+                            isReplay = isReplay,
+                            scenarioTitle = scenarioTitle,
+                            scenarioDescription = scenarioDescription
                         )
                     ) {
                         popUpTo<AppRoute.UnitCall> { inclusive = true }

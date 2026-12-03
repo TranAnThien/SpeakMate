@@ -9,6 +9,7 @@ import com.project.speakmate.domain.rules.PracticeSaveRetryRules
 data class UnitResultUiState(
     val presentation: UnitResultPresentation = UnitResultPresentation.PROCESSING,
     val title: String = "",
+    val scenarioDescription: String = "",
     val feedback: String = "",
     val requiredActions: List<UnitResultActionUiState> = emptyList(),
     val criteria: List<UnitResultCriterionUiState> = emptyList(),
@@ -19,8 +20,21 @@ data class UnitResultUiState(
     val isReplay: Boolean = false,
     val isAwaitingGrading: Boolean = false,
     val saveFailure: PracticeSaveFailure? = null,
-    val insufficientReason: InsufficientEvidenceReason? = null
+    val insufficientReason: InsufficientEvidenceReason? = null,
+    val unitNumber: Int = 0,
+    val isLastUnit: Boolean = false,
+    val openedGoalAssessmentTitle: String = "",
+    val completedUnitCount: Int = 0,
+    val openedUnitNumber: Int = 0,
+    val openedUnitTitle: String = "",
+    val openedUnitGoalTitle: String = "",
+    val currentUnitNumber: Int = 0,
+    val currentUnitTitle: String = "",
+    val currentGoalAssessmentTitle: String = ""
 ) {
+    val passedCriteriaCount: Int
+        get() = criteria.count { it.evaluation == UnitResultEvaluation.PASSED }
+
     val canRetrySave: Boolean
         get() = saveFailure?.let(PracticeSaveRetryRules::canRetry) != false
 }
