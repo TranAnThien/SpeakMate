@@ -69,12 +69,14 @@ class AudioSessionManager(
 
     private var isRecordingCallbackRegistered = false
     private var originalAudioMode = AudioManager.MODE_NORMAL
+    private var originalCallVolume: Int? = null
 
     fun open() {
         val manager = checkNotNull(audioManager)
         originalAudioMode = manager.mode
         manager.mode = AudioManager.MODE_IN_COMMUNICATION
-        routeToSpeaker(manager)
+        routeToEarpiece(manager)
+        raiseCallVolume(manager)
         hasFocus = manager.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         check(hasFocus)
         manager.registerAudioRecordingCallback(recordingCallback, null)
@@ -153,11 +155,15 @@ class AudioSessionManager(
                 @Suppress("DEPRECATION")
                 manager.isSpeakerphoneOn = false
             }
+            originalCallVolume?.let { volume ->
+                originalCallVolume = null
+                runCatching { manager.setStreamVolume(AudioManager.STREAM_VOICE_CALL, volume, 0) }
+            }
             manager.mode = originalAudioMode
         }
     }
 
-    private fun routeToSpeaker(manager: AudioManager) {
+    private fun routeToEarpiece(manager: AudioManager) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val devices = manager.availableCommunicationDevices
             val headset = devices.firstOrNull {
@@ -166,16 +172,22 @@ class AudioSessionManager(
                     it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
                     it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
             }
-            val target = headset ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            val target = headset ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
             if (target != null) {
                 manager.setCommunicationDevice(target)
             }
         } else {
             @Suppress("DEPRECATION")
-            if (!manager.isWiredHeadsetOn && !manager.isBluetoothScoOn) {
-                manager.isSpeakerphoneOn = true
-            }
+            manager.isSpeakerphoneOn = false
         }
+    }
+
+    private fun raiseCallVolume(manager: AudioManager) {
+        val maxVolume = manager.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL)
+        val currentVolume = manager.getStreamVolume(AudioManager.STREAM_VOICE_CALL)
+        if (currentVolume >= maxVolume) return
+        originalCallVolume = currentVolume
+        runCatching { manager.setStreamVolume(AudioManager.STREAM_VOICE_CALL, maxVolume, 0) }
     }
 
     private fun handleFocusChange(change: Int) {

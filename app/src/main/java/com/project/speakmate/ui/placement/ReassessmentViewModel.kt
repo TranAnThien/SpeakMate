@@ -556,7 +556,6 @@ constructor(
                 )
                 .getOrThrow()
             ensureCurrent(uid, token)
-            if (expireGradingResult(uid = uid, token = token, startedAt = startedAt)) return
             _uiState.update { it.copy(isSaved = true) }
             resultExpiryManager.cancel()
         } catch (cancelled: CancellationException) {

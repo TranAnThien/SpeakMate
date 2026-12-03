@@ -84,6 +84,11 @@ fun NavGraphBuilder.practiceNavigation(
                     navController.navigate(AppRoute.SessionDetail(attemptId)) {
                         launchSingleTop = true
                     }
+            },
+            onOpenHistory = {
+                if (navController.currentBackStackEntry == backStackEntry) {
+                    actions.selectTab(AppDestination.HISTORY)
+                }
             }
         )
     }

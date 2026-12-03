@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -49,7 +51,8 @@ fun CallStatusHeader(
     activityRole: PlacementRole? = null,
     goalNumber: Int? = null,
     goalTitle: String = "",
-    isReplay: Boolean = false
+    isReplay: Boolean = false,
+    shouldSavePractice: Boolean = true
 ) {
     val isAssessmentCall = activityType == CallActivityType.INITIAL_PLACEMENT ||
         activityType == CallActivityType.REASSESSMENT
@@ -149,21 +152,25 @@ fun CallStatusHeader(
         HeadingText(
             text = headerTitle,
             modifier =
-                Modifier.clickable(
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.call_show_full_title),
-                    onClick = onShowTitle
-                ),
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.call_show_full_title),
+                        onClick = onShowTitle
+                    ),
             style = DesignTypography.AppBar,
             color = DesignColor.Text,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (!isCompact) {
+        if (!isCompact || !shouldSavePractice) {
             Spacer(Modifier.height(4.dp))
             val subtitle =
-                when (activityType) {
+                if (!shouldSavePractice) {
+                    stringResource(R.string.call_debug_subtitle)
+                } else when (activityType) {
                     CallActivityType.FREE_PRACTICE -> stringResource(R.string.call_free_practice_subtitle)
                     CallActivityType.TRAINING_UNIT ->
                         when {
@@ -237,7 +244,8 @@ fun CallStatusHeader(
         Spacer(Modifier.height(16.dp))
         Row(
             modifier =
-                Modifier.heightIn(min = 32.dp)
+                Modifier
+                    .heightIn(min = 32.dp)
                     .background(pillBackground, CircleShape)
                     .padding(start = 12.dp, top = 6.dp, end = 16.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -247,8 +255,8 @@ fun CallStatusHeader(
             DetailText(text = statusText, style = DesignTypography.CallStatus, color = pillTextColor)
         }
         Spacer(Modifier.height(8.dp))
-        if (isAssessmentCall ||
-            (presentation != CallPresentation.READY && presentation != CallPresentation.CONNECTING)) {
+        if (presentation != CallPresentation.READY &&
+            (isAssessmentCall || presentation != CallPresentation.CONNECTING)) {
             durationContent()
         }
     }

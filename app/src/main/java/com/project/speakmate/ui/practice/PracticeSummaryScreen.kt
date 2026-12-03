@@ -20,21 +20,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
 import com.project.speakmate.domain.model.SenderType
-import com.project.speakmate.ui.components.assessment.practiceSaveFailureText
-import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.button.SecondaryButton
 import com.project.speakmate.ui.components.card.SpeakMateCard
 import com.project.speakmate.ui.components.header.BackAppBar
-import com.project.speakmate.ui.components.state.SpeakMateLoadingIndicator
 import com.project.speakmate.ui.components.text.BodyText
-import com.project.speakmate.ui.components.text.CaptionText
-import com.project.speakmate.ui.components.text.HeadingText
+import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.components.text.TitleText
+import com.project.speakmate.ui.practice.components.PracticeSummaryFooter
+import com.project.speakmate.ui.practice.components.PracticeSummaryStatus
 import com.project.speakmate.ui.practice.components.PracticeTextCard
 import com.project.speakmate.ui.practice.state.PracticeSummaryPresentation
 import com.project.speakmate.ui.practice.state.PracticeSummaryUiState
 import com.project.speakmate.ui.theme.DesignColor
-import com.project.speakmate.ui.theme.DesignTypography
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,101 +40,73 @@ fun PracticeSummaryScreen(
     onBack: () -> Unit,
     onViewTranscript: () -> Unit,
     onGoHome: () -> Unit,
+    onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier,
     onRetrySave: () -> Unit = {},
     onCloseTranscript: () -> Unit = {},
     onRetry: () -> Unit = {}
 ) {
     val isSaved = state.presentation == PracticeSummaryPresentation.SAVED
-    val isSaving =
-        state.presentation == PracticeSummaryPresentation.SAVING ||
-            state.presentation == PracticeSummaryPresentation.FINALIZING
-    val isUnavailable = state.presentation == PracticeSummaryPresentation.UNAVAILABLE
-    Column(modifier.fillMaxSize().background(DesignColor.Background)) {
-        BackAppBar(stringResource(R.string.practice_summary_header), onBack)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(DesignColor.Background)
+    ) {
+        BackAppBar(title = stringResource(R.string.practice_summary_header), onBack = onBack)
         Box(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .padding(16.dp),
             contentAlignment = Alignment.Center
         ) {
-            SpeakMateCard(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = 24.dp,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                CaptionText(
-                    text =
-                        stringResource(
-                            if (isSaved) R.string.practice_summary_saved_status
-                            else R.string.practice_summary_pending_status
-                        ),
-                    style = DesignTypography.Label,
-                    color = DesignColor.Primary
+                PracticeSummaryStatus(
+                    presentation = state.presentation,
+                    saveFailure = state.saveFailure,
+                    hasTranscript = state.messages.isNotEmpty(),
+                    loadFailure = state.loadFailure
                 )
-                HeadingText(
-                    text =
-                        stringResource(
-                            if (isUnavailable) R.string.unit_result_unavailable
-                            else R.string.practice_summary_title
+                if (state.scenarioTitle.isNotBlank() &&
+                    state.presentation != PracticeSummaryPresentation.FINALIZING &&
+                    state.presentation != PracticeSummaryPresentation.RESTORING &&
+                    state.presentation != PracticeSummaryPresentation.UNAVAILABLE) {
+                    SpeakMateCard(
+                        backgroundColor = DesignColor.SurfaceContainer,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        BodyText(text = state.scenarioTitle)
+                        DetailText(
+                            text = if (state.messages.isEmpty()) state.sessionDescription else stringResource(
+                                R.string.practice_summary_session_details,
+                                state.sessionDescription,
+                                state.messages.size,
+                                stringResource(
+                                    if (isSaved) R.string.practice_summary_saved_status
+                                    else R.string.practice_summary_unsaved_status
+                                )
+                            )
                         )
-                )
-                BodyText(
-                    text =
-                        if (state.presentation == PracticeSummaryPresentation.SAVE_FAILED)
-                            practiceSaveFailureText(state.saveFailure)
-                        else
-                            stringResource(
-                                when {
-                                    isSaved -> R.string.practice_summary_description
-                                    isUnavailable ->
-                                        if (!state.canReload) R.string.practice_summary_cannot_open
-                                        else R.string.practice_summary_unavailable
-                                    state.presentation == PracticeSummaryPresentation.FINALIZING ->
-                                        R.string.practice_summary_finalizing
-                                    state.presentation == PracticeSummaryPresentation.SAVE_FAILED ->
-                                        R.string.unit_result_save_failed
-                                    else -> R.string.practice_summary_saving
-                                }
-                            ),
-                    color = DesignColor.Muted
-                )
-                if (isSaved) BodyText(text = stringResource(R.string.session_unassessed_feedback))
-                if (state.scenarioTitle.isNotBlank())
-                    PracticeTextCard(
-                        title = state.scenarioTitle,
-                        text = state.sessionDescription,
-                        isHighlighted = true
-                    )
-                if (isSaving) SpeakMateLoadingIndicator()
+                    }
+                }
             }
         }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (state.presentation == PracticeSummaryPresentation.SAVE_FAILED)
-                PrimaryButton(
-                    text = stringResource(R.string.unit_result_retry_save),
-                    onClick = onRetrySave,
-                    enabled = state.canRetrySave
-                )
-            if (isUnavailable) {
-                if (state.canReload) PrimaryButton(stringResource(R.string.content_reload), onRetry)
-            } else
-                SecondaryButton(
-                    text =
-                        stringResource(
-                            if (isSaved) R.string.practice_view_transcript
-                            else R.string.practice_summary_temporary_transcript
-                        ),
-                    onClick = onViewTranscript,
-                    enabled = isSaved || state.messages.isNotEmpty()
-                )
-            PrimaryButton(stringResource(R.string.practice_summary_done), onGoHome)
-        }
+        PracticeSummaryFooter(
+            presentation = state.presentation,
+            canRetrySave = state.canRetrySave,
+            hasTranscript = state.messages.isNotEmpty(),
+            canReload = state.canReload,
+            onViewTranscript = onViewTranscript,
+            onGoHome = onGoHome,
+            onOpenHistory = onOpenHistory,
+            onRetrySave = onRetrySave,
+            onRetry = onRetry
+        )
     }
     if (state.isTranscriptVisible) {
         ModalBottomSheet(onDismissRequest = onCloseTranscript) {

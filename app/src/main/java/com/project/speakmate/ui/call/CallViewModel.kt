@@ -76,7 +76,11 @@ constructor(
         ) { session, _ ->
             formatDuration(session)
         }
-            .stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(), initialValue = "")
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(),
+                initialValue = 0L.toDurationLabel()
+            )
 
     init {
         viewModelScope.launch {
@@ -386,7 +390,8 @@ constructor(
         )
 
     private fun formatDuration(session: CallSessionState): String {
-        val durationMillis = CallTimingRules.getDurationMillis(session, SystemClock.elapsedRealtime()) ?: return ""
+        val durationMillis =
+            CallTimingRules.getDurationMillis(session, SystemClock.elapsedRealtime()) ?: return 0L.toDurationLabel()
         val seconds = durationMillis / AppConstant.MILLIS_PER_SECOND
 
         return seconds.toDurationLabel()

@@ -34,7 +34,8 @@ fun ReassessmentScreen(
     )
     val shouldShowCall = state.phase == ReassessmentPhase.CALLING
     if (shouldShowCall != isCallDestination ||
-        state.phase in listOf(ReassessmentPhase.LOADING, ReassessmentPhase.CLOSED)) {
+        state.phase == ReassessmentPhase.LOADING ||
+        state.phase == ReassessmentPhase.CLOSED) {
         ReassessmentStatusScreen(
             phase = ReassessmentPhase.LOADING,
             step = null,

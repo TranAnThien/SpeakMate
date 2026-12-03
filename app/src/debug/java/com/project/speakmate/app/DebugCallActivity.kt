@@ -7,8 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.ui.call.CallRoute
 import com.project.speakmate.ui.theme.SpeakMateTheme

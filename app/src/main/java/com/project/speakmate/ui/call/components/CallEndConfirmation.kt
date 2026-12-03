@@ -16,7 +16,8 @@ fun CallEndConfirmation(
     onConfirmEndCall: () -> Unit,
     onContinueCall: () -> Unit,
     modifier: Modifier = Modifier,
-    isReplay: Boolean = false
+    isReplay: Boolean = false,
+    shouldSavePractice: Boolean = true
 ) {
     val isSilent = !hasUserSpeech && !hasInterimOnlySpeech
     val isAssessment = activityType == CallActivityType.GOAL_ASSESSMENT ||
@@ -24,6 +25,7 @@ fun CallEndConfirmation(
     MessageDialog(
         title = stringResource(
             when {
+                !shouldSavePractice -> R.string.call_end_confirmation_title
                 hasInterimOnlySpeech -> R.string.call_end_interim_title
                 isSilent -> R.string.call_end_silent_title
                 isAssessment -> R.string.call_end_assessment_title
@@ -32,6 +34,7 @@ fun CallEndConfirmation(
         ),
         description = stringResource(
             when {
+                !shouldSavePractice -> R.string.call_end_debug_description
                 hasInterimOnlySpeech -> R.string.call_end_interim_description
                 isSilent -> R.string.call_end_silent_description
                 activityType == CallActivityType.FREE_PRACTICE -> R.string.call_end_free_spoken_description
@@ -46,9 +49,15 @@ fun CallEndConfirmation(
         modifier = modifier
     ) {
         DialogActions(
-            primaryText = stringResource(if (isSilent) R.string.call_end_silent_confirm else R.string.call_confirm_end),
+            primaryText = stringResource(
+                if (shouldSavePractice && isSilent) R.string.call_end_silent_confirm else R.string.call_confirm_end
+            ),
             secondaryText = stringResource(
-                if (isSilent || hasInterimOnlySpeech) R.string.call_stay else R.string.call_continue
+                if (shouldSavePractice && (isSilent || hasInterimOnlySpeech)) {
+                    R.string.call_stay
+                } else {
+                    R.string.call_continue
+                }
             ),
             onPrimaryAction = onConfirmEndCall,
             onSecondaryAction = onContinueCall,

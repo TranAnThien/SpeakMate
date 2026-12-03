@@ -115,8 +115,6 @@ fun CallRoute(
                 title = scenario.name
             )
         } else {
-            val shouldShowDuration =
-                state.presentation != CallPresentation.READY && state.presentation != CallPresentation.CONNECTING
             val isAudioMeterActive =
                 !state.isMuted &&
                     state.presentation != CallPresentation.READY &&
@@ -129,12 +127,13 @@ fun CallRoute(
             CallScreen(
                 state = state,
                 title = scenario.name,
+                shouldSavePractice = shouldSavePractice,
                 activityIndex = assessmentContext?.step.default(state.activityIndex),
                 activityLevel = assessmentContext?.targetLevel,
                 activityRole = assessmentContext?.role,
-                goalNumber = trainingContext?.goalNumber ?: state.goalNumber,
-                goalTitle = trainingContext?.goalTitle?.ifBlank { state.goalTitle } ?: state.goalTitle,
-                isReplay = trainingContext?.isReplay ?: state.isReplay,
+                goalNumber = trainingContext?.goalNumber.default(state.goalNumber),
+                goalTitle = trainingContext?.goalTitle?.ifBlank { state.goalTitle }.default(state.goalTitle),
+                isReplay = trainingContext?.isReplay.default(state.isReplay),
                 onReturnToPreparation = viewModel::exitCall,
                 onToggleMute = viewModel::toggleMute,
                 onEndCall = viewModel::requestEndCall,
@@ -153,11 +152,7 @@ fun CallRoute(
                 modifier = modifier,
                 onResumeCall = viewModel::resumeCall,
                 onRetryDictionary = viewModel::retryLookup,
-                durationContent = {
-                    if (shouldShowDuration) {
-                        CallLiveDuration(viewModel.durationLabel)
-                    }
-                },
+                durationContent = { CallLiveDuration(viewModel.durationLabel) },
                 audioMeter = { meterModifier ->
                     CallLiveAudioMeter(
                         level = viewModel.audioLevel,

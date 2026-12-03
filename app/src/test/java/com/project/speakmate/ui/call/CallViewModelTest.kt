@@ -842,6 +842,14 @@ class CallViewModelTest {
         Assert.assertFalse(viewModel.uiState.value.hasInterimOnlySpeech)
     }
 
+    @Test
+    fun durationLabelShowsZeroBeforeCallStarts() = runTest {
+        assertEquals("00:00", viewModel.durationLabel.value)
+        sessionStateFlow.value = CallSessionState(state = CallState.CALLING)
+        runCurrent()
+        assertEquals("00:00", viewModel.durationLabel.value)
+    }
+
     private suspend fun openDictionarySession() {
         viewModel.startCall(CallActivityContext.FreePractice(testScenario))
         sessionStateFlow.value = CallSessionState(

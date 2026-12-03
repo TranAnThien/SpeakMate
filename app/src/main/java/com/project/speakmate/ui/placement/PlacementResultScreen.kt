@@ -133,6 +133,11 @@ private fun PlacementLevelCard(level: SpeakingLevel, taskResult: AssessmentResul
             },
             titleTextAlign = TextAlign.Center,
             descriptionStyle = DesignTypography.Detail,
+            descriptionColor = when {
+                isPartial -> DesignColor.OnWarningContainer
+                hasFailed -> DesignColor.Muted
+                else -> DesignColor.OnSuccessContainer
+            },
             descriptionTextAlign = TextAlign.Center,
             verticalArrangement = Arrangement.spacedBy(12.dp),
             illustration = {

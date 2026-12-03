@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.project.speakmate.app.AppRoute
+import com.project.speakmate.domain.model.HistoryReadException
+import com.project.speakmate.domain.model.HistoryReadFailure
 import com.project.speakmate.domain.model.PracticeAttempt
 import com.project.speakmate.domain.model.PracticeCompletionState
 import com.project.speakmate.domain.model.PracticeType
@@ -21,6 +23,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,8 +65,8 @@ constructor(
     }
 
     fun retry() {
-        if (!isRouteValid) return
-        _uiState.update { it.copy(presentation = PracticeSummaryPresentation.FINALIZING) }
+        if (!_uiState.value.canReload) return
+        _uiState.update { PracticeSummaryUiState(presentation = PracticeSummaryPresentation.RESTORING) }
         observeResult()
     }
 
@@ -91,8 +95,7 @@ constructor(
     private fun observeResult() {
         observationJob?.cancel()
         if (!isRouteValid) {
-            _uiState.value =
-                PracticeSummaryUiState(presentation = PracticeSummaryPresentation.UNAVAILABLE, canReload = false)
+            showLoadFailure(HistoryReadFailure.INVALID_DATA)
             return
         }
         observationJob =
@@ -115,10 +118,14 @@ constructor(
                                 _uiState.update { it.copy(saveFailure = state.reason) }
                             }
                             PracticeCompletionState.Unavailable -> {
+                                _uiState.update {
+                                    PracticeSummaryUiState(presentation = PracticeSummaryPresentation.RESTORING)
+                                }
                                 val saved =
                                     historyRepository
                                         .getSessionDetail(attemptId = attemptId, requireServer = true)
                                         .getOrThrow()
+                                currentCoroutineContext().ensureActive()
                                 check(authRepository.requireCurrentUserId() == userId)
                                 showAttempt(saved, PracticeSummaryPresentation.SAVED)
                             }
@@ -127,16 +134,24 @@ constructor(
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
-                    _uiState.update {
-                        it.copy(
-                            presentation = PracticeSummaryPresentation.UNAVAILABLE,
-                            messages = emptyList(),
-                            isTranscriptVisible = false
-                        )
-                    }
+                } catch (failure: Exception) {
+                    showLoadFailure(
+                        when (failure) {
+                            is HistoryReadException -> failure.reason
+                            else -> HistoryReadFailure.UNKNOWN
+                        }
+                    )
                 }
             }
+    }
+
+    private fun showLoadFailure(reason: HistoryReadFailure) {
+        _uiState.update {
+            PracticeSummaryUiState(
+                presentation = PracticeSummaryPresentation.UNAVAILABLE,
+                loadFailure = reason
+            )
+        }
     }
 
     private fun showAttempt(attempt: PracticeAttempt, presentation: PracticeSummaryPresentation) {
@@ -144,9 +159,11 @@ constructor(
         _uiState.update {
             it.copy(
                 presentation = presentation,
+                scenarioTitle = route?.scenarioTitle.defaultEmpty(),
                 sessionDescription = attempt.durationInSeconds.toDurationLabel(),
                 messages = TranscriptMessageUiMapper.toMessages(attempt.transcripts),
-                saveFailure = null
+                saveFailure = null,
+                loadFailure = null
             )
         }
     }

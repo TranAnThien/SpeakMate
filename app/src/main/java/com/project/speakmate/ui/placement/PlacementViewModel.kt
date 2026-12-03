@@ -262,44 +262,6 @@ constructor(
         removeCheckpoint(shouldRestart = dialog.shouldRestart)
     }
 
-    private fun removeCheckpoint(shouldRestart: Boolean) {
-        launchOperation(shouldShowLoading = false) {
-            val uid = userId ?: return@launchOperation
-            _uiState.update { it.copy(isRemovingCheckpoint = true) }
-            try {
-                ensureOwner(uid)
-                checkpointRepository.clearCheckpoint(uid)
-                ensureOwner(uid)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: AssessmentOwnershipException) {
-                return@launchOperation
-            } catch (_: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isRemovingCheckpoint = false,
-                        activeDialog = PlacementDialog.RemoveCheckpointFailed(shouldRestart)
-                    )
-                }
-                return@launchOperation
-            }
-            checkpoint = null
-            _uiState.update {
-                PlacementUiState(phase = PlacementPhase.INTRODUCTION, isStartingAssessment = shouldRestart)
-            }
-            if (shouldRestart) {
-                try {
-                    startNewAssessment(shouldClearCheckpoint = false)
-                } finally {
-                    _uiState.update { it.copy(isStartingAssessment = false) }
-                }
-            } else {
-                assessmentRepository.clear()
-                navigateHome()
-            }
-        }
-    }
-
     fun submitCallResult(session: CallSessionState) {
         gradeCallResult(session = session, isRetry = false)
     }
@@ -582,6 +544,44 @@ constructor(
                     showUndetermined()
                 }
             }
+    }
+
+    private fun removeCheckpoint(shouldRestart: Boolean) {
+        launchOperation(shouldShowLoading = false) {
+            val uid = userId ?: return@launchOperation
+            _uiState.update { it.copy(isRemovingCheckpoint = true) }
+            try {
+                ensureOwner(uid)
+                checkpointRepository.clearCheckpoint(uid)
+                ensureOwner(uid)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: AssessmentOwnershipException) {
+                return@launchOperation
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isRemovingCheckpoint = false,
+                        activeDialog = PlacementDialog.RemoveCheckpointFailed(shouldRestart)
+                    )
+                }
+                return@launchOperation
+            }
+            checkpoint = null
+            _uiState.update {
+                PlacementUiState(phase = PlacementPhase.INTRODUCTION, isStartingAssessment = shouldRestart)
+            }
+            if (shouldRestart) {
+                try {
+                    startNewAssessment(shouldClearCheckpoint = false)
+                } finally {
+                    _uiState.update { it.copy(isStartingAssessment = false) }
+                }
+            } else {
+                assessmentRepository.clear()
+                navigateHome()
+            }
+        }
     }
 
     private suspend fun startNewAssessment(shouldClearCheckpoint: Boolean = true) {

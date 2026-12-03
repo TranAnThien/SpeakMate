@@ -5,5 +5,6 @@ enum class PracticeSummaryPresentation {
     SAVING,
     SAVED,
     SAVE_FAILED,
+    RESTORING,
     UNAVAILABLE
 }

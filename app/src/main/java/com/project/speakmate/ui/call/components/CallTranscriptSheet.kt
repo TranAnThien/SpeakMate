@@ -1,5 +1,9 @@
 package com.project.speakmate.ui.call.components
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,12 +28,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.ui.call.state.CallDictionaryUiState
 import com.project.speakmate.ui.call.state.CallTranscriptMessageUiState
@@ -55,8 +66,53 @@ fun CallTranscriptSheet(
     onShowWordHint: (String) -> Unit = {}
 ) {
     val visibleMessages = remember(messages) { messages.distinctBy { it.id } }
+    val dismissDistance = with(LocalDensity.current) { 96.dp.toPx() }
+    val latestOnClose by rememberUpdatedState(onClose)
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val settleDrag = remember(dismissDistance) {
+        {
+            if (dragOffset >= dismissDistance) {
+                latestOnClose()
+            } else {
+                dragOffset = 0f
+            }
+        }
+    }
+    val dragState = rememberDraggableState { delta -> dragOffset = (dragOffset + delta).coerceAtLeast(0f) }
+    val swipeConnection = remember(settleDrag) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y >= 0f || dragOffset <= 0f) return Offset.Zero
+                val consumed = maxOf(available.y, -dragOffset)
+                dragOffset += consumed
+                return Offset(0f, consumed)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
+                dragOffset += available.y
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (dragOffset <= 0f) return Velocity.Zero
+                settleDrag()
+                return available
+            }
+        }
+    }
     Surface(
-        modifier = modifier.fillMaxSize(),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .graphicsLayer { translationY = dragOffset }
+                .nestedScroll(swipeConnection)
+                .draggable(
+                    state = dragState,
+                    orientation = Orientation.Vertical,
+                    onDragStopped = { settleDrag() }
+                )
+                .pointerInput(Unit) { detectTapGestures { } },
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         color = DesignColor.SurfaceContainerLow
     ) {

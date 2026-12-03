@@ -328,6 +328,11 @@ class ReassessmentViewModelTest {
         runCurrent()
         viewModel.exit()
         runCurrent()
+        assertEquals(ReassessmentDialog.DiscardRecording, viewModel.uiState.value.activeDialog)
+        assertEquals(ReassessmentPhase.GRADING, viewModel.uiState.value.phase)
+        assertEquals(emptyList<String>(), assessments.clearedAudioIds)
+        viewModel.discardAssessment()
+        runCurrent()
         assertEquals(ReassessmentPhase.CLOSED, viewModel.uiState.value.phase)
         assertEquals(listOf(AUDIO_ID), assessments.clearedAudioIds)
         assertEquals(0, users.saveCalls)
@@ -615,6 +620,20 @@ class ReassessmentViewModelTest {
         assertTrue(viewModel.uiState.value.isSaved)
         assertEquals(ReassessmentPhase.RESULT, viewModel.uiState.value.phase)
         assertNull(viewModel.uiState.value.recoveryProblem)
+    }
+
+    @Test
+    fun completedSaveAfterClockCrossesExpiryStillPublishesSavedResult() = runTest {
+        users.saveGate = CompletableDeferred()
+        val viewModel = complete(this)
+        assertTrue(viewModel.uiState.value.isSaving)
+        every { clock.millis() } returns NOW_MILLIS + PracticeCompletionRules.AUDIO_RETENTION_MILLIS + 1L
+        users.saveGate?.complete(Unit)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertEquals(ReassessmentPhase.RESULT, viewModel.uiState.value.phase)
+        assertNull(viewModel.uiState.value.recoveryProblem)
+        assertEquals(SpeakingLevel.B1, users.savedLevel)
     }
 
     @Test

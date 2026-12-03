@@ -10,8 +10,9 @@ fun rememberCallUnitReplayLabel(
     goalNumber: Int? = null
 ): String = when {
     goalNumber != null && activityIndex != null -> stringResource(
-        id = R.string.call_unit_replay_goal_subtitle,
-        formatArgs = arrayOf(goalNumber, activityIndex)
+        R.string.call_unit_replay_goal_subtitle,
+        goalNumber,
+        activityIndex
     )
     activityIndex != null -> stringResource(R.string.call_unit_replay_subtitle, activityIndex)
     else -> stringResource(R.string.call_unit_replay_fallback)
