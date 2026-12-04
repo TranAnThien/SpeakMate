@@ -415,6 +415,7 @@
     <string name="auth_profile_loading_status">Đang tải</string>
     <string name="auth_profile_error_status">Lỗi hồ sơ</string>
     <string name="auth_signing_out">Đang đăng xuất…</string>
+    <string name="auth_checking_account">Đang kiểm tra tài khoản…</string>
     <string name="training_start_placement">Làm bài đánh giá</string>
     <string name="training_stale_title">Dữ liệu chưa được cập nhật</string>
     <string name="training_stale_description">Bạn vẫn có thể xem lộ trình đã tải. Cần xác minh tiến độ mới nhất trước khi bắt đầu.</string>

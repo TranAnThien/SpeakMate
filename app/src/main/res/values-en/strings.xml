@@ -415,6 +415,7 @@
     <string name="auth_profile_loading_status">Loading</string>
     <string name="auth_profile_error_status">Profile error</string>
     <string name="auth_signing_out">Signing out…</string>
+    <string name="auth_checking_account">Checking account…</string>
     <string name="training_start_placement">Take the assessment</string>
     <string name="training_stale_title">Data is not up to date</string>
     <string name="training_stale_description">You can still view the loaded path. Your latest progress must be verified before starting.</string>
