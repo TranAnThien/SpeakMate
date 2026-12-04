@@ -19,6 +19,7 @@ object DesignColor {
     val OnTertiaryContainer = Color(0xFF4A2800)
     val OnWarningContainer = Color(0xFF78350F)
     val Outline = Color(0xFF7A8698)
+    val OutlineSubtle = Color(0x1F18263D)
     val Border = Color(0xFFD5DCE6)
     val Primary = Color(0xFF23457B)
     val PrimaryContainer = Color(0xFFDCE6F6)

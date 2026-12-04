@@ -160,6 +160,12 @@ constructor(private val authRepository: AuthRepository, private val userReposito
         _uiState.update { it.copy(status = GoogleSignInStatus.CANCELLED) }
     }
 
+    fun dismissCancelledNotice() {
+        _uiState.update {
+            if (it.status == GoogleSignInStatus.CANCELLED) it.copy(status = GoogleSignInStatus.NORMAL) else it
+        }
+    }
+
     fun showSignInError(error: Throwable) {
         if (error is CancellationException) throw error
         isCredentialRequestActive = false

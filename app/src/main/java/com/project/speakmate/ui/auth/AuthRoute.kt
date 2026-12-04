@@ -68,6 +68,7 @@ fun AuthRoute(viewModel: AuthViewModel, modifier: Modifier = Modifier) {
         onRetryProfile = viewModel::retryProfile,
         onSignOut = viewModel::signOut,
         onDismissLegalInformation = viewModel::dismissLegalInformation,
+        onDismissCancelledNotice = viewModel::dismissCancelledNotice,
         modifier = modifier
     )
 }
