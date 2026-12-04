@@ -11,10 +11,15 @@ class SpeechEvidenceTracker {
     private var hasTranscript = false
     private var hasAnsweredTurn = false
 
+    var hasFinalUserSpeech: Boolean = false
+        private set
+
     val isUserSpeaking: Boolean get() = speechStartedAtMillis != null
 
     val hasUserSpeech: Boolean
         get() = hasTranscript || hasAnsweredTurn || totalSpeechMillis >= MIN_USER_SPEECH_MILLIS
+
+    val hasInterimOnlySpeech: Boolean get() = hasTranscript && !hasFinalUserSpeech
 
     fun startSpeech(nowMillis: Long) {
         if (speechStartedAtMillis != null) return
@@ -28,8 +33,9 @@ class SpeechEvidenceTracker {
         totalSpeechMillis += (nowMillis - startedAt).coerceAtLeast(0L)
     }
 
-    fun recordUserTranscript(text: String) {
+    fun recordUserTranscript(text: String, isFinished: Boolean) {
         if (text.isNotBlank()) hasTranscript = true
+        if (isFinished && hasTranscript) hasFinalUserSpeech = true
     }
 
     fun recordModelTurn() {

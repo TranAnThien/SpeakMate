@@ -11,7 +11,9 @@ object ReassessmentUiMapper {
         state.copy(
             phase = ReassessmentPhase.NEXT_TASK,
             assessment = transition.state,
-            result = null
+            result = null,
+            activeDialog = null,
+            hasReachedAudioLimit = false
         )
 
     fun toResult(state: ReassessmentUiState): PromotionResultUiState =

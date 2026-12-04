@@ -21,10 +21,12 @@ import com.project.speakmate.test.FakeAuthRepository
 import com.project.speakmate.test.FakeUserRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.ui.placement.state.ReassessmentNavigation
+import com.project.speakmate.ui.placement.state.ReassessmentDialog
 import com.project.speakmate.ui.placement.state.ReassessmentPhase
+import com.project.speakmate.domain.model.PracticeRecoveryReason
+import io.mockk.every
+import io.mockk.mockk
 import java.time.Clock
-import java.time.Instant
-import java.time.ZoneOffset
 import java.util.Date
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -32,9 +34,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -51,8 +55,10 @@ class ReassessmentViewModelTest {
         private const val VIEW_MODEL_KEY = "reassessment"
     }
 
+    private val testDispatcher = StandardTestDispatcher()
+
     @get:Rule
-    val mainDispatcherRule = MainDispatcherRule(StandardTestDispatcher())
+    val mainDispatcherRule = MainDispatcherRule(testDispatcher)
     private val store = ViewModelStore()
     private val auth = FakeAuthRepository(ReassessmentTestFixtures.getUser(SpeakingLevel.A2).userId)
     private val users = FakeUserRepository(ReassessmentTestFixtures.getUser(SpeakingLevel.A2))
@@ -60,7 +66,12 @@ class ReassessmentViewModelTest {
     private val scenarios = FakeScenarioRepository()
     private val assessments = FakeSpeakingAssessmentRepository(PlacementTestFixtures.getOutcome(AssessmentResult.PASS))
     private val training = FakeTrainingRepository()
-    private val clock = Clock.fixed(Instant.ofEpochMilli(NOW_MILLIS), ZoneOffset.UTC)
+    private val clock = mockk<Clock>()
+
+    @Before
+    fun setupClock() {
+        every { clock.millis() } answers { NOW_MILLIS + testDispatcher.scheduler.currentTime }
+    }
 
     @After
     fun clearViewModel() {
@@ -317,6 +328,11 @@ class ReassessmentViewModelTest {
         runCurrent()
         viewModel.exit()
         runCurrent()
+        assertEquals(ReassessmentDialog.DiscardRecording, viewModel.uiState.value.activeDialog)
+        assertEquals(ReassessmentPhase.GRADING, viewModel.uiState.value.phase)
+        assertEquals(emptyList<String>(), assessments.clearedAudioIds)
+        viewModel.discardAssessment()
+        runCurrent()
         assertEquals(ReassessmentPhase.CLOSED, viewModel.uiState.value.phase)
         assertEquals(listOf(AUDIO_ID), assessments.clearedAudioIds)
         assertEquals(0, users.saveCalls)
@@ -429,8 +445,236 @@ class ReassessmentViewModelTest {
         assertTrue(!evidence.operationId.isNullOrBlank())
     }
 
-    private fun createViewModel() = ReassessmentViewModel(auth, users, tasks, scenarios, AssessmentGradingRepositoryImpl(AssessmentGradingManager(
-        CoroutineScope(Dispatchers.Main), assessments, auth, clock)), training, clock).also {
+    @Test
+    fun backWhileGradingWaitsForConfirmationAndCanKeepGrading() = runTest {
+        val viewModel = start(this)
+        assessments.gate = CompletableDeferred()
+        viewModel.submitCallResult(session())
+        runCurrent()
+
+        viewModel.exit()
+        assertEquals(ReassessmentPhase.GRADING, viewModel.uiState.value.phase)
+        assertEquals(ReassessmentDialog.DiscardRecording, viewModel.uiState.value.activeDialog)
+        assertNull(viewModel.uiState.value.pendingNavigation)
+
+        viewModel.dismissDialog()
+        assertNull(viewModel.uiState.value.activeDialog)
+        assessments.gate?.complete(Unit)
+        runCurrent()
+        assertEquals(ReassessmentPhase.NEXT_TASK, viewModel.uiState.value.phase)
+        assertEquals(1, assessments.evaluations)
+    }
+
+    @Test
+    fun confirmedDiscardCancelsGradingAndRejectsItsLateResult() = runTest {
+        val viewModel = start(this)
+        assessments.gate = CompletableDeferred()
+        viewModel.submitCallResult(session())
+        runCurrent()
+        viewModel.exit()
+        viewModel.discardAssessment()
+        runCurrent()
+
+        assertEquals(ReassessmentPhase.CLOSED, viewModel.uiState.value.phase)
+        assertEquals(ReassessmentNavigation.RETURN_TO_PATH, viewModel.consumePendingNavigation())
+        assertNull(viewModel.uiState.value.activeDialog)
+        assessments.gate?.complete(Unit)
+        runCurrent()
+        assertEquals(ReassessmentPhase.CLOSED, viewModel.uiState.value.phase)
+        assertEquals(0, users.saveCalls)
+        assertTrue(assessments.clearedAudioIds.contains(AUDIO_ID))
+    }
+
+    @Test
+    fun pendingGradingAlsoRequiresDiscardConfirmation() = runTest {
+        val viewModel = start(this)
+        assessments.outcome = AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.EVALUATION_FAILED)
+        viewModel.submitCallResult(session())
+        runCurrent()
+
+        viewModel.exit()
+        assertEquals(ReassessmentDialog.DiscardRecording, viewModel.uiState.value.activeDialog)
+        assertEquals(InsufficientEvidenceReason.EVALUATION_FAILED, viewModel.uiState.value.pendingGradingReason)
+        viewModel.dismissDialog()
+        assessments.outcome = PlacementTestFixtures.getOutcome(AssessmentResult.PASS)
+        viewModel.retryGrading()
+        runCurrent()
+        assertEquals(ReassessmentPhase.NEXT_TASK, viewModel.uiState.value.phase)
+        assertNull(viewModel.uiState.value.activeDialog)
+    }
+
+    @Test
+    fun gradingCompletionDismissesAnOpenDiscardDialog() = runTest {
+        val viewModel = start(this)
+        assessments.gate = CompletableDeferred()
+        viewModel.submitCallResult(session())
+        runCurrent()
+        viewModel.exit()
+        assessments.gate?.complete(Unit)
+        runCurrent()
+
+        assertEquals(ReassessmentPhase.NEXT_TASK, viewModel.uiState.value.phase)
+        assertNull(viewModel.uiState.value.activeDialog)
+        viewModel.discardAssessment()
+        assertEquals(ReassessmentPhase.NEXT_TASK, viewModel.uiState.value.phase)
+    }
+
+    @Test
+    fun saveFailureCanStayAndRetryBeforeConfirmingDiscard() = runTest {
+        users.saveFailure = IllegalStateException()
+        val viewModel = complete(this)
+        val result = viewModel.uiState.value.result
+        viewModel.exit()
+        assertEquals(ReassessmentDialog.DiscardResult, viewModel.uiState.value.activeDialog)
+        assertNull(viewModel.uiState.value.pendingNavigation)
+
+        viewModel.dismissDialog()
+        viewModel.retrySave()
+        runCurrent()
+        assertEquals(result, viewModel.uiState.value.result)
+        assertEquals(2, users.saveCalls)
+        viewModel.exit()
+        viewModel.discardAssessment()
+        runCurrent()
+        advanceTimeBy(PracticeCompletionRules.AUDIO_RETENTION_MILLIS)
+        runCurrent()
+        assertEquals(ReassessmentPhase.CLOSED, viewModel.uiState.value.phase)
+        assertEquals(ReassessmentNavigation.RETURN_TO_PATH, viewModel.consumePendingNavigation())
+        assertNull(viewModel.uiState.value.recoveryProblem)
+        assertNull(viewModel.uiState.value.result)
+    }
+
+    @Test
+    fun backWhileSavingCannotDiscardAnUnconfirmedWrite() = runTest {
+        users.saveGate = CompletableDeferred()
+        val viewModel = complete(this)
+        viewModel.exit()
+        viewModel.openProfile()
+        assertTrue(viewModel.uiState.value.isSaving)
+        assertNull(viewModel.uiState.value.activeDialog)
+        assertNull(viewModel.uiState.value.pendingNavigation)
+
+        users.saveGate?.complete(Unit)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isSaved)
+        viewModel.openProfile()
+        assertEquals(ReassessmentNavigation.OPEN_PROFILE, viewModel.consumePendingNavigation())
+    }
+
+    @Test
+    fun saveRetriesDoNotExtendTheDeadlineFromTheAssessmentStart() = runTest {
+        users.saveFailure = IllegalStateException()
+        val viewModel = start(this)
+        passAndContinue(viewModel, this)
+        advanceTimeBy(PracticeCompletionRules.AUDIO_RETENTION_MILLIS / 2)
+        passAndContinue(viewModel, this)
+        viewModel.submitCallResult(session())
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isSaveFailed)
+
+        advanceTimeBy(PracticeCompletionRules.AUDIO_RETENTION_MILLIS / 2 - 1L)
+        viewModel.retrySave()
+        runCurrent()
+        assertEquals(2, users.saveCalls)
+        assertEquals(ReassessmentPhase.RESULT, viewModel.uiState.value.phase)
+        viewModel.exit()
+        advanceTimeBy(1L)
+        runCurrent()
+
+        assertEquals(ReassessmentPhase.ERROR, viewModel.uiState.value.phase)
+        assertEquals(PracticeRecoveryReason.ASSESSMENT_EXPIRED, viewModel.uiState.value.recoveryProblem)
+        assertNull(viewModel.uiState.value.activeDialog)
+        assertNull(viewModel.uiState.value.result)
+        viewModel.retrySave()
+        assertEquals(2, users.saveCalls)
+        viewModel.retryLoad()
+        runCurrent()
+        assertEquals(ReassessmentPhase.INTRODUCTION, viewModel.uiState.value.phase)
+        viewModel.start()
+        runCurrent()
+        assertEquals(ReassessmentStep.CURRENT_CONFIRMATION, viewModel.uiState.value.assessment?.step)
+    }
+
+    @Test
+    fun expiryCancelsASaveInFlightAndDoesNotPublishLateSuccess() = runTest {
+        users.saveGate = CompletableDeferred()
+        val viewModel = complete(this)
+        assertTrue(viewModel.uiState.value.isSaving)
+        advanceTimeBy(PracticeCompletionRules.AUDIO_RETENTION_MILLIS)
+        runCurrent()
+
+        assertEquals(PracticeRecoveryReason.ASSESSMENT_EXPIRED, viewModel.uiState.value.recoveryProblem)
+        assertFalse(viewModel.uiState.value.isSaving)
+        assertFalse(viewModel.uiState.value.isSaved)
+        users.saveGate?.complete(Unit)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.isSaved)
+        assertNull(users.savedLevel)
+    }
+
+    @Test
+    fun confirmedSaveCancelsTheResultExpiryTimer() = runTest {
+        val viewModel = complete(this)
+        advanceTimeBy(PracticeCompletionRules.AUDIO_RETENTION_MILLIS)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertEquals(ReassessmentPhase.RESULT, viewModel.uiState.value.phase)
+        assertNull(viewModel.uiState.value.recoveryProblem)
+    }
+
+    @Test
+    fun completedSaveAfterClockCrossesExpiryStillPublishesSavedResult() = runTest {
+        users.saveGate = CompletableDeferred()
+        val viewModel = complete(this)
+        assertTrue(viewModel.uiState.value.isSaving)
+        every { clock.millis() } returns NOW_MILLIS + PracticeCompletionRules.AUDIO_RETENTION_MILLIS + 1L
+        users.saveGate?.complete(Unit)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertEquals(ReassessmentPhase.RESULT, viewModel.uiState.value.phase)
+        assertNull(viewModel.uiState.value.recoveryProblem)
+        assertEquals(SpeakingLevel.B1, users.savedLevel)
+    }
+
+    @Test
+    fun newStepsAndRecordingRetriesClearThePreviousAudioLimit() = runTest {
+        val viewModel = start(this)
+        repeat(2) {
+            viewModel.submitCallResult(session().copy(hasReachedAssessmentAudioLimit = true))
+            runCurrent()
+            assertEquals(ReassessmentPhase.NEXT_TASK, viewModel.uiState.value.phase)
+            assertFalse(viewModel.uiState.value.hasReachedAudioLimit)
+            viewModel.continueAssessment()
+            runCurrent()
+            assertFalse(viewModel.uiState.value.hasReachedAudioLimit)
+        }
+        assessments.outcome = AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.NO_USER_SPEECH)
+        viewModel.submitCallResult(session().copy(hasReachedAssessmentAudioLimit = true))
+        runCurrent()
+        assertTrue(viewModel.uiState.value.hasReachedAudioLimit)
+        viewModel.retryTask()
+        runCurrent()
+        assertEquals(ReassessmentPhase.CALLING, viewModel.uiState.value.phase)
+        assertFalse(viewModel.uiState.value.hasReachedAudioLimit)
+    }
+
+    private fun createViewModel() = ReassessmentViewModel(
+        authRepository = auth,
+        userRepository = users,
+        taskRepository = tasks,
+        scenarioRepository = scenarios,
+        assessmentRepository = AssessmentGradingRepositoryImpl(
+            AssessmentGradingManager(
+                applicationScope = CoroutineScope(Dispatchers.Main),
+                assessmentRepository = assessments,
+                authRepository = auth,
+                clock = clock
+            )
+        ),
+        trainingRepository = training,
+        clock = clock,
+        resultExpiryManager = ReassessmentResultExpiryManager(clock)
+    ).also {
         store.put(VIEW_MODEL_KEY, it)
     }
 

@@ -3,6 +3,7 @@ package com.project.speakmate.data.audio
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.audiofx.LoudnessEnhancer
 import android.os.SystemClock
 import com.project.speakmate.utils.AppConstant
 import java.util.concurrent.atomic.AtomicBoolean
@@ -21,6 +22,7 @@ class AudioPlayback {
             AppConstant.CALL_OUTPUT_SAMPLE_RATE * AppConstant.PCM16_BYTES_PER_SAMPLE * MAX_BUFFER_SECONDS
         private const val PLAYBACK_POLL_MILLIS = 15L
         private const val MAX_WRITE_STALL_MILLIS = 2_000L
+        private const val LOUDNESS_GAIN_MILLIBELS = 2_000
     }
 
     private val chunks = Channel<ByteArray>(MAX_QUEUED_CHUNKS)
@@ -72,17 +74,28 @@ class AudioPlayback {
         onPlayback: (Boolean, Float) -> Unit
     ) {
         val track = createTrack(attributes)
+        var enhancer: LoudnessEnhancer? = null
         try {
             check(track.state == AudioTrack.STATE_INITIALIZED)
+            enhancer = createEnhancer(track.audioSessionId)
             track.play()
             check(track.playState == AudioTrack.PLAYSTATE_PLAYING)
             writeChunks(track, isMediaCurrent, getLevel, onPlayback)
         } finally {
+            enhancer?.release()
             runCatching { track.pause() }
             runCatching { track.flush() }
             track.release()
         }
     }
+
+    private fun createEnhancer(audioSessionId: Int): LoudnessEnhancer? =
+        runCatching {
+            LoudnessEnhancer(audioSessionId).apply {
+                setTargetGain(LOUDNESS_GAIN_MILLIBELS)
+                enabled = true
+            }
+        }.getOrNull()
 
     fun close() {
         chunks.cancel()

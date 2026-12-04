@@ -48,6 +48,10 @@ class GoalAssessmentViewModelTest {
         assertEquals(goal.canDoDescription, activity.communicativeGoal)
         assertEquals(training.path.targetLevel, activity.targetLevel)
         assertEquals(TrainingActivity.GoalAssessmentActivity(goalIndex = 0), activity.activity)
+        assertEquals(goal.title, state.goalTitle)
+        assertEquals(1, state.goalNumber)
+        assertEquals(training.path.goals.size, state.goalCount)
+        assertEquals(goal.units.size, state.completedUnitCount)
         assertFalse(state.isReplay)
     }
 
@@ -86,8 +90,36 @@ class GoalAssessmentViewModelTest {
     @Test
     fun missingGoalArgumentCannotStartACall() = runTest {
         val state = createViewModel(SavedStateHandle()).uiState.value
-        assertTrue(state.isLocked)
+        assertTrue(state.isRemoved)
+        assertFalse(state.isLocked)
         assertNull(state.activity)
+    }
+
+    @Test
+    fun removedGoalCannotStartOrBecomeLocked() = runTest {
+        val arguments = GoalAssessmentTestFixtures.arguments()
+        training.path = training.path.copy(goals = training.path.goals.drop(1))
+        val viewModel = createViewModel(arguments)
+        viewModel.prepareStart()
+        val state = viewModel.uiState.value
+        assertTrue(state.isRemoved)
+        assertFalse(state.isLocked)
+        assertFalse(state.isStartReady)
+        assertNull(state.activity)
+        assertTrue(training.requestedScenarioIds.isEmpty())
+    }
+
+    @Test
+    fun retryClearsRemovedStateWhenTheGoalIsAvailableAgain() = runTest {
+        val path = training.path
+        training.path = path.copy(goals = path.goals.drop(1))
+        val viewModel = createViewModel()
+        assertTrue(viewModel.uiState.value.isRemoved)
+        training.path = path
+        viewModel.retry()
+        runCurrent()
+        assertEquals(TrainingContentStatus.CONTENT, viewModel.uiState.value.status)
+        assertFalse(viewModel.uiState.value.isRemoved)
     }
 
     @Test

@@ -7,6 +7,8 @@ enum class CallFailure {
     MODEL,
     NETWORK,
     TIMEOUT,
+    RESPONSE_TIMEOUT,
+    RESUME_TIMEOUT,
     PROTOCOL,
     MICROPHONE_PERMISSION,
     AUDIO,

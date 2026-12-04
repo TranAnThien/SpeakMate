@@ -44,11 +44,11 @@ fun PlacementRoute(
             }
         }
     }
-    BackHandler(enabled = !shouldShowCall || !isCallDestination, onBack = viewModel::exit)
+    BackHandler(enabled = !shouldShowCall || !isCallDestination, onBack = viewModel::requestExit)
     PlacementScreen(
         state = state,
         isCallDestination = isCallDestination,
-        onExit = viewModel::exit,
+        onExit = viewModel::requestExit,
         onContinueAssessment = viewModel::continueAssessment,
         onRetry = viewModel::retry,
         onRetryLoad = viewModel::retryLoad,
@@ -58,6 +58,10 @@ fun PlacementRoute(
         onSkip = viewModel::skip,
         onResume = viewModel::resume,
         onRestart = viewModel::restart,
+        onDiscardCheckpoint = viewModel::discardCheckpoint,
+        onRetryRemoveCheckpoint = viewModel::retryRemoveCheckpoint,
+        onDismissDialog = viewModel::dismissDialog,
+        onDiscardRecording = viewModel::discardRecording,
         onConfirmResultSaved = viewModel::confirmResultSaved,
         modifier = modifier,
         callContent = {

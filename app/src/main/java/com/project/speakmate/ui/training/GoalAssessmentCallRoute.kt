@@ -4,15 +4,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.project.speakmate.R
 import com.project.speakmate.domain.model.CallActivityContext
 import com.project.speakmate.domain.model.CallActivityType
+import com.project.speakmate.domain.model.CallOutcome
 import com.project.speakmate.ui.call.CallRoute
-import com.project.speakmate.ui.training.components.TrainingUnavailableScreen
-import com.project.speakmate.ui.training.state.TrainingContentStatus
+import com.project.speakmate.ui.training.components.GoalAssessmentPreparationStatusScreen
 
 @Composable
 fun GoalAssessmentCallRoute(
@@ -20,18 +18,21 @@ fun GoalAssessmentCallRoute(
     onBack: () -> Unit,
     onCompleted: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: GoalAssessmentViewModel = hiltViewModel()
+    viewModel: GoalAssessmentViewModel = hiltViewModel(),
+    onCallCancelled: () -> Unit = onBack,
+    onReturnToPath: () -> Unit = onBack
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(isRetry, viewModel) { viewModel.prepareCall(isRetry = isRetry) }
     val callActivity = state.activeCallActivity
     if (callActivity == null) {
-        TrainingUnavailableScreen(
-            title = stringResource(R.string.goal_assessment_header),
-            isLoading = state.status == TrainingContentStatus.LOADING,
+        GoalAssessmentPreparationStatusScreen(
+            status = state.status,
+            isLocked = state.isLocked,
+            isRemoved = state.isRemoved,
             onBack = onBack,
-            onRetry = if (state.isLocked) onBack else viewModel::retry,
-            errorMessage = if (state.isLocked) stringResource(R.string.goal_assessment_locked) else "",
+            onRetry = viewModel::retry,
+            onReturnToPath = onReturnToPath,
             modifier = modifier
         )
     } else {
@@ -39,7 +40,15 @@ fun GoalAssessmentCallRoute(
             scenario = callActivity.scenario,
             activityType = CallActivityType.GOAL_ASSESSMENT,
             onExit = onBack,
-            activityContext = CallActivityContext.Training(callActivity),
+            onCallFinished = { session ->
+                if (session.outcome == CallOutcome.CANCELLED) onCallCancelled() else onBack()
+            },
+            activityContext =
+                CallActivityContext.Training(
+                    activityScenario = callActivity,
+                    isReplay = state.activeCallIsReplay,
+                    goalTitle = state.goalTitle
+                ),
             onPracticeCompleted = { attemptId -> onCompleted(attemptId, state.activeCallIsReplay) },
             modifier = modifier
         )

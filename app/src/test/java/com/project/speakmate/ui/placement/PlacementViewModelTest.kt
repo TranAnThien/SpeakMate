@@ -7,6 +7,8 @@ import com.project.speakmate.domain.model.AssessmentResult
 import com.project.speakmate.domain.model.CallOutcome
 import com.project.speakmate.domain.model.CallSessionState
 import com.project.speakmate.domain.model.CallState
+import com.project.speakmate.domain.model.AssessmentOutcome
+import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.PlacementResult
 import com.project.speakmate.domain.model.PlacementStep
 import com.project.speakmate.domain.model.Scenario
@@ -23,6 +25,7 @@ import com.project.speakmate.test.FakeAuthRepository
 import com.project.speakmate.test.FakeUserRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.ui.placement.state.PlacementNavigation
+import com.project.speakmate.ui.placement.state.PlacementDialog
 import com.project.speakmate.ui.placement.state.PlacementPhase
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -446,6 +449,289 @@ class PlacementViewModelTest {
             viewModel.uiState.value.recoveryProblem
         )
         assertNull(checkpoints.saved)
+    }
+
+    @Test
+    fun restoredCheckpointShowsResumeDialogWithItsActualStep() = runTest {
+        checkpoints.saved = PlacementTestFixtures.getCheckpoint(PlacementStep.B2_CONFIRMATION)
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertEquals(PlacementDialog.Resume(PlacementStep.B2_CONFIRMATION), viewModel.uiState.value.activeDialog)
+        viewModel.dismissDialog()
+        advanceUntilIdle()
+
+        assertNotNull(checkpoints.saved)
+        assertEquals(0, checkpoints.clearCalls)
+        assertEquals(PlacementNavigation.HOME, viewModel.consumePendingNavigation())
+    }
+
+    @Test
+    fun discardCheckpointRemovesItBeforeNavigatingAndDoesNotWriteTheProfile() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        checkpoints.clearGate = CompletableDeferred()
+
+        viewModel.discardCheckpoint()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isRemovingCheckpoint)
+        assertNull(viewModel.uiState.value.pendingNavigation)
+        assertNotNull(checkpoints.saved)
+        viewModel.discardCheckpoint()
+        viewModel.dismissDialog()
+        assertEquals(1, checkpoints.clearCalls)
+        checkpoints.clearGate?.complete(Unit)
+        advanceUntilIdle()
+
+        assertNull(checkpoints.saved)
+        assertNull(viewModel.uiState.value.activeDialog)
+        assertEquals(PlacementNavigation.HOME, viewModel.consumePendingNavigation())
+        assertEquals(0, users.saveCalls)
+        assertEquals(0, users.skipCalls)
+    }
+
+    @Test
+    fun failedCheckpointDiscardKeepsTheCheckpointAndRetriesTheSameDecision() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        val saved = checkpoints.saved
+        checkpoints.clearFailure = IllegalStateException()
+
+        viewModel.discardCheckpoint()
+        advanceUntilIdle()
+
+        assertEquals(saved, checkpoints.saved)
+        assertEquals(
+            PlacementDialog.RemoveCheckpointFailed(shouldRestart = false),
+            viewModel.uiState.value.activeDialog
+        )
+        assertFalse(viewModel.uiState.value.isRemovingCheckpoint)
+        assertNull(viewModel.uiState.value.pendingNavigation)
+        checkpoints.clearFailure = null
+        viewModel.retryRemoveCheckpoint()
+        advanceUntilIdle()
+
+        assertNull(checkpoints.saved)
+        assertEquals(PlacementNavigation.HOME, viewModel.consumePendingNavigation())
+        assertEquals(2, checkpoints.clearCalls)
+    }
+
+    @Test
+    fun failedRestartCanKeepTheOriginalCheckpointForLater() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        val saved = checkpoints.saved
+        checkpoints.clearFailure = IllegalStateException()
+
+        viewModel.restart()
+        advanceUntilIdle()
+        assertEquals(
+            PlacementDialog.RemoveCheckpointFailed(shouldRestart = true),
+            viewModel.uiState.value.activeDialog
+        )
+        viewModel.dismissDialog()
+        advanceUntilIdle()
+
+        assertEquals(saved, checkpoints.saved)
+        assertEquals(PlacementNavigation.HOME, viewModel.consumePendingNavigation())
+        assertEquals(1, checkpoints.clearCalls)
+    }
+
+    @Test
+    fun failedRestartRetriesRemovalAndStartsAtA2WithoutClearingTwice() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        checkpoints.clearFailure = IllegalStateException()
+        viewModel.restart()
+        advanceUntilIdle()
+
+        checkpoints.clearFailure = null
+        viewModel.retryRemoveCheckpoint()
+        advanceUntilIdle()
+
+        assertEquals(PlacementPhase.CALLING, viewModel.uiState.value.phase)
+        assertEquals(PlacementStep.INITIAL_A2, checkpoints.saved?.step)
+        assertEquals(SpeakingLevel.A2, viewModel.uiState.value.currentTask?.targetLevel)
+        assertNull(viewModel.uiState.value.activeDialog)
+        assertEquals(2, checkpoints.clearCalls)
+    }
+
+    @Test
+    fun startingKeepsIntroductionVisibleWithLoadingUntilTasksAreReady() = runTest {
+        checkpoints.saved = null
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        val taskGate = CompletableDeferred<Unit>()
+        coEvery { tasks.getAssessmentTasks() } coAnswers {
+            taskGate.await()
+            PlacementTestFixtures.getTasks()
+        }
+
+        viewModel.start()
+        runCurrent()
+        assertEquals(PlacementPhase.INTRODUCTION, viewModel.uiState.value.phase)
+        assertTrue(viewModel.uiState.value.isStartingAssessment)
+        viewModel.start()
+        taskGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(PlacementPhase.CALLING, viewModel.uiState.value.phase)
+        assertFalse(viewModel.uiState.value.isStartingAssessment)
+        assertEquals(1, checkpoints.clearCalls)
+    }
+
+    @Test
+    fun backDuringGradingWaitsForConfirmationAndContinueKeepsTheRecording() = runTest {
+        assessments.gate = CompletableDeferred()
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.resume()
+        advanceUntilIdle()
+        viewModel.submitCallResult(completedSession())
+        runCurrent()
+
+        viewModel.requestExit()
+        runCurrent()
+        assertEquals(PlacementDialog.DiscardRecording, viewModel.uiState.value.activeDialog)
+        assertNull(viewModel.uiState.value.pendingNavigation)
+        assertTrue(assessments.clearedAudioIds.isEmpty())
+        viewModel.dismissDialog()
+        runCurrent()
+        assertNull(viewModel.uiState.value.activeDialog)
+        assertEquals(PlacementPhase.GRADING, viewModel.uiState.value.phase)
+
+        assessments.gate?.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isResultSaved)
+    }
+
+    @Test
+    fun confirmingDiscardDuringGradingReleasesAudioOnceAndPreservesTheTaskCheckpoint() = runTest {
+        assessments.gate = CompletableDeferred()
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.resume()
+        advanceUntilIdle()
+        val saved = checkpoints.saved
+        viewModel.submitCallResult(completedSession())
+        runCurrent()
+        viewModel.requestExit()
+        viewModel.discardRecording()
+        viewModel.discardRecording()
+        advanceUntilIdle()
+
+        assertEquals(listOf(AUDIO_ID), assessments.clearedAudioIds)
+        assertEquals(saved, checkpoints.saved)
+        assertEquals(0, users.saveCalls)
+        assertEquals(PlacementNavigation.HOME, viewModel.consumePendingNavigation())
+    }
+
+    @Test
+    fun successfulGradingDismissesTheDiscardDialogWithoutLeaving() = runTest {
+        assessments.gate = CompletableDeferred()
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.resume()
+        advanceUntilIdle()
+        viewModel.submitCallResult(completedSession())
+        runCurrent()
+        viewModel.requestExit()
+
+        assessments.gate?.complete(Unit)
+        advanceUntilIdle()
+        viewModel.discardRecording()
+
+        assertEquals(PlacementPhase.RESULT, viewModel.uiState.value.phase)
+        assertNull(viewModel.uiState.value.activeDialog)
+        assertNull(viewModel.uiState.value.pendingNavigation)
+        assertTrue(viewModel.uiState.value.isResultSaved)
+    }
+
+    @Test
+    fun pendingGradingRequiresDiscardConfirmationAndRetainsTwoTechnicalRetries() = runTest {
+        assessments.outcome = AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.EVALUATION_FAILED)
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        viewModel.resume()
+        advanceUntilIdle()
+        viewModel.submitCallResult(completedSession())
+        runCurrent()
+
+        assertEquals(1, checkpoints.saved?.technicalRetryCount)
+        assertNotNull(viewModel.uiState.value.pendingGradingReason)
+        viewModel.requestExit()
+        assertEquals(PlacementDialog.DiscardRecording, viewModel.uiState.value.activeDialog)
+        viewModel.dismissDialog()
+        viewModel.retryGrading()
+        runCurrent()
+        assertEquals(2, checkpoints.saved?.technicalRetryCount)
+        assertNotNull(viewModel.uiState.value.pendingGradingReason)
+        viewModel.retryGrading()
+        runCurrent()
+
+        assertEquals(3, assessments.evaluations)
+        assertEquals(PlacementPhase.UNDETERMINED, viewModel.uiState.value.phase)
+        assertNull(viewModel.uiState.value.activeDialog)
+        assertNull(checkpoints.saved)
+        assertEquals(listOf(AUDIO_ID), assessments.clearedAudioIds)
+        viewModel.restartExpiredAssessment()
+        assertEquals(PlacementPhase.INTRODUCTION, viewModel.uiState.value.phase)
+    }
+
+    @Test
+    fun accountChangeDismissesTheOldCheckpointDialog() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        assertNotNull(viewModel.uiState.value.activeDialog)
+
+        checkpoints.saved = null
+        users.setUser(User(OTHER_USER_ID, "Sample", "sample@example.com", ""))
+        auth.signedInUserId.value = OTHER_USER_ID
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.activeDialog)
+        assertEquals(PlacementPhase.INTRODUCTION, viewModel.uiState.value.phase)
+    }
+
+    @Test
+    fun evidenceExpiryDismissesTheDiscardDialogAndShowsTheExpiredState() = runTest {
+        var nowMillis = NOW_MILLIS
+        coEvery { clock.millis() } answers { nowMillis }
+        assessments.gate = CompletableDeferred()
+        val viewModel = createViewModel(shouldConfigureClock = false)
+        advanceUntilIdle()
+        viewModel.resume()
+        advanceUntilIdle()
+        viewModel.submitCallResult(completedSession())
+        runCurrent()
+        viewModel.requestExit()
+        assertEquals(PlacementDialog.DiscardRecording, viewModel.uiState.value.activeDialog)
+
+        nowMillis = PlacementTestFixtures.CREATED_AT_MILLIS + PlacementRules.CHECKPOINT_TTL_MILLIS
+        testDispatcher.scheduler.advanceTimeBy(PracticeCompletionRules.AUDIO_RETENTION_MILLIS)
+        runCurrent()
+
+        assertNull(viewModel.uiState.value.activeDialog)
+        assertNull(checkpoints.saved)
+        assertEquals(PlacementPhase.INTRODUCTION, viewModel.uiState.value.phase)
+        assertNotNull(viewModel.uiState.value.recoveryProblem)
+        assertEquals(listOf(AUDIO_ID), assessments.clearedAudioIds)
+        assertEquals(0, users.saveCalls)
+    }
+
+    @Test
+    fun profileAlreadyAssessedWhileResumingClosesTheCheckpointDialog() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        users.setUser(User(PlacementTestFixtures.USER_ID, "Sample", "sample@example.com", "", SpeakingLevel.A2))
+
+        viewModel.resume()
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.activeDialog)
+        assertEquals(PlacementPhase.ALREADY_ASSESSED, viewModel.uiState.value.phase)
+        assertEquals(PlacementNavigation.HOME, viewModel.consumePendingNavigation())
+        assertEquals(0, users.saveCalls)
     }
 
     private fun createViewModel(shouldConfigureClock: Boolean = true): PlacementViewModel {

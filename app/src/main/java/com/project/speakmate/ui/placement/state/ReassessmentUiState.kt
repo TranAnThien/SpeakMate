@@ -20,5 +20,6 @@ data class ReassessmentUiState(
     val hasReachedAudioLimit: Boolean = false,
     val pendingGradingReason: InsufficientEvidenceReason? = null,
     val recoveryProblem: PracticeRecoveryReason? = null,
-    val pendingNavigation: ReassessmentNavigation? = null
+    val pendingNavigation: ReassessmentNavigation? = null,
+    val activeDialog: ReassessmentDialog? = null
 )

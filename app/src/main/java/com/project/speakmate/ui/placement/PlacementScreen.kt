@@ -2,16 +2,13 @@ package com.project.speakmate.ui.placement
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import com.project.speakmate.R
 import com.project.speakmate.domain.model.PlacementResult
 import com.project.speakmate.domain.model.SpeakingLevel
-import com.project.speakmate.ui.components.state.AssessmentPendingContent
-import com.project.speakmate.ui.placement.components.AssessmentRecoveryContent
-import com.project.speakmate.ui.placement.components.PlacementResumeDialog
+import com.project.speakmate.ui.placement.components.PlacementDialogs
+import com.project.speakmate.ui.placement.components.PlacementGradingFailureContent
+import com.project.speakmate.ui.placement.components.PlacementExpiredContent
 import com.project.speakmate.ui.placement.state.PlacementPhase
 import com.project.speakmate.ui.placement.state.PlacementStatus
 import com.project.speakmate.ui.placement.state.PlacementStatusUiState
@@ -32,10 +29,25 @@ fun PlacementScreen(
     onSkip: () -> Unit,
     onResume: () -> Unit,
     onRestart: () -> Unit,
+    onDiscardCheckpoint: () -> Unit,
+    onRetryRemoveCheckpoint: () -> Unit,
+    onDismissDialog: () -> Unit,
+    onDiscardRecording: () -> Unit,
     onConfirmResultSaved: () -> Unit,
     modifier: Modifier = Modifier,
     callContent: @Composable () -> Unit = {}
 ) {
+    PlacementDialogs(
+        activeDialog = state.activeDialog,
+        isRemovingCheckpoint = state.isRemovingCheckpoint,
+        onResume = onResume,
+        onRestart = onRestart,
+        onDefer = onExit,
+        onDiscardCheckpoint = onDiscardCheckpoint,
+        onRetryRemoveCheckpoint = onRetryRemoveCheckpoint,
+        onDismiss = onDismissDialog,
+        onDiscardRecording = onDiscardRecording
+    )
     val shouldShowCall = state.phase == PlacementPhase.CALLING
     if (shouldShowCall != isCallDestination || state.phase == PlacementPhase.ALREADY_ASSESSED) {
         PlacementStatusScreen(
@@ -51,19 +63,15 @@ fun PlacementScreen(
     }
 
     if (state.pendingGradingReason != null) {
-        AssessmentPendingContent(
+        PlacementGradingFailureContent(
             onBack = onExit,
             onRetryGrading = onRetryGrading,
-            onSaveUnassessed = null,
-            title = stringResource(R.string.placement_title),
             modifier = modifier
         )
         return
     }
     if (state.recoveryProblem != null) {
-        AssessmentRecoveryContent(
-            title = stringResource(R.string.placement_title),
-            description = stringResource(R.string.recovery_assessment_expired),
+        PlacementExpiredContent(
             onStartAgain = onRestartExpired,
             onBack = onExit,
             modifier = modifier
@@ -78,7 +86,8 @@ fun PlacementScreen(
                 onSkipAssessment = onSkip,
                 modifier = modifier,
                 hasSaveFailed = state.saveFailed,
-                isSaving = state.isSavingResult
+                isSaving = state.isSavingResult,
+                isStarting = state.isStartingAssessment
             )
         state.phase == PlacementPhase.RESUME_PROMPT ->
             Box(modifier) {
@@ -88,7 +97,6 @@ fun PlacementScreen(
                     onSkipAssessment = onSkip,
                     modifier = Modifier.clearAndSetSemantics {}
                 )
-                PlacementResumeDialog(onResume = onResume, onRestart = onRestart, onDismiss = onExit)
             }
         state.phase == PlacementPhase.CALLING -> callContent()
         state.phase == PlacementPhase.NEXT_TASK ->
@@ -122,6 +130,9 @@ fun PlacementScreen(
                 state =
                     PlacementStatusUiState(
                         status = status,
+                        taskNumber = state.currentTaskNumber,
+                        taskRole = state.taskRole,
+                        assessmentLevel = state.currentTask?.targetLevel.default(SpeakingLevel.NOT_ASSESSED),
                         isTimeLimitReached = state.hasReachedAudioLimit,
                         insufficientReason = state.insufficientReason,
                         stopReason = state.stopReason,
@@ -129,7 +140,11 @@ fun PlacementScreen(
                     ),
                 onBack = onExit,
                 onContinueAssessment = onContinueAssessment,
-                onRetryAssessment = if (state.canRetryLoad) onRetryLoad else onRetry,
+                onRetryAssessment = when {
+                    state.canRetryLoad -> onRetryLoad
+                    state.phase == PlacementPhase.UNDETERMINED -> onRestartExpired
+                    else -> onRetry
+                },
                 onDeferAssessment = onExit,
                 onGoHome = onExit,
                 modifier = modifier

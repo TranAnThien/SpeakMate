@@ -27,7 +27,8 @@ object PlacementUiMapper {
                 },
             currentTaskNumber = transition.checkpoint.records.size + 1,
             taskRole = transition.checkpoint.step.role,
-            scenario = null
+            scenario = null,
+            activeDialog = null
         )
 
     fun toResult(
@@ -48,6 +49,7 @@ object PlacementUiMapper {
                     result.taskResult in listOf(AssessmentResult.PARTIAL, AssessmentResult.FAIL),
             isSavingResult = isSavingResult,
             saveFailed = saveFailed,
-            isResultSaved = isResultSaved
+            isResultSaved = isResultSaved,
+            taskResult = result.taskResult
         )
 }

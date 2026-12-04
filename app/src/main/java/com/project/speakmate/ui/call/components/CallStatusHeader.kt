@@ -1,7 +1,7 @@
 package com.project.speakmate.ui.call.components
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,18 +9,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,7 +35,6 @@ import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.components.text.HeadingText
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.theme.DesignTypography
-import com.project.speakmate.utils.extension.default
 
 @Composable
 fun CallStatusHeader(
@@ -50,53 +48,188 @@ fun CallStatusHeader(
     onShowTitle: () -> Unit = {},
     isCompact: Boolean = false,
     activityLevel: SpeakingLevel? = null,
-    activityRole: PlacementRole? = null
+    activityRole: PlacementRole? = null,
+    goalNumber: Int? = null,
+    goalTitle: String = "",
+    isReplay: Boolean = false,
+    shouldSavePractice: Boolean = true
 ) {
+    val isAssessmentCall = activityType == CallActivityType.INITIAL_PLACEMENT ||
+        activityType == CallActivityType.REASSESSMENT
+    val headerTitle =
+        if (activityType == CallActivityType.INITIAL_PLACEMENT) {
+            stringResource(R.string.call_placement_title)
+        } else if (activityType == CallActivityType.GOAL_ASSESSMENT) {
+            stringResource(
+                if (isReplay) R.string.call_goal_assessment_replay_title else R.string.goal_assessment_header
+            )
+        } else if (activityType == CallActivityType.REASSESSMENT) {
+            rememberReassessmentCallTitle(
+                presentation = presentation,
+                activityIndex = activityIndex,
+                activityLevel = activityLevel
+            )
+        } else {
+            title
+        }
+    val showMutedStatus =
+        isMuted &&
+            (presentation == CallPresentation.LISTENING ||
+                presentation == CallPresentation.USER_SPEAKING ||
+                presentation == CallPresentation.BARGE_IN)
+    val pillBackground =
+        when {
+            showMutedStatus -> DesignColor.ErrorSurface
+            isAssessmentCall && presentation == CallPresentation.CONNECTING ->
+                DesignColor.SuccessContainer
+            presentation == CallPresentation.READY || presentation == CallPresentation.CONNECTING ->
+                DesignColor.SurfaceContainerHigh
+            presentation == CallPresentation.PROCESSING || presentation == CallPresentation.FINALIZING ->
+                DesignColor.SecondaryContainer
+            presentation == CallPresentation.SPEAKING -> DesignColor.PrimaryContainer
+            presentation == CallPresentation.PAUSED ||
+                presentation == CallPresentation.RECONNECTING ||
+                presentation == CallPresentation.MICROPHONE_BLOCKED -> DesignColor.WarningContainer
+            presentation == CallPresentation.FAILED -> DesignColor.ErrorSurface
+            else -> DesignColor.SuccessContainer
+        }
+    val pillDotColor =
+        when {
+            showMutedStatus -> DesignColor.Error
+            isAssessmentCall && presentation == CallPresentation.CONNECTING ->
+                DesignColor.Success
+            presentation == CallPresentation.READY || presentation == CallPresentation.CONNECTING ->
+                DesignColor.Outline
+            presentation == CallPresentation.PROCESSING || presentation == CallPresentation.FINALIZING ->
+                DesignColor.Secondary
+            presentation == CallPresentation.SPEAKING -> DesignColor.Primary
+            presentation == CallPresentation.PAUSED ||
+                presentation == CallPresentation.RECONNECTING ||
+                presentation == CallPresentation.MICROPHONE_BLOCKED -> DesignColor.OnWarningContainer
+            presentation == CallPresentation.FAILED -> DesignColor.Error
+            else -> DesignColor.Success
+        }
+    val pillTextColor =
+        when {
+            showMutedStatus -> DesignColor.OnErrorContainer
+            isAssessmentCall && presentation == CallPresentation.CONNECTING ->
+                DesignColor.OnSuccessContainer
+            presentation == CallPresentation.READY || presentation == CallPresentation.CONNECTING ->
+                DesignColor.Muted
+            presentation == CallPresentation.PROCESSING || presentation == CallPresentation.FINALIZING ->
+                DesignColor.OnSecondaryContainer
+            presentation == CallPresentation.SPEAKING -> DesignColor.OnPrimaryContainer
+            presentation == CallPresentation.PAUSED ||
+                presentation == CallPresentation.RECONNECTING ||
+                presentation == CallPresentation.MICROPHONE_BLOCKED -> DesignColor.OnWarningContainer
+            presentation == CallPresentation.FAILED -> DesignColor.OnErrorContainer
+            else -> DesignColor.OnSuccessContainer
+        }
+    val statusText =
+        stringResource(
+            when {
+                showMutedStatus -> R.string.call_muted
+                presentation == CallPresentation.READY -> R.string.call_ready
+                presentation == CallPresentation.CONNECTING -> R.string.call_connecting
+                presentation == CallPresentation.USER_SPEAKING -> R.string.call_user_speaking
+                presentation == CallPresentation.FINALIZING -> R.string.call_finalizing
+                presentation == CallPresentation.PROCESSING -> R.string.call_processing
+                presentation == CallPresentation.SPEAKING -> R.string.call_speaking
+                presentation == CallPresentation.PAUSED -> R.string.call_paused
+                presentation == CallPresentation.BARGE_IN -> R.string.call_barge_in
+                presentation == CallPresentation.RECONNECTING -> R.string.call_reconnecting
+                presentation == CallPresentation.MICROPHONE_BLOCKED -> R.string.call_microphone_blocked
+                else -> R.string.call_listening
+            }
+        )
     Column(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .padding(top = if (isCompact) 4.dp else 24.dp),
+            .padding(horizontal = 16.dp)
+            .padding(top = if (isCompact) 4.dp else 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            HeadingText(
-                text = title,
-                modifier = Modifier.weight(1f),
-                style = DesignTypography.SectionTitle,
-                color = DesignColor.Primary,
-                textAlign = TextAlign.Center,
-                maxLines = if (isCompact) 1 else 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            IconButton(onClick = onShowTitle) {
-                Icon(painterResource(R.drawable.ic_placement_info), stringResource(R.string.call_show_full_title))
-            }
-        }
-        if (!isCompact)
-            DetailText(
-                text =
-                    stringResource(
-                        when (activityType) {
-                            CallActivityType.FREE_PRACTICE -> R.string.history_type_free_practice
-                            CallActivityType.TRAINING_UNIT ->
-                                if (activityIndex != null) R.string.call_unit_subtitle
-                                else R.string.history_type_unit
-                            CallActivityType.GOAL_ASSESSMENT -> R.string.goal_assessment_header
-                            CallActivityType.INITIAL_PLACEMENT ->
-                                if (activityIndex != null) R.string.call_placement_subtitle
-                                else R.string.placement_title
-                            CallActivityType.REASSESSMENT ->
-                                if (activityIndex != null) R.string.call_reassessment_subtitle
-                                else R.string.promotion_header
-                        },
-                        activityIndex.default(fallback = 1)
+        HeadingText(
+            text = headerTitle,
+            modifier =
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.call_show_full_title),
+                        onClick = onShowTitle
                     ),
-                textAlign = TextAlign.Center
+            style = DesignTypography.AppBar,
+            color = DesignColor.Text,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (!isCompact || !shouldSavePractice) {
+            Spacer(Modifier.height(4.dp))
+            val subtitle =
+                if (!shouldSavePractice) {
+                    stringResource(R.string.call_debug_subtitle)
+                } else when (activityType) {
+                    CallActivityType.FREE_PRACTICE -> stringResource(R.string.call_free_practice_subtitle)
+                    CallActivityType.TRAINING_UNIT ->
+                        when {
+                            isReplay -> rememberCallUnitReplayLabel(
+                                activityIndex = activityIndex,
+                                goalNumber = goalNumber
+                            )
+                            activityIndex != null -> stringResource(R.string.call_unit_subtitle, activityIndex)
+                            else -> stringResource(R.string.history_type_unit)
+                        }
+                    CallActivityType.GOAL_ASSESSMENT -> {
+                        val resolvedGoalTitle = goalTitle.ifBlank { title }
+                        if (goalNumber != null && resolvedGoalTitle.isNotBlank()) {
+                            stringResource(R.string.call_goal_subtitle, goalNumber, resolvedGoalTitle)
+                        } else {
+                            resolvedGoalTitle.ifBlank { stringResource(R.string.goal_assessment_header) }
+                        }
+                    }
+                    CallActivityType.INITIAL_PLACEMENT -> if (
+                        presentation == CallPresentation.CONNECTING && activityLevel != null
+                    ) {
+                        stringResource(
+                            when (activityRole) {
+                                PlacementRole.INITIAL, null -> R.string.call_placement_connecting_initial
+                                PlacementRole.PROBE -> R.string.call_placement_connecting_probe
+                                PlacementRole.CONFIRMATION -> R.string.call_placement_connecting_confirmation
+                            },
+                            activityLevel.name
+                        )
+                    } else stringResource(R.string.call_placement_active_subtitle)
+                    CallActivityType.REASSESSMENT ->
+                        rememberReassessmentCallSubtitle(
+                            presentation = presentation,
+                            activityIndex = activityIndex,
+                            activityLevel = activityLevel
+                        )
+                }
+            CaptionText(text = subtitle, color = DesignColor.Muted, textAlign = TextAlign.Center)
+        }
+        if (!isCompact && activityType == CallActivityType.REASSESSMENT) {
+            ReassessmentCallStep(activityIndex = activityIndex, activityLevel = activityLevel)
+        } else if (!isCompact && activityType == CallActivityType.INITIAL_PLACEMENT && activityLevel != null) {
+            DetailText(
+                text = stringResource(
+                    R.string.placement_task_label,
+                    activityLevel.name,
+                    stringResource(
+                        when (activityRole) {
+                            PlacementRole.INITIAL, null -> R.string.placement_role_initial
+                            PlacementRole.PROBE -> R.string.placement_role_probe
+                            PlacementRole.CONFIRMATION -> R.string.placement_role_confirmation
+                        }
+                    )
+                )
             )
-        if (!isCompact && activityLevel != null)
+        } else if (!isCompact && activityLevel != null) {
             DetailText(text = stringResource(R.string.call_target_level, rememberSpeakingLevelLabel(activityLevel)))
-        if (!isCompact && activityRole != null)
+        }
+        if (!isCompact && activityRole != null && !isAssessmentCall) {
             DetailText(
                 text =
                     stringResource(
@@ -107,67 +240,23 @@ fun CallStatusHeader(
                         }
                     )
             )
-        Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(8.dp)
-                    .background(
-                        when (presentation) {
-                            CallPresentation.READY -> DesignColor.CallBusy
-                            CallPresentation.CONNECTING,
-                            CallPresentation.PROCESSING,
-                            CallPresentation.FINALIZING,
-                            CallPresentation.RECONNECTING -> DesignColor.CallBusy
-                            CallPresentation.PAUSED -> DesignColor.CallMuted
-                            CallPresentation.MICROPHONE_BLOCKED -> DesignColor.CallWarning
-                            else -> DesignColor.CallActive
-                        },
-                        CircleShape
-                    )
-            )
-            Text(
-                text =
-                    stringResource(
-                        when (presentation) {
-                            CallPresentation.READY -> R.string.call_ready
-                            CallPresentation.CONNECTING -> R.string.call_connecting
-                            CallPresentation.USER_SPEAKING -> R.string.call_user_speaking
-                            CallPresentation.FINALIZING -> R.string.call_finalizing
-                            CallPresentation.PROCESSING -> R.string.call_processing
-                            CallPresentation.SPEAKING -> R.string.call_speaking
-                            CallPresentation.PAUSED -> R.string.call_paused
-                            CallPresentation.BARGE_IN -> R.string.call_barge_in
-                            CallPresentation.RECONNECTING -> R.string.call_reconnecting
-                            CallPresentation.MICROPHONE_BLOCKED -> R.string.call_microphone_blocked
-                            else -> R.string.call_listening
-                        }
-                    ),
-                style = DesignTypography.CallStatus,
-                color = DesignColor.Muted
-            )
         }
-        if (isMuted) DetailText(text = stringResource(R.string.call_muted))
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier =
+                Modifier
+                    .heightIn(min = 32.dp)
+                    .background(pillBackground, CircleShape)
+                    .padding(start = 12.dp, top = 6.dp, end = 16.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(8.dp).background(pillDotColor, CircleShape))
+            DetailText(text = statusText, style = DesignTypography.CallStatus, color = pillTextColor)
+        }
         Spacer(Modifier.height(8.dp))
-        if (presentation == CallPresentation.CONNECTING) {
-            Row(
-                modifier =
-                    Modifier.background(DesignColor.SecondaryButton, RoundedCornerShape(100.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_placement_schedule),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                CaptionText(
-                    text = stringResource(R.string.call_timer_after_connection),
-                    style = DesignTypography.Navigation,
-                    color = DesignColor.Primary
-                )
-            }
-        } else {
+        if (presentation != CallPresentation.READY &&
+            (isAssessmentCall || presentation != CallPresentation.CONNECTING)) {
             durationContent()
         }
     }
@@ -175,5 +264,5 @@ fun CallStatusHeader(
 
 @Composable
 fun CallDurationLabel(label: String, modifier: Modifier = Modifier) {
-    BodyText(text = label, modifier = modifier, style = DesignTypography.CallTimer, color = DesignColor.Primary)
+    BodyText(text = label, modifier = modifier, style = DesignTypography.CallTimer, color = DesignColor.Text)
 }

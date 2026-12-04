@@ -9,76 +9,123 @@ import com.project.speakmate.ui.training.state.GoalAssessmentPresentation
 import com.project.speakmate.ui.training.state.GoalAssessmentResultUiState
 
 @Composable
-fun rememberGoalAssessmentResultTitle(state: GoalAssessmentResultUiState): String {
-    val presentation = state.presentation
-    return stringResource(
-        when (presentation) {
-            GoalAssessmentPresentation.PROCESSING -> R.string.unit_result_processing
-            GoalAssessmentPresentation.NEXT_GOAL -> R.string.goal_assessment_next_goal_title
-            GoalAssessmentPresentation.PATH_COMPLETED -> R.string.goal_assessment_path_completed_title
-            GoalAssessmentPresentation.REPLAY_COMPLETED ->
-                if (state.isSaved && state.isReplay) R.string.goal_assessment_replay_title
-                else R.string.goal_assessment_next_goal_title
-            GoalAssessmentPresentation.PARTIAL -> R.string.unit_result_partial
-            GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE -> R.string.unit_result_insufficient
-            else -> R.string.placement_not_passed
-        }
-    )
-}
+fun rememberGoalAssessmentResultTitle(state: GoalAssessmentResultUiState): String =
+    when (state.presentation) {
+        GoalAssessmentPresentation.PROCESSING -> stringResource(R.string.goal_assessment_grading_title)
+        GoalAssessmentPresentation.PATH_COMPLETED ->
+            stringResource(R.string.goal_assessment_completed_level_title, state.level.name)
+        GoalAssessmentPresentation.REPLAY_COMPLETED ->
+            stringResource(
+                if (state.isReplay) R.string.goal_assessment_replay_title
+                else R.string.goal_assessment_pass_title
+            )
+        GoalAssessmentPresentation.NEXT_GOAL -> stringResource(R.string.goal_assessment_pass_title)
+        GoalAssessmentPresentation.PARTIAL -> stringResource(R.string.unit_result_partial)
+        GoalAssessmentPresentation.FAIL_REQUIRED_ACTION -> stringResource(R.string.goal_assessment_actions_failed_title)
+        GoalAssessmentPresentation.FAIL_CRITERIA -> stringResource(R.string.goal_assessment_failed_title)
+        else -> stringResource(R.string.unit_result_insufficient)
+    }
 
 @Composable
 fun rememberGoalAssessmentResultDescription(state: GoalAssessmentResultUiState): String {
-    val presentation = state.presentation
-    return if (state.isSaveFailed) practiceSaveFailureText(state.saveFailure)
-    else
-        stringResource(
-            when {
-                state.isSaving -> R.string.assessment_result_saving
-                state.isSaveFailed -> R.string.unit_result_save_failed
-                else ->
-                    when (presentation) {
-                        GoalAssessmentPresentation.PROCESSING -> R.string.unit_result_processing_explanation
-                        GoalAssessmentPresentation.NEXT_GOAL -> R.string.goal_assessment_next_goal_description
-                        GoalAssessmentPresentation.PATH_COMPLETED -> R.string.goal_assessment_path_completed_description
-                        GoalAssessmentPresentation.REPLAY_COMPLETED ->
-                            if (state.isReplay) R.string.goal_assessment_replay_description
-                            else if (!state.isSaved) R.string.assessment_graded_pending_feedback
-                            else R.string.goal_assessment_runtime_feedback
-                        GoalAssessmentPresentation.PARTIAL -> R.string.goal_assessment_partial_description
-                        GoalAssessmentPresentation.FAIL_CRITERIA ->
-                            R.string.goal_assessment_criteria_failure_description
-                        GoalAssessmentPresentation.FAIL_REQUIRED_ACTION ->
-                            R.string.goal_assessment_required_action_failure_description
-                        else ->
-                            insufficientEvidenceDescriptionRes(
-                                reason = state.insufficientReason,
-                                fallbackRes = R.string.goal_assessment_insufficient_description,
-                                isSavedUnassessed = true
-                            )
+    val criteriaCount = state.passedCriteriaCount
+    val actionCount = state.completedActionCount
+    val totalActions = state.resultActions.size
+    return when (state.presentation) {
+        GoalAssessmentPresentation.PROCESSING -> stringResource(R.string.goal_assessment_grading_description)
+        GoalAssessmentPresentation.PATH_COMPLETED ->
+            stringResource(R.string.goal_assessment_completed_goals, state.goalCount, state.goalCount)
+        GoalAssessmentPresentation.PARTIAL ->
+            stringResource(R.string.goal_assessment_partial_summary, criteriaCount, actionCount, totalActions)
+        GoalAssessmentPresentation.FAIL_CRITERIA ->
+            stringResource(R.string.goal_assessment_failed_summary, criteriaCount)
+        GoalAssessmentPresentation.FAIL_REQUIRED_ACTION ->
+            stringResource(R.string.goal_assessment_missing_actions_summary, criteriaCount, totalActions - actionCount)
+        GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE ->
+            stringResource(
+                insufficientEvidenceDescriptionRes(
+                    reason = state.insufficientReason,
+                    fallbackRes = R.string.goal_assessment_insufficient_summary,
+                    isSavedUnassessed = state.isSaved
+                )
+            )
+        GoalAssessmentPresentation.REPLAY_COMPLETED ->
+            if (state.isReplay) {
+                stringResource(
+                    when {
+                        state.isSaved -> R.string.goal_assessment_replay_saved_summary
+                        state.isSaving -> R.string.goal_assessment_replay_pending_summary
+                        else -> R.string.goal_assessment_replay_unconfirmed_summary
                     }
+                )
+            } else {
+                stringResource(
+                    R.string.goal_assessment_pass_summary,
+                    criteriaCount,
+                    actionCount,
+                    totalActions,
+                    stringResource(
+                        if (state.isSaved) R.string.goal_assessment_result_saved
+                        else R.string.goal_assessment_result_graded
+                    )
+                )
             }
+        else -> stringResource(
+            R.string.goal_assessment_pass_summary,
+            criteriaCount,
+            actionCount,
+            totalActions,
+            stringResource(R.string.goal_assessment_result_saved)
         )
+    }
 }
 
 @Composable
-fun rememberGoalAssessmentResultFeedbackTitle(state: GoalAssessmentResultUiState): String {
-    val presentation = state.presentation
-    return stringResource(
-        when {
-            !state.isSaved && !state.isSaveFailed -> R.string.assessment_graded_title
-            state.isSaveFailed ->
-                if (state.canRetrySave) R.string.unit_result_retry_save else R.string.completion_save_blocked_title
-            else ->
-                when (presentation) {
-                    GoalAssessmentPresentation.NEXT_GOAL -> R.string.goal_assessment_next_goal_feedback_title
-                    GoalAssessmentPresentation.PATH_COMPLETED -> R.string.goal_assessment_path_completed_feedback_title
-                    GoalAssessmentPresentation.REPLAY_COMPLETED ->
-                        if (state.isReplay) R.string.goal_assessment_replay_feedback_title
-                        else R.string.assessment_graded_title
-                    GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE ->
-                        R.string.goal_assessment_insufficient_feedback_title
-                    else -> R.string.goal_assessment_evaluated_heading
-                }
-        }
-    )
-}
+fun rememberGoalAssessmentResultFeedbackTitle(state: GoalAssessmentResultUiState): String =
+    when {
+        state.isSaveFailed && !state.canRetrySave -> stringResource(R.string.completion_save_blocked_title)
+        state.isSaving && state.isSaveFailed -> stringResource(R.string.goal_assessment_confirming_save_title)
+        state.isSaveFailed -> stringResource(R.string.goal_assessment_awaiting_save_title)
+        state.isReadingProgress -> stringResource(R.string.goal_assessment_reading_progress_title)
+        state.hasLoadError -> stringResource(R.string.goal_assessment_progress_error_title)
+        state.presentation == GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE ->
+            stringResource(
+                if (state.isSaved) R.string.goal_assessment_insufficient_feedback_title
+                else R.string.goal_assessment_saving_history_title
+            )
+        state.presentation == GoalAssessmentPresentation.NEXT_GOAL ->
+            stringResource(R.string.goal_assessment_next_goal_named, state.nextGoalTitle)
+        state.presentation == GoalAssessmentPresentation.PATH_COMPLETED ->
+            stringResource(R.string.goal_assessment_path_completed_feedback_title)
+        state.isReplay -> stringResource(R.string.goal_assessment_replay_feedback_title)
+        !state.isSaved && state.presentation == GoalAssessmentPresentation.REPLAY_COMPLETED ->
+            stringResource(R.string.goal_assessment_awaiting_save_title)
+        state.presentation == GoalAssessmentPresentation.PARTIAL ->
+            stringResource(R.string.goal_assessment_partial_feedback_title)
+        state.presentation == GoalAssessmentPresentation.FAIL_REQUIRED_ACTION ->
+            stringResource(R.string.goal_assessment_actions_feedback_title)
+        else -> stringResource(R.string.goal_assessment_progress_kept_title)
+    }
+
+@Composable
+fun rememberGoalAssessmentResultFeedback(state: GoalAssessmentResultUiState): String =
+    when {
+        state.isSaveFailed && state.isSaving -> stringResource(R.string.goal_assessment_confirming_save_description)
+        state.isSaveFailed -> practiceSaveFailureText(state.saveFailure)
+        state.isReadingProgress -> stringResource(R.string.goal_assessment_reading_progress_description)
+        state.hasLoadError -> stringResource(R.string.goal_assessment_progress_error_description)
+        state.presentation == GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE ->
+            stringResource(R.string.goal_assessment_insufficient_feedback)
+        !state.isSaved && state.presentation == GoalAssessmentPresentation.REPLAY_COMPLETED ->
+            stringResource(R.string.goal_assessment_awaiting_save_description)
+        state.presentation == GoalAssessmentPresentation.NEXT_GOAL ->
+            stringResource(R.string.goal_assessment_next_goal_feedback)
+        state.presentation == GoalAssessmentPresentation.PATH_COMPLETED ->
+            stringResource(R.string.goal_assessment_completed_feedback)
+        state.isReplay -> stringResource(R.string.goal_assessment_replay_feedback)
+        state.presentation == GoalAssessmentPresentation.PARTIAL ->
+            stringResource(R.string.goal_assessment_partial_feedback)
+        state.presentation == GoalAssessmentPresentation.FAIL_REQUIRED_ACTION ->
+            stringResource(R.string.goal_assessment_actions_feedback)
+        else -> stringResource(R.string.goal_assessment_failed_feedback)
+    }

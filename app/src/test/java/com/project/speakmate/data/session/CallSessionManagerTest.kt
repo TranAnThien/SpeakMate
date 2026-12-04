@@ -44,6 +44,7 @@ class CallSessionManagerTest {
         private const val MICROPHONE_WINDOW_MILLIS = 60_000L
         private const val RESUMPTION_HANDLE = "handle-1"
         private const val TEST_AUDIO_BYTES = 32_000
+        private const val MAX_TRANSCRIPT_CONTENT_LENGTH = 2_000
         private val scenario =
             Scenario(
                 scenarioId = "cafe",
@@ -438,7 +439,9 @@ class CallSessionManagerTest {
         advanceTimeBy(RESPONSE_TIMEOUT_MILLIS)
         runCurrent()
 
-        assertEquals(CallFailure.TIMEOUT, manager.sessionState.value.failure)
+        assertEquals(CallFailure.RESPONSE_TIMEOUT, manager.sessionState.value.failure)
+        assertNotNull(manager.sessionState.value.startedAtMillis)
+        assertEquals(1, media.closeCount)
     }
 
     @Test
@@ -596,7 +599,8 @@ class CallSessionManagerTest {
         advanceTimeBy(RESUME_TIMEOUT_MILLIS)
         runCurrent()
 
-        assertEquals(CallFailure.TIMEOUT, manager.sessionState.value.failure)
+        assertEquals(CallFailure.RESUME_TIMEOUT, manager.sessionState.value.failure)
+        assertNotNull(manager.sessionState.value.startedAtMillis)
         assertEquals(1, media.closeCount)
     }
 
@@ -846,6 +850,33 @@ class CallSessionManagerTest {
     }
 
     @Test
+    fun transcriptLimitIsPublishedWithoutTextChangeAndClearedForTheNextCall() = withManager { manager, attempts ->
+        val media = startActive(manager, attempts)
+        media.emitInputTranscription(text = "a".repeat(MAX_TRANSCRIPT_CONTENT_LENGTH), isFinished = false)
+        runCurrent()
+        val before = manager.sessionState.value.transcript
+        assertFalse(manager.sessionState.value.hasReachedTranscriptLimit)
+
+        media.emitInputTranscription(text = "b", isFinished = false)
+        runCurrent()
+
+        assertEquals(before, manager.sessionState.value.transcript)
+        assertTrue(manager.sessionState.value.hasReachedTranscriptLimit)
+        assertEquals(CallState.ACTIVE, manager.sessionState.value.state)
+        manager.endCall()
+        runCurrent()
+        advanceTimeBy(FINALIZE_WINDOW_MILLIS)
+        runCurrent()
+        assertTrue(manager.sessionState.value.hasReachedTranscriptLimit)
+
+        manager.startCall(scenario = scenario, activityType = CallActivityType.FREE_PRACTICE)
+        runCurrent()
+
+        assertFalse(manager.sessionState.value.hasReachedTranscriptLimit)
+        assertTrue(manager.sessionState.value.transcript.isEmpty())
+    }
+
+    @Test
     fun staleOutputTranscriptionIsIgnored() = withManager { manager, attempts ->
         val media = startActive(manager, attempts)
         media.emitOutputTranscription("Old answer", generation = (media.playbackGeneration ?: 0L) - 1L)
@@ -961,6 +992,71 @@ class CallSessionManagerTest {
     }
 
     @Test
+    fun interimOnlySpeechWaitsForFinalThenKeepsTheClosedTurnOnTimeout() = withManager { manager, attempts ->
+        val media = startActive(manager, attempts)
+        media.emitInputTranscription(text = "A large", isFinished = false)
+        runCurrent()
+        assertTrue(manager.sessionState.value.hasInterimOnlySpeech)
+        manager.endCall()
+        runCurrent()
+        assertTrue(manager.sessionState.value.isFinalizing)
+        assertTrue(manager.sessionState.value.hasInterimOnlySpeech)
+        assertFalse(media.isAudioOpen)
+
+        advanceTimeBy(FINALIZE_WINDOW_MILLIS)
+        runCurrent()
+
+        val state = manager.sessionState.value
+        assertEquals(CallOutcome.COMPLETED, state.outcome)
+        assertTrue(state.hasUserSpeech)
+        assertTrue(state.hasInterimOnlySpeech)
+        assertTrue(state.transcript.single().isFinal)
+        assertEquals("A large", state.transcript.single().content)
+        assertEquals(1, media.closeCount)
+    }
+
+    @Test
+    fun finalMarkerClearsInterimWarningWithoutAdditionalText() = withManager { manager, attempts ->
+        val media = startActive(manager, attempts)
+        media.emitInputTranscription(text = "Hello", isFinished = false)
+        runCurrent()
+        manager.endCall()
+        runCurrent()
+        assertTrue(manager.sessionState.value.hasInterimOnlySpeech)
+
+        media.emitInputTranscription(text = "", isFinished = true)
+        runCurrent()
+
+        val state = manager.sessionState.value
+        assertEquals(CallOutcome.COMPLETED, state.outcome)
+        assertFalse(state.hasInterimOnlySpeech)
+        assertEquals("Hello", state.transcript.single().content)
+        advanceTimeBy(FINALIZE_WINDOW_MILLIS)
+        runCurrent()
+        assertEquals(1, media.closeCount)
+    }
+
+    @Test
+    fun newCallClearsInterimEvidenceAndIgnoresPreviousFinalTranscript() = withManager { manager, attempts ->
+        val previousMedia = startActive(manager, attempts)
+        previousMedia.emitInputTranscription(text = "Previous", isFinished = false)
+        runCurrent()
+        endAndSettle(manager)
+        assertTrue(manager.sessionState.value.hasInterimOnlySpeech)
+
+        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        runCurrent()
+        attempts.last().acknowledgeSetup()
+        runCurrent()
+        previousMedia.emitInputTranscription(text = "Previous final", isFinished = true)
+        runCurrent()
+
+        assertFalse(manager.sessionState.value.hasInterimOnlySpeech)
+        assertFalse(manager.sessionState.value.hasUserSpeech)
+        assertTrue(manager.sessionState.value.transcript.isEmpty())
+    }
+
+    @Test
     fun endCallWaitsForLateFinalUserTranscript() = withManager { manager, attempts ->
         val media = startActive(manager, attempts)
         speak(media, LONG_SPEECH_MILLIS)
@@ -970,6 +1066,7 @@ class CallSessionManagerTest {
         manager.endCall()
         runCurrent()
         assertTrue(manager.sessionState.value.isFinalizing)
+        assertTrue(manager.sessionState.value.hasInterimOnlySpeech)
         assertFalse(media.isAudioOpen)
         assertEquals(CallState.ACTIVE, manager.sessionState.value.state)
 
@@ -983,6 +1080,7 @@ class CallSessionManagerTest {
         assertEquals(endedAt, state.endedAtMillis)
         assertEquals("A large latte", state.transcript.single().content)
         assertTrue(state.transcript.single().isFinal)
+        assertFalse(state.hasInterimOnlySpeech)
     }
 
     @Test
@@ -1540,6 +1638,7 @@ class CallSessionManagerTest {
         manager.resumeCall()
         runCurrent()
         assertEquals(CallInterruption.MICROPHONE, manager.sessionState.value.interruption)
+        assertTrue(manager.sessionState.value.hasMicrophoneRecoveryFailed)
         advanceTimeBy(MICROPHONE_WINDOW_MILLIS - TEST_INTERVAL_MILLIS)
         runCurrent()
         assertEquals(CallFailure.MICROPHONE_PERMISSION, manager.sessionState.value.failure)
@@ -1558,6 +1657,114 @@ class CallSessionManagerTest {
         assertEquals(null, manager.sessionState.value.interruption)
         assertEquals(startedAt, manager.sessionState.value.startedAtMillis)
         assertEquals(CallState.ACTIVE, manager.sessionState.value.state)
+        assertFalse(manager.sessionState.value.hasMicrophoneRecoveryFailed)
+        assertTrue(media.isUplinkEnabled)
+        assertEquals(1, attempts.size)
+    }
+
+    @Test
+    fun settingsReturnAfterThirtySecondsKeepsTheMicrophoneDeadline() = withManager { manager, attempts ->
+        val media = startActive(manager, attempts)
+        media.silenceMicrophone(isSilenced = true)
+        runCurrent()
+        advanceTimeBy(TEST_INTERVAL_MILLIS)
+        manager.setForeground(isForeground = false, isMicrophoneSettingsOpen = true)
+        runCurrent()
+        assertFalse(media.isAudioOpen)
+        assertFalse(media.isUplinkEnabled)
+        advanceTimeBy(PAUSE_TIMEOUT_MILLIS + TEST_INTERVAL_MILLIS)
+        manager.setForeground(isForeground = true)
+        manager.resumeCall()
+        runCurrent()
+        assertEquals(CallState.PAUSED, manager.sessionState.value.state)
+        assertEquals(CallInterruption.MICROPHONE, manager.sessionState.value.interruption)
+        assertTrue(manager.sessionState.value.hasMicrophoneRecoveryFailed)
+        media.hasPermission = false
+        manager.resumeCall()
+        runCurrent()
+        advanceTimeBy(MICROPHONE_WINDOW_MILLIS - PAUSE_TIMEOUT_MILLIS - TEST_INTERVAL_MILLIS * 2)
+        runCurrent()
+        assertEquals(CallFailure.MICROPHONE_PERMISSION, manager.sessionState.value.failure)
+        assertTrue(manager.sessionState.value.hasMicrophoneRecoveryExpired)
+        assertEquals(1, attempts.size)
+    }
+
+    @Test
+    fun settingsPermissionRecoveryResumesTheSameSessionAndPreservesMute() = withManager { manager, attempts ->
+        val media = startActive(manager, attempts)
+        manager.toggleMute()
+        runCurrent()
+        val startedAtMillis = manager.sessionState.value.startedAtMillis
+        media.silenceMicrophone(isSilenced = true)
+        runCurrent()
+        manager.setForeground(isForeground = false, isMicrophoneSettingsOpen = true)
+        runCurrent()
+        advanceTimeBy(PAUSE_TIMEOUT_MILLIS + TEST_INTERVAL_MILLIS)
+        media.isMicrophoneBlocked = false
+        manager.setForeground(isForeground = true)
+        manager.resumeCall()
+        runCurrent()
+        assertEquals(CallState.ACTIVE, manager.sessionState.value.state)
+        assertEquals(startedAtMillis, manager.sessionState.value.startedAtMillis)
+        assertEquals(null, manager.sessionState.value.interruption)
+        assertTrue(manager.sessionState.value.isMuted)
+        assertFalse(media.isUplinkEnabled)
+        advanceTimeBy(MICROPHONE_WINDOW_MILLIS)
+        runCurrent()
+        assertEquals(CallState.ACTIVE, manager.sessionState.value.state)
+        assertFalse(manager.sessionState.value.hasMicrophoneRecoveryExpired)
+        assertEquals(1, attempts.size)
+    }
+
+    @Test
+    fun microphoneRecoveryWithoutSettingsStillUsesTheBackgroundPauseWindow() = withManager { manager, attempts ->
+        val media = startActive(manager, attempts)
+        media.silenceMicrophone(isSilenced = true)
+        runCurrent()
+        manager.setForeground(isForeground = false)
+        runCurrent()
+        advanceTimeBy(PAUSE_TIMEOUT_MILLIS)
+        runCurrent()
+        assertEquals(CallFailure.PAUSE_EXPIRED, manager.sessionState.value.failure)
+        assertFalse(manager.sessionState.value.hasMicrophoneRecoveryExpired)
+    }
+
+    @Test
+    fun endingWhileInMicrophoneSettingsPreventsLateRecovery() = withManager { manager, attempts ->
+        val media = startActive(manager, attempts)
+        media.silenceMicrophone(isSilenced = true)
+        runCurrent()
+        manager.setForeground(isForeground = false, isMicrophoneSettingsOpen = true)
+        runCurrent()
+        manager.endCall()
+        runCurrent()
+        val ended = manager.sessionState.value
+        media.isMicrophoneBlocked = false
+        manager.setForeground(isForeground = true)
+        manager.resumeCall()
+        advanceTimeBy(MICROPHONE_WINDOW_MILLIS)
+        runCurrent()
+        assertEquals(ended, manager.sessionState.value)
+        assertFalse(media.isUplinkEnabled)
+        assertEquals(1, media.closeCount)
+    }
+
+    @Test
+    fun settingsRecoveryRestoresUplinkAndIgnoresOldSilenceCallbacks() = withManager { manager, attempts ->
+        val media = startActive(manager, attempts)
+        media.silenceMicrophone(isSilenced = true)
+        runCurrent()
+        manager.setForeground(isForeground = false, isMicrophoneSettingsOpen = true)
+        runCurrent()
+        media.silenceMicrophone(isSilenced = false)
+        runCurrent()
+        assertEquals(CallInterruption.MICROPHONE, manager.sessionState.value.interruption)
+        assertFalse(media.isUplinkEnabled)
+        manager.setForeground(isForeground = true)
+        manager.resumeCall()
+        runCurrent()
+        assertEquals(CallState.ACTIVE, manager.sessionState.value.state)
+        assertTrue(media.isAudioOpen)
         assertTrue(media.isUplinkEnabled)
         assertEquals(1, attempts.size)
     }
@@ -1641,6 +1848,108 @@ class CallSessionManagerTest {
             manager.close()
             runCurrent()
         }
+    }
+
+    @Test
+    fun initialConnectionTimeoutFailsWithoutStartingTheCall() = withManager { manager, attempts ->
+        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        runCurrent()
+        val media = attempts.single()
+        advanceTimeBy(SETUP_TIMEOUT_MILLIS - 1)
+        runCurrent()
+        assertEquals(CallState.CALLING, manager.sessionState.value.state)
+        advanceTimeBy(1)
+        runCurrent()
+
+        assertEquals(CallFailure.TIMEOUT, manager.sessionState.value.failure)
+        assertNull(manager.sessionState.value.startedAtMillis)
+        assertEquals(CallOutcome.FAILED, manager.sessionState.value.outcome)
+        assertEquals(1, media.closeCount)
+        assertFalse(media.isAudioOpen)
+    }
+
+    @Test
+    fun recoveredNetworkKeepsPausedAudioClosedUntilExplicitResume() = withManager { manager, attempts ->
+        val media = recoverNetworkWhilePaused(manager, attempts)
+        val startedAt = manager.sessionState.value.startedAtMillis
+        assertEquals(CallState.PAUSED, manager.sessionState.value.state)
+        assertNull(manager.sessionState.value.interruption)
+        assertTrue(manager.sessionState.value.hasNetworkRecoveredWhilePaused)
+        assertFalse(media.isAudioOpen)
+
+        manager.setForeground(isForeground = true)
+        runCurrent()
+        assertEquals(CallState.PAUSED, manager.sessionState.value.state)
+        assertTrue(manager.sessionState.value.hasNetworkRecoveredWhilePaused)
+        assertFalse(media.isAudioOpen)
+        manager.resumeCall()
+        runCurrent()
+
+        assertEquals(CallState.ACTIVE, manager.sessionState.value.state)
+        assertEquals(startedAt, manager.sessionState.value.startedAtMillis)
+        assertFalse(manager.sessionState.value.hasNetworkRecoveredWhilePaused)
+        assertTrue(media.isAudioOpen)
+    }
+
+    @Test
+    fun repeatedNetworkLossClearsTheRecoveryNotice() = withManager { manager, attempts ->
+        val media = recoverNetworkWhilePaused(manager, attempts)
+        media.disconnect(CallFailure.NETWORK)
+        runCurrent()
+
+        assertEquals(CallState.PAUSED, manager.sessionState.value.state)
+        assertEquals(CallInterruption.NETWORK, manager.sessionState.value.interruption)
+        assertFalse(manager.sessionState.value.hasNetworkRecoveredWhilePaused)
+        assertFalse(media.isAudioOpen)
+    }
+
+    @Test
+    fun recoveredNetworkDoesNotExtendTheOriginalPauseDeadline() = withManager { manager, attempts ->
+        val media = recoverNetworkWhilePaused(manager, attempts)
+        advanceTimeBy(PAUSE_TIMEOUT_MILLIS - TEST_INTERVAL_MILLIS)
+        runCurrent()
+
+        assertEquals(CallFailure.PAUSE_EXPIRED, manager.sessionState.value.failure)
+        assertFalse(manager.sessionState.value.hasNetworkRecoveredWhilePaused)
+        assertEquals(1, media.closeCount)
+        assertFalse(media.isAudioOpen)
+    }
+
+    @Test
+    fun lateReconnectSetupCannotMarkANewCallAsRecovered() = withManager { manager, attempts ->
+        val old = recoverNetworkWhilePaused(manager, attempts)
+        manager.endCall()
+        runCurrent()
+        manager.setForeground(isForeground = true)
+        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        runCurrent()
+        val current = attempts.last()
+        old.acknowledgeSetup()
+        current.acknowledgeSetup()
+        runCurrent()
+
+        assertEquals(CallState.ACTIVE, manager.sessionState.value.state)
+        assertFalse(manager.sessionState.value.hasNetworkRecoveredWhilePaused)
+        assertEquals(1, old.closeCount)
+        assertEquals(0, current.closeCount)
+    }
+
+    private fun TestScope.recoverNetworkWhilePaused(
+        manager: CallSessionManager,
+        attempts: List<FakeCallSessionMedia>
+    ): FakeCallSessionMedia {
+        val media = startActive(manager, attempts)
+        media.emitResumptionHandle(RESUMPTION_HANDLE)
+        runCurrent()
+        manager.setForeground(isForeground = false)
+        runCurrent()
+        media.disconnect(CallFailure.NETWORK)
+        runCurrent()
+        advanceTimeBy(TEST_INTERVAL_MILLIS)
+        runCurrent()
+        media.acknowledgeSetup()
+        runCurrent()
+        return media
     }
 
     private fun TestScope.startActive(

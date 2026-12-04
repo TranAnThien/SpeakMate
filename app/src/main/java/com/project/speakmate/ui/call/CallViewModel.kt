@@ -23,6 +23,8 @@ import com.project.speakmate.ui.call.state.CallUiState
 import com.project.speakmate.ui.call.state.MicrophonePermissionPresentation
 import com.project.speakmate.ui.call.state.MicrophonePermissionUiState
 import com.project.speakmate.utils.AppConstant
+import com.project.speakmate.utils.extension.defaultEmpty
+import com.project.speakmate.utils.extension.defaultFalse
 import com.project.speakmate.utils.extension.toDurationLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -74,7 +76,11 @@ constructor(
         ) { session, _ ->
             formatDuration(session)
         }
-            .stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(), initialValue = "")
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(),
+                initialValue = 0L.toDurationLabel()
+            )
 
     init {
         viewModelScope.launch {
@@ -106,8 +112,8 @@ constructor(
         super.onCleared()
     }
 
-    fun setForeground(isForeground: Boolean) {
-        repository.setForeground(isForeground)
+    fun setForeground(isForeground: Boolean, isMicrophoneSettingsOpen: Boolean = false) {
+        repository.setForeground(isForeground = isForeground, isMicrophoneSettingsOpen = isMicrophoneSettingsOpen)
         if (!isForeground) dismissEndConfirmation()
     }
 
@@ -134,21 +140,33 @@ constructor(
         this.shouldSavePractice = shouldSavePractice
         hasProcessedCurrentSession = false
         val activityType = context.activityType
+        val trainingContext = context as? CallActivityContext.Training
         _uiState.update {
             it.copy(
                 microphonePermission = null,
+                isSettingsUnavailableNoticeReady = false,
+                hasMicrophoneRecoveryFailed = false,
+                hasMicrophoneRecoveryExpired = false,
+                hasCallStarted = false,
+                hasUserSpeech = false,
+                hasInterimOnlySpeech = false,
+                hasNetworkRecoveredWhilePaused = false,
                 presentation = CallUiMapper.getPresentation(repository.sessionState.value),
                 isStartReady = false,
                 dictionary = null,
                 messages = emptyList(),
+                hasReachedTranscriptLimit = false,
+                transcriptHintWord = null,
                 isTranscriptVisible = false,
                 hasCompletionError = false,
                 activityType = activityType,
                 activityIndex =
-                    ((context as? CallActivityContext.Training)?.activityScenario?.activity
-                            as? TrainingActivity.UnitActivity)
+                    (trainingContext?.activityScenario?.activity as? TrainingActivity.UnitActivity)
                         ?.unitIndex
                         ?.plus(1),
+                goalNumber = trainingContext?.goalNumber,
+                goalTitle = trainingContext?.goalTitle.defaultEmpty(),
+                isReplay = trainingContext?.isReplay.defaultFalse(),
                 isTranscriptAvailable = activityType.isTranscriptAvailable,
                 activeDialog = null,
                 isFinishedSessionReady = false,
@@ -209,7 +227,13 @@ constructor(
 
     fun closeTranscript() {
         dictionaryManager.cancelLookup()
-        _uiState.update { it.copy(isTranscriptVisible = false, dictionary = null) }
+        _uiState.update { it.copy(isTranscriptVisible = false, dictionary = null, transcriptHintWord = null) }
+    }
+
+    fun showTranscriptWordHint(word: String) {
+        _uiState.update {
+            if (it.isTranscriptVisible) it.copy(transcriptHintWord = word) else it
+        }
     }
 
     fun selectWord(messageId: String, selectionStart: Int, word: String) {
@@ -221,6 +245,7 @@ constructor(
             selectionStart !in message.text.indices ||
             !message.text.regionMatches(selectionStart, word, 0, word.length))
             return
+        _uiState.update { it.copy(transcriptHintWord = null) }
         dictionaryManager.selectWord(
             scope = viewModelScope,
             message = message,
@@ -261,6 +286,34 @@ constructor(
 
     fun dismissMicrophonePermission() {
         _uiState.update { it.copy(microphonePermission = null) }
+    }
+
+    fun showMicrophoneRecheckFailed() {
+        _uiState.update {
+            it.copy(
+                microphonePermission = MicrophonePermissionUiState(
+                    presentation = MicrophonePermissionPresentation.DENIED,
+                    hasRecheckFailed = true
+                )
+            )
+        }
+    }
+
+    fun showSettingsUnavailableNotice() {
+        _uiState.update {
+            it.copy(
+                isSettingsUnavailableNoticeReady = true,
+                microphonePermission = it.microphonePermission?.copy(hasSettingsLaunchFailed = true)
+            )
+        }
+    }
+
+    fun consumeSettingsUnavailableNotice(): Boolean {
+        while (true) {
+            val state = _uiState.value
+            if (!state.isSettingsUnavailableNoticeReady) return false
+            if (_uiState.compareAndSet(state, state.copy(isSettingsUnavailableNoticeReady = false))) return true
+        }
     }
 
     fun toggleMute() {
@@ -337,7 +390,8 @@ constructor(
         )
 
     private fun formatDuration(session: CallSessionState): String {
-        val durationMillis = CallTimingRules.getDurationMillis(session, SystemClock.elapsedRealtime()) ?: return ""
+        val durationMillis =
+            CallTimingRules.getDurationMillis(session, SystemClock.elapsedRealtime()) ?: return 0L.toDurationLabel()
         val seconds = durationMillis / AppConstant.MILLIS_PER_SECOND
 
         return seconds.toDurationLabel()

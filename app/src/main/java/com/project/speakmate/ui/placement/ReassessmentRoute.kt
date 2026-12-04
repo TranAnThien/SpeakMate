@@ -68,6 +68,8 @@ fun ReassessmentRoute(
         onStart = viewModel::start,
         onRetrySave = viewModel::retrySave,
         onOpenProfile = viewModel::openProfile,
+        onDismissDialog = viewModel::dismissDialog,
+        onDiscardAssessment = viewModel::discardAssessment,
         modifier = modifier,
         callContent = {
             val task = state.assessment?.currentTask

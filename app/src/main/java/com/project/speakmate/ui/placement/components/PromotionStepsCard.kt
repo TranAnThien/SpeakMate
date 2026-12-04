@@ -20,6 +20,7 @@ import com.project.speakmate.R
 import com.project.speakmate.ui.components.card.SpeakMateCard
 import com.project.speakmate.ui.components.text.BodyText
 import com.project.speakmate.ui.components.text.CaptionText
+import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.components.text.TitleText
 import com.project.speakmate.ui.placement.state.PromotionStepUiState
 import com.project.speakmate.ui.theme.DesignColor
@@ -45,7 +46,10 @@ fun PromotionStepsCard(steps: List<PromotionStepUiState>, modifier: Modifier = M
                                 modifier = Modifier.size(24.dp),
                                 tint = DesignColor.Tertiary
                             )
-                            BodyText(text = step.text, modifier = Modifier.weight(1f))
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                BodyText(text = step.text)
+                                DetailText(text = step.description)
+                            }
                             CaptionText(
                                 text = stringResource(R.string.promotion_step_caption, step.number),
                                 style = DesignTypography.Badge,

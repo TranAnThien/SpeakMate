@@ -6,30 +6,31 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.project.speakmate.R
 import com.project.speakmate.domain.model.CallActivityContext
 import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.ui.call.state.MicrophonePermissionPresentation
+import com.project.speakmate.ui.call.state.CallPresentation
 import com.project.speakmate.utils.AppConstant
 
+@Immutable
 class CallPermissionController(
     val onRequestStart: () -> Unit,
+    val onRecheckPermission: () -> Unit,
     val onDismissPermission: () -> Unit,
     val onRequestPermission: () -> Unit,
     val onOpenSettings: () -> Unit
@@ -44,115 +45,145 @@ fun rememberCallPermissionController(
     activityContext: CallActivityContext?,
     shouldSavePractice: Boolean = true
 ): CallPermissionController {
-    val context = LocalContext.current
-    val activity = LocalActivity.current
-    val settingsUnavailable = stringResource(R.string.call_permission_settings_unavailable)
+    val contextState = rememberUpdatedState(LocalContext.current)
+    val activityState = rememberUpdatedState(LocalActivity.current)
+    val scenarioState = rememberUpdatedState(scenario)
+    val activityTypeState = rememberUpdatedState(activityType)
+    val communicativeGoalState = rememberUpdatedState(communicativeGoal)
+    val activityContextState = rememberUpdatedState(activityContext)
+    val shouldSavePracticeState = rememberUpdatedState(shouldSavePractice)
     val permission = Manifest.permission.RECORD_AUDIO
-    var isAwaitingSettings by rememberSaveable { mutableStateOf(false) }
-    var isPermissionRequestInProgress by rememberSaveable { mutableStateOf(false) }
-    var shouldOpenSettings by rememberSaveable { mutableStateOf(false) }
+    val isAwaitingSettingsState = rememberSaveable { mutableStateOf(false) }
+    val isPermissionRequestInProgressState = rememberSaveable { mutableStateOf(false) }
+    val shouldOpenSettingsState = rememberSaveable { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.setForeground(isForeground = true) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        if (activity?.isChangingConfigurations != true) viewModel.setForeground(isForeground = false)
+        if (activityState.value?.isChangingConfigurations != true) {
+            viewModel.setForeground(
+                isForeground = false,
+                isMicrophoneSettingsOpen = isAwaitingSettingsState.value
+            )
+        }
     }
 
     fun hasMicrophonePermission(): Boolean =
-        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+        ContextCompat.checkSelfPermission(contextState.value, permission) == PackageManager.PERMISSION_GRANTED
 
     fun startWithPermission() {
-        shouldOpenSettings = false
+        shouldOpenSettingsState.value = false
+        val currentScenario = scenarioState.value
+        val currentActivityType = activityTypeState.value
         val callContext =
-            activityContext
-                ?: when (activityType) {
-                    CallActivityType.FREE_PRACTICE -> CallActivityContext.FreePractice(scenario)
+            activityContextState.value
+                ?: when (currentActivityType) {
+                    CallActivityType.FREE_PRACTICE -> CallActivityContext.FreePractice(currentScenario)
                     CallActivityType.INITIAL_PLACEMENT,
                     CallActivityType.REASSESSMENT ->
                         CallActivityContext.Assessment(
-                            scenario = scenario,
-                            activityType = activityType,
-                            communicativeGoal = communicativeGoal
+                            scenario = currentScenario,
+                            activityType = currentActivityType,
+                            communicativeGoal = communicativeGoalState.value
                         )
                     else -> {
                         viewModel.showConfigurationError()
                         return
                     }
                 }
-        viewModel.startCall(context = callContext, shouldSavePractice = shouldSavePractice)
+        viewModel.startCall(context = callContext, shouldSavePractice = shouldSavePracticeState.value)
     }
 
     fun requestStart() {
         if (hasMicrophonePermission()) startWithPermission()
         else
             viewModel.showMicrophonePermission(
-                if (shouldOpenSettings) MicrophonePermissionPresentation.DENIED
+                if (shouldOpenSettingsState.value) MicrophonePermissionPresentation.DENIED
                 else MicrophonePermissionPresentation.RATIONALE
             )
     }
 
     fun dismissPermission() {
-        isAwaitingSettings = false
+        isAwaitingSettingsState.value = false
         viewModel.dismissMicrophonePermission()
         viewModel.exitCall()
     }
 
+    fun recheckPermission() {
+        if (viewModel.uiState.value.presentation == CallPresentation.MICROPHONE_BLOCKED) {
+            viewModel.resumeCall()
+        } else if (hasMicrophonePermission()) {
+            startWithPermission()
+        } else {
+            viewModel.showMicrophoneRecheckFailed()
+        }
+    }
+
     val permissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
-            isPermissionRequestInProgress = false
+            isPermissionRequestInProgressState.value = false
             if (viewModel.uiState.value.microphonePermission != null) {
                 if (isGranted && hasMicrophonePermission()) {
                     startWithPermission()
                 } else {
-                    shouldOpenSettings =
-                        activity?.let { !ActivityCompat.shouldShowRequestPermissionRationale(it, permission) } == true
-                    requestStart()
+                    shouldOpenSettingsState.value =
+                        activityState.value?.let {
+                            !ActivityCompat.shouldShowRequestPermissionRationale(it, permission)
+                        } == true
+                    viewModel.showMicrophonePermission(MicrophonePermissionPresentation.DENIED)
                 }
             }
         }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (isAwaitingSettings) {
-            isAwaitingSettings = false
-            if (viewModel.uiState.value.microphonePermission != null && hasMicrophonePermission()) startWithPermission()
+        if (isAwaitingSettingsState.value) {
+            isAwaitingSettingsState.value = false
+            val state = viewModel.uiState.value
+            if (state.microphonePermission != null || state.presentation == CallPresentation.MICROPHONE_BLOCKED) {
+                recheckPermission()
+            }
         }
     }
-    return CallPermissionController(
-        onRequestStart = ::requestStart,
-        onDismissPermission = ::dismissPermission,
-        onRequestPermission = {
-            if (!isPermissionRequestInProgress) {
-                if (hasMicrophonePermission()) {
-                    startWithPermission()
-                } else {
-                    isPermissionRequestInProgress = true
-                    try {
-                        permissionLauncher.launch(permission)
-                    } catch (_: IllegalStateException) {
-                        isPermissionRequestInProgress = false
-                        viewModel.showMicrophonePermission(MicrophonePermissionPresentation.DENIED)
-                    } catch (_: SecurityException) {
-                        isPermissionRequestInProgress = false
-                        viewModel.showMicrophonePermission(MicrophonePermissionPresentation.DENIED)
+    return remember(viewModel, permissionLauncher) {
+        CallPermissionController(
+            onRequestStart = { requestStart() },
+            onRecheckPermission = { recheckPermission() },
+            onDismissPermission = { dismissPermission() },
+            onRequestPermission = {
+                if (!isPermissionRequestInProgressState.value) {
+                    if (hasMicrophonePermission()) {
+                        startWithPermission()
+                    } else {
+                        isPermissionRequestInProgressState.value = true
+                        try {
+                            permissionLauncher.launch(permission)
+                        } catch (_: IllegalStateException) {
+                            isPermissionRequestInProgressState.value = false
+                            viewModel.showMicrophonePermission(MicrophonePermissionPresentation.DENIED)
+                        } catch (_: SecurityException) {
+                            isPermissionRequestInProgressState.value = false
+                            viewModel.showMicrophonePermission(MicrophonePermissionPresentation.DENIED)
+                        }
                     }
                 }
+            },
+            onOpenSettings = {
+                isAwaitingSettingsState.value = true
+                val currentContext = contextState.value
+                val intent =
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts(AppConstant.PACKAGE_URI_SCHEME, currentContext.packageName, null)
+                    )
+                try {
+                    currentContext.startActivity(intent)
+                } catch (_: ActivityNotFoundException) {
+                    isAwaitingSettingsState.value = false
+                    viewModel.showSettingsUnavailableNotice()
+                } catch (_: SecurityException) {
+                    isAwaitingSettingsState.value = false
+                    viewModel.showSettingsUnavailableNotice()
+                }
             }
-        },
-        onOpenSettings = {
-            isAwaitingSettings = true
-            val intent =
-                Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts(AppConstant.PACKAGE_URI_SCHEME, context.packageName, null)
-                )
-            try {
-                context.startActivity(intent)
-            } catch (_: ActivityNotFoundException) {
-                isAwaitingSettings = false
-                Toast.makeText(context, settingsUnavailable, Toast.LENGTH_LONG).show()
-            } catch (_: SecurityException) {
-                isAwaitingSettings = false
-                Toast.makeText(context, settingsUnavailable, Toast.LENGTH_LONG).show()
-            }
-        }
-    )
+        )
+    }
 }

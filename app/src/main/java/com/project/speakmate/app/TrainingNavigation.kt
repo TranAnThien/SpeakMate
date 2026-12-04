@@ -63,13 +63,15 @@ fun NavGraphBuilder.trainingNavigation(
             unitId = route.unitId,
             isRetry = route.isRetry,
             onBack = navController::popBackStack,
-            onCompleted = { attemptId, isReplay ->
+            onCompleted = { attemptId, isReplay, scenarioTitle, scenarioDescription ->
                 if (navController.currentBackStackEntry == backStackEntry) {
                     navController.navigate(
                         AppRoute.UnitResult(
                             unitId = route.unitId,
                             attemptId = attemptId,
-                            isReplay = isReplay
+                            isReplay = isReplay,
+                            scenarioTitle = scenarioTitle,
+                            scenarioDescription = scenarioDescription
                         )
                     ) {
                         popUpTo<AppRoute.UnitCall> { inclusive = true }
@@ -131,6 +133,7 @@ fun NavGraphBuilder.trainingNavigation(
             GoalAssessmentCallRoute(
                 isRetry = route.isRetry,
                 onBack = navController::popBackStack,
+                onReturnToPath = actions::returnToPath,
                 onCompleted = { attemptId, isReplay ->
                     if (navController.currentBackStackEntry == backStackEntry) {
                         navController.navigate(
@@ -144,17 +147,36 @@ fun NavGraphBuilder.trainingNavigation(
                         }
                     }
                 },
-                viewModel = hiltViewModel(preparationEntry ?: backStackEntry)
+                viewModel = hiltViewModel(preparationEntry ?: backStackEntry),
+                onCallCancelled = {
+                    if (navController.currentBackStackEntry == backStackEntry && actions.isSessionReady) {
+                        val previousEntry = navController.previousBackStackEntry
+                        val shouldPop = previousEntry?.destination?.hasRoute<AppRoute.GoalAssessment>() == true &&
+                            previousEntry.toRoute<AppRoute.GoalAssessment>().let { previous ->
+                                previous.goalId == route.goalId && !previous.isCalling
+                            }
+                        actions.returnToPreparation(
+                            destination = AppRoute.GoalAssessment(goalId = route.goalId),
+                            shouldPop = shouldPop,
+                            popUpToRoute = AppRoute.GoalAssessment::class
+                        )
+                    }
+                }
             )
         } else {
             GoalAssessmentRoute(
                 onBack = navController::popBackStack,
+                onReturnToPath = actions::returnToPath,
                 onStartAssessment = {
                     if (navController.currentBackStackEntry == backStackEntry) {
                         navController.navigate(route.copy(isCalling = true))
                     }
                 },
-                onReviewLessons = { actions.openGoal(route.goalId) }
+                onReviewLessons = { actions.openGoal(route.goalId) },
+                noticeContent = {
+                    if (notice.entryId == backStackEntry.id)
+                        AppNavigationNoticeContent(hostState = notice.hostState)
+                }
             )
         }
     }
@@ -183,7 +205,16 @@ fun NavGraphBuilder.trainingNavigation(
                 }
             },
             onReturnToPath = actions::returnToPath,
-            onReviewLessons = { actions.openGoal(route.goalId) }
+            onReviewLessons = { actions.openGoal(route.goalId) },
+            onViewSession = if (route.attemptId.isBlank()) null else {
+                {
+                    if (navController.currentBackStackEntry == backStackEntry) {
+                        navController.navigate(AppRoute.SessionDetail(attemptId = route.attemptId)) {
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            }
         )
     }
     composable<AppRoute.PathCompletion> {

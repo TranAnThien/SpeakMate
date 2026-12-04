@@ -4,5 +4,7 @@ import androidx.compose.runtime.Immutable
 
 @Immutable
 data class MicrophonePermissionUiState(
-    val presentation: MicrophonePermissionPresentation = MicrophonePermissionPresentation.RATIONALE
+    val presentation: MicrophonePermissionPresentation = MicrophonePermissionPresentation.RATIONALE,
+    val hasRecheckFailed: Boolean = false,
+    val hasSettingsLaunchFailed: Boolean = false
 )

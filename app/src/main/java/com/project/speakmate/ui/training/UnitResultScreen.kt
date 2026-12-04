@@ -5,14 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -22,21 +19,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
+import com.project.speakmate.ui.components.assessment.AssessmentCriterionType
 import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.button.SecondaryButton
-import com.project.speakmate.ui.components.header.BackAppBar
 import com.project.speakmate.ui.components.lottie.AnimatedMascot
 import com.project.speakmate.ui.components.lottie.MascotAnimation
 import com.project.speakmate.ui.components.state.StatusContent
-import com.project.speakmate.ui.components.text.CaptionText
-import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.components.text.TitleText
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.theme.DesignTypography
 import com.project.speakmate.ui.training.components.UnitResultCriterionCard
+import com.project.speakmate.ui.training.components.UnitResultCommunicationSection
 import com.project.speakmate.ui.training.components.UnitResultFooter
+import com.project.speakmate.ui.training.components.UnitResultHeader
 import com.project.speakmate.ui.training.components.UnitResultOutcome
-import com.project.speakmate.ui.training.components.UnitResultRequiredActions
+import com.project.speakmate.ui.training.components.UnitResultSaveStatusCard
 import com.project.speakmate.ui.training.state.UnitResultPresentation
 import com.project.speakmate.ui.training.state.UnitResultUiState
 
@@ -48,6 +45,7 @@ fun UnitResultScreen(
     onReplayUnit: () -> Unit,
     onRetryUnit: () -> Unit,
     onReviewLesson: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     scrollState: ScrollState = rememberScrollState(),
     onRetrySave: () -> Unit = {},
@@ -55,12 +53,21 @@ fun UnitResultScreen(
     criteriaHeading: String = "",
     feedback: String = state.feedback
 ) {
-    Column(modifier.fillMaxSize().background(DesignColor.Background)) {
-        BackAppBar(
-            if (state.isUnavailable || state.presentation == UnitResultPresentation.PROCESSING)
-                stringResource(R.string.unit_result_header)
-            else state.title,
-            onBack
+    val isSavedReplay = state.isReplay && state.isSaved && state.presentation == UnitResultPresentation.PASS
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(DesignColor.Background)
+    ) {
+        UnitResultHeader(
+            title = state.title,
+            unitNumber = state.unitNumber,
+            isReplay = state.isReplay &&
+                (state.presentation == UnitResultPresentation.PASS ||
+                    state.presentation == UnitResultPresentation.PROCESSING),
+            isProcessing = state.presentation == UnitResultPresentation.PROCESSING,
+            isUnavailable = state.isUnavailable,
+            onBack = onBack
         )
         if (state.isUnavailable) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -85,7 +92,7 @@ fun UnitResultScreen(
                     .padding(horizontal = 24.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                PrimaryButton(stringResource(R.string.content_retry), onReviewLesson)
+                PrimaryButton(text = stringResource(R.string.content_retry), onClick = onRetry)
                 SecondaryButton(stringResource(R.string.goal_assessment_return_to_path), onContinuePath)
             }
         } else if (state.presentation == UnitResultPresentation.PROCESSING) {
@@ -93,45 +100,65 @@ fun UnitResultScreen(
                 UnitResultOutcome(
                     presentation = state.presentation,
                     explanation = explanation,
+                    gradingTitle = if (state.title.isNotBlank()) {
+                        stringResource(R.string.unit_result_named_grading_title, state.title)
+                    } else stringResource(R.string.unit_result_grading_title),
                     modifier = Modifier.verticalScroll(scrollState).padding(24.dp)
                 )
             }
-            Spacer(Modifier.height(88.dp))
+            UnitResultFooter(
+                isPassed = false,
+                onContinuePath = onContinuePath,
+                onReplayUnit = onReplayUnit,
+                onRetryUnit = onRetryUnit,
+                onReviewLesson = onReviewLesson,
+                isProcessing = true
+            )
         } else {
             Column(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(scrollState)
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 12.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                CaptionText(
-                    text =
-                        stringResource(
-                            if (state.isSaved) R.string.practice_summary_saved_status
-                            else R.string.practice_summary_pending_status
-                        ),
-                    style = DesignTypography.Label,
-                    color = DesignColor.Primary
+                UnitResultOutcome(
+                    presentation = state.presentation,
+                    explanation = explanation,
+                    passedCriteriaCount = state.passedCriteriaCount,
+                    criteriaCount = state.criteria.size
                 )
-                if (state.isReplay) DetailText(text = stringResource(R.string.unit_result_replay_notice))
-                UnitResultOutcome(state.presentation, explanation)
-                UnitResultRequiredActions(state.requiredActions)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                UnitResultSaveStatusCard(
+                    isSaved = state.isSaved,
+                    isSaving = state.isSaving,
+                    hasSaveFailed = state.saveFailed,
+                    description = feedback,
+                    isSavedReplay = isSavedReplay
+                )
+                UnitResultCommunicationSection(actions = state.requiredActions)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TitleText(text = criteriaHeading)
-                    state.criteria.forEach { criterion -> key(criterion.id) { UnitResultCriterionCard(criterion) } }
-                }
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(DesignColor.SecondaryButton, RoundedCornerShape(16.dp))
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TitleText(text = stringResource(R.string.unit_result_next))
-                    DetailText(text = feedback, color = DesignColor.Primary)
+                    state.criteria.forEach { criterion ->
+                        key(criterion.id) {
+                            UnitResultCriterionCard(
+                                criterion = criterion,
+                                title = stringResource(
+                                    when (criterion.criterion) {
+                                        AssessmentCriterionType.RANGE -> R.string.unit_result_criterion_range_title
+                                        AssessmentCriterionType.ACCURACY ->
+                                            R.string.unit_result_criterion_accuracy_title
+                                        AssessmentCriterionType.FLUENCY -> R.string.unit_result_criterion_fluency_title
+                                        AssessmentCriterionType.INTERACTION ->
+                                            R.string.unit_result_criterion_interaction_title
+                                        AssessmentCriterionType.COHERENCE ->
+                                            R.string.unit_result_criterion_coherence_title
+                                    }
+                                )
+                            )
+                        }
+                    }
                 }
             }
             UnitResultFooter(
@@ -142,7 +169,11 @@ fun UnitResultScreen(
                 onReviewLesson = onReviewLesson,
                 hasSaveFailed = state.saveFailed,
                 onRetrySave = onRetrySave,
-                isActionEnabled = !state.isSaving && (state.isSaved || (state.saveFailed && state.canRetrySave))
+                isSaving = state.isSaving,
+                isSaved = state.isSaved,
+                canRetrySave = state.canRetrySave,
+                isLastUnit = state.isLastUnit,
+                isReplay = state.isReplay
             )
         }
     }

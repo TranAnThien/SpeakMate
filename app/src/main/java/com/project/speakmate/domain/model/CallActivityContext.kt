@@ -10,7 +10,12 @@ sealed interface CallActivityContext {
         override val communicativeGoal = ""
     }
 
-    data class Training(val activityScenario: TrainingActivityScenario) : CallActivityContext {
+    data class Training(
+        val activityScenario: TrainingActivityScenario,
+        val goalNumber: Int = activityScenario.activity.goalIndex + 1,
+        val isReplay: Boolean = false,
+        val goalTitle: String = ""
+    ) : CallActivityContext {
         override val scenario get() = activityScenario.scenario
         override val activityType get() = when (activityScenario.activity) {
             is TrainingActivity.UnitActivity -> CallActivityType.TRAINING_UNIT

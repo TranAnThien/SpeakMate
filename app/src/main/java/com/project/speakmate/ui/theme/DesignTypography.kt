@@ -22,6 +22,6 @@ object DesignTypography {
     val Small = Typography.bodySmall
     val Navigation = Typography.labelMedium
     val EmptyBody = Typography.bodyLarge
-    val CallStatus = Typography.labelMedium
+    val CallStatus = Typography.labelLarge
     val CallTimer = Typography.bodyLarge.copy(fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = 0.sp)
 }
