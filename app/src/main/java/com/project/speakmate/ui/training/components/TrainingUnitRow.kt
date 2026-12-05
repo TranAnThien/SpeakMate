@@ -1,102 +1,105 @@
 package com.project.speakmate.ui.training.components
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.project.speakmate.R
-import com.project.speakmate.ui.components.text.DetailText
-import com.project.speakmate.ui.components.text.TitleText
 import com.project.speakmate.ui.theme.DesignColor
-import com.project.speakmate.ui.theme.DesignTypography
 import com.project.speakmate.ui.training.state.TrainingProgressStatus
 import com.project.speakmate.ui.training.state.TrainingUnitUiState
 
 @Composable
-fun TrainingUnitRow(unit: TrainingUnitUiState, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun TrainingUnitRow(
+    unit: TrainingUnitUiState,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val isCurrent = unit.status == TrainingProgressStatus.CURRENT
-    val statusColor =
+    val bg = if (isCurrent) DesignColor.SecondaryContainer else DesignColor.Surface
+    val icon =
         when (unit.status) {
-            TrainingProgressStatus.COMPLETED -> DesignColor.Success
+            TrainingProgressStatus.COMPLETED -> Icons.Rounded.CheckCircle
+            TrainingProgressStatus.CURRENT -> Icons.Rounded.PlayCircle
+            TrainingProgressStatus.LOCKED -> Icons.Outlined.Lock
+        }
+    val iconTint =
+        when (unit.status) {
+            TrainingProgressStatus.COMPLETED -> DesignColor.OnSuccessContainer
             TrainingProgressStatus.CURRENT -> DesignColor.Primary
             TrainingProgressStatus.LOCKED -> DesignColor.Muted
         }
-    val iconRes =
-        when {
-            unit.isAssessment -> R.drawable.ic_training_flag
-            unit.status == TrainingProgressStatus.COMPLETED -> R.drawable.ic_placement_passed
-            isCurrent -> R.drawable.ic_training_play
-            else -> R.drawable.ic_training_lock
-        }
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (isCurrent) DesignColor.PrimaryContainer else DesignColor.Surface)
-                .heightIn(min = 48.dp)
-                .clickable(enabled = unit.destination != null, onClick = onOpen)
-                .padding(horizontal = if (isCurrent) 8.dp else 0.dp, vertical = if (isCurrent) 8.dp else 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val titleColor = if (unit.status == TrainingProgressStatus.LOCKED) DesignColor.Muted else DesignColor.Text
+    val description =
+        if (unit.description.isNotBlank()) unit.description
+        else if (unit.isAssessment) stringResource(R.string.training_assessment_description)
+        else ""
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = unit.destination != null, onClick = onOpen),
+        shape = RoundedCornerShape(12.dp),
+        color = bg
     ) {
-        Box(
-            Modifier.size(32.dp)
-                .background(
-                    when (unit.status) {
-                        TrainingProgressStatus.COMPLETED -> DesignColor.SuccessContainer
-                        TrainingProgressStatus.CURRENT -> DesignColor.PrimaryContainer
-                        TrainingProgressStatus.LOCKED -> DesignColor.NeutralSurface
-                    },
-                    RoundedCornerShape(12.dp)
-                ),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Image(
-                painter = painterResource(iconRes),
+            Icon(
+                imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                colorFilter = ColorFilter.tint(statusColor)
+                modifier = Modifier.size(24.dp),
+                tint = iconTint
             )
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            TitleText(text = unit.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                text =
-                    stringResource(
-                        when {
-                            unit.status == TrainingProgressStatus.COMPLETED -> R.string.training_completed_replay
-                            isCurrent -> R.string.training_current
-                            unit.isAssessment -> R.string.training_assessment_locked
-                            else -> R.string.training_locked
-                        }
-                    ),
-                style = if (isCurrent) DesignTypography.Badge else DesignTypography.Small,
-                color = statusColor
-            )
-            if (unit.description.isNotBlank() || unit.isAssessment) {
-                DetailText(
-                    text = unit.description.ifBlank { stringResource(R.string.training_assessment_description) }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = unit.title,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = titleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
+                if (description.isNotBlank()) {
+                    Text(
+                        text = description,
+                        fontSize = 12.sp,
+                        color = DesignColor.Muted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
+            PathStatusChip(
+                status = unit.status,
+                onCurrentWhiteBg = isCurrent
+            )
         }
     }
 }

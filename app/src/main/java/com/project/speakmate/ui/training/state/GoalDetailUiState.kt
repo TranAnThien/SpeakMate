@@ -10,7 +10,8 @@ data class GoalDetailUiState(
     val canPrepareCurrentUnit: Boolean = false,
     val isConfigured: Boolean = true,
     val isStale: Boolean = false,
-    val isLocked: Boolean = false
+    val isLocked: Boolean = false,
+    val isCompleted: Boolean = false
 ) {
     val hasUnits: Boolean get() = units.isNotEmpty()
 }

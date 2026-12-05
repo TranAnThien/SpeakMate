@@ -32,6 +32,9 @@ fun NavGraphBuilder.trainingNavigation(
             onFreePractice = actions::openPractice,
             onViewCompletedPath = {
                 navController.navigate(AppRoute.PathCompletion) { launchSingleTop = true }
+            },
+            onStartPromotion = {
+                navController.navigate(AppRoute.Reassessment) { launchSingleTop = true }
             }
         )
     }

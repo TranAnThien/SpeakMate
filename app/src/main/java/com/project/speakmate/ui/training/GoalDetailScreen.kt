@@ -1,34 +1,38 @@
 package com.project.speakmate.ui.training
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeContent
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.project.speakmate.R
-import com.project.speakmate.ui.components.button.PrimaryButton
-import com.project.speakmate.ui.components.button.SecondaryButton
-import com.project.speakmate.ui.components.text.BodyText
-import com.project.speakmate.ui.components.text.DetailText
-import com.project.speakmate.ui.components.text.HeadingText
-import com.project.speakmate.ui.components.text.TitleText
 import com.project.speakmate.ui.theme.DesignColor
-import com.project.speakmate.ui.theme.DesignTypography
 import com.project.speakmate.ui.training.components.TrainingUnitRow
 import com.project.speakmate.ui.training.state.GoalDetailUiState
 import com.project.speakmate.ui.training.state.TrainingActivityDestination
@@ -44,89 +48,239 @@ fun GoalDetailScreen(
     onReturnToPath: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
     ModalBottomSheet(
         onDismissRequest = onBack,
+        modifier = modifier,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = DesignColor.SurfaceContainerLow,
-        contentWindowInsets = { WindowInsets.safeContent.union(WindowInsets(top = 32.dp, bottom = 24.dp)) }
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = DesignColor.Muted) }
     ) {
-        Column(modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                item {
-                    Column(
-                        Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        HeadingText(
-                            text = state.title.ifBlank { stringResource(R.string.training_goal_detail_title) },
-                            style = DesignTypography.AppBar
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = state.title.ifBlank { stringResource(R.string.training_goal_detail_title) },
+                style = MaterialTheme.typography.titleLarge,
+                color = DesignColor.Text,
+                textAlign = TextAlign.Center
+            )
+
+            if (!state.isConfigured || !state.hasUnits) {
+                Surface(
+                    modifier = Modifier.size(160.dp),
+                    shape = CircleShape,
+                    color = DesignColor.PrimaryContainer
+                ) {}
+
+                Text(
+                    text = stringResource(R.string.training_goal_unconfigured_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DesignColor.Text,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = stringResource(R.string.training_goal_unconfigured_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DesignColor.Muted,
+                    textAlign = TextAlign.Center
+                )
+                Button(
+                    onClick = onReturnToPath,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DesignColor.Primary,
+                        contentColor = DesignColor.OnPrimary
+                    )
+                ) {
+                    Text(
+                        text = stringResource(R.string.content_close),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            } else if (state.units.size == 1 && state.units.first().isAssessment) {
+                Text(
+                    text = stringResource(R.string.training_assessment_only_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DesignColor.Text,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text =
+                        if (state.isLocked) stringResource(R.string.training_locked_explanation)
+                        else stringResource(R.string.training_assessment_only_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DesignColor.Muted,
+                    textAlign = TextAlign.Center
+                )
+                if (state.isStale) {
+                    Text(
+                        text = stringResource(R.string.training_stale_description),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DesignColor.ResultWarning,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                if (state.canPrepareCurrentUnit) {
+                    Button(
+                        onClick = onPrepareCurrentUnit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DesignColor.Primary,
+                            contentColor = DesignColor.OnPrimary
                         )
-                        if (!state.isConfigured || !state.hasUnits) {
-                            HeadingText(
-                                text = stringResource(R.string.training_content_unconfigured),
-                                style = DesignTypography.SectionTitle
+                    ) {
+                        Text(
+                            text = stringResource(R.string.training_view_assessment),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                } else {
+                    FilledTonalButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = DesignColor.SecondaryContainer,
+                            contentColor = DesignColor.OnSecondaryContainer
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.content_close),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = DesignColor.SurfaceContainer
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text =
+                                stringResource(
+                                    if (state.isLocked) R.string.training_goal_locked_summary_title
+                                    else R.string.training_goal_outcome
+                                ),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DesignColor.Text
+                        )
+                        Text(
+                            text =
+                                if (state.isLocked) stringResource(R.string.training_locked_explanation)
+                                else state.description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DesignColor.Muted
+                        )
+                        if (state.isStale) {
+                            Text(
+                                text = stringResource(R.string.training_stale_description),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = DesignColor.ResultWarning
                             )
-                            BodyText(
-                                text = stringResource(R.string.training_goal_unconfigured_description),
-                                color = DesignColor.Muted
-                            )
-                        } else {
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .background(DesignColor.SurfaceContainer, RoundedCornerShape(16.dp))
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                TitleText(text = stringResource(R.string.training_goal_outcome))
-                                DetailText(text = state.description)
-                            }
-                            if (state.isStale)
-                                DetailText(
-                                    text = stringResource(R.string.training_stale_description),
-                                    color = DesignColor.ResultWarning
-                                )
-                            if (state.isLocked)
-                                DetailText(text = stringResource(R.string.training_locked_explanation))
                         }
                     }
                 }
-                if (state.isConfigured && state.hasUnits) {
-                    items(
-                        items = state.units,
-                        key = { it.isAssessment to it.id },
-                        contentType = { it.isAssessment }
-                    ) { unit ->
-                        val onOpen =
-                            remember(unit.destination, onOpenUnit) {
-                                {
-                                    unit.destination?.let(onOpenUnit)
-                                    Unit
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = DesignColor.Surface
+                ) {
+                    Column {
+                        state.units.forEach { unit ->
+                            val onOpen =
+                                remember(unit.destination, onOpenUnit) {
+                                    {
+                                        unit.destination?.let(onOpenUnit)
+                                        Unit
+                                    }
+                                }
+                            TrainingUnitRow(unit = unit, onOpen = onOpen)
+                        }
+                    }
+                }
+
+                if (state.canPrepareCurrentUnit) {
+                    val currentUnit = state.units.firstOrNull { it.status == TrainingProgressStatus.CURRENT }
+                    val ctaText =
+                        when {
+                            currentUnit?.isAssessment == true ->
+                                stringResource(R.string.training_prepare_assessment)
+                            currentUnit != null -> {
+                                val shortTitle =
+                                    Regex("^Unit\\s+\\d+", RegexOption.IGNORE_CASE)
+                                        .find(currentUnit.title.trim())
+                                        ?.value
+                                        ?: currentUnit.title
+                                            .substringBefore("·")
+                                            .substringBefore(":")
+                                            .substringBefore(" - ")
+                                            .trim()
+                                if (shortTitle.isNotEmpty()) {
+                                    stringResource(R.string.training_prepare_unit_named, shortTitle)
+                                } else {
+                                    stringResource(R.string.training_prepare_current)
                                 }
                             }
-                        TrainingUnitRow(
-                            unit = unit,
-                            onOpen = onOpen,
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            state.isCompleted -> stringResource(R.string.training_retry_assessment)
+                            else -> stringResource(R.string.training_prepare_current)
+                        }
+                    Button(
+                        onClick = onPrepareCurrentUnit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DesignColor.Primary,
+                            contentColor = DesignColor.OnPrimary
+                        )
+                    ) {
+                        Text(
+                            text = ctaText,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                } else {
+                    FilledTonalButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = DesignColor.SecondaryContainer,
+                            contentColor = DesignColor.OnSecondaryContainer
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.content_close),
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
-            }
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (state.canPrepareCurrentUnit && state.isConfigured) {
-                    PrimaryButton(
-                        stringResource(
-                            if (state.units.any { it.isAssessment && it.status == TrainingProgressStatus.CURRENT })
-                                R.string.goal_assessment_header
-                            else R.string.training_prepare_current
-                        ),
-                        onPrepareCurrentUnit
-                    )
-                }
-                SecondaryButton(
-                    stringResource(R.string.content_close),
-                    if (state.isConfigured) onBack else onReturnToPath
-                )
             }
         }
     }

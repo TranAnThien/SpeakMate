@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.project.speakmate.ui.training.components.TrainingUnavailableContent
 
 @Composable
 fun PathCompletionRoute(
@@ -17,14 +16,6 @@ fun PathCompletionRoute(
     viewModel: PathCompletionViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    if (state.isLoading || state.hasLoadError || !state.isCompleted) {
-        TrainingUnavailableContent(
-            isLoading = state.isLoading,
-            onRetry = if (state.hasLoadError) viewModel::retry else onReturnToPath,
-            modifier = modifier
-        )
-        return
-    }
     PathCompletionScreen(
         state = state,
         onBack = onBack,
@@ -33,6 +24,7 @@ fun PathCompletionRoute(
         onReviewPath = onReturnToPath,
         onFreePractice = onFreePractice,
         modifier = modifier,
+        onRetry = if (state.hasLoadError) viewModel::retry else onReturnToPath,
         isPromotionEnabled = state.nextLevel != null
     )
 }

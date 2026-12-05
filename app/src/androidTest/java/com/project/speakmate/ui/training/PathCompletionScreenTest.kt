@@ -27,18 +27,50 @@ class PathCompletionScreenTest {
     private var returnCount = 0
     private var reviewCount = 0
     private var freePracticeCount = 0
+    private var retryCount = 0
+
+    @Test
+    fun loadingStateShowsConfirmationProgress() {
+        showScreen(PathCompletionUiState(isLoading = true))
+
+        composeRule.onNodeWithText(text(R.string.path_completion_loading_title)).assertExists()
+    }
+
+    @Test
+    fun errorStateAllowsRetry() {
+        showScreen(PathCompletionUiState(isLoading = false, hasLoadError = true))
+
+        composeRule.onNodeWithText(text(R.string.training_error_title)).assertExists()
+        composeRule.onNodeWithText(text(R.string.content_retry)).performClick()
+
+        assertEquals(1, retryCount)
+    }
 
     @Test
     fun intermediateLevelOffersPromotionToNextLevel() {
-        showScreen(PathCompletionUiState(level = SpeakingLevel.A1, nextLevel = SpeakingLevel.A2))
+        showScreen(
+            PathCompletionUiState(
+                isLoading = false,
+                isCompleted = true,
+                level = SpeakingLevel.A1,
+                nextLevel = SpeakingLevel.A2
+            )
+        )
 
         composeRule.onNodeWithText(targetContext.getString(R.string.path_completion_promote, "A2")).assertIsEnabled()
-        composeRule.onNodeWithText(text(R.string.path_completion_a2_notice_title)).assertExists()
+        composeRule.onNodeWithText(targetContext.getString(R.string.path_completion_title, "A1")).assertExists()
     }
 
     @Test
     fun promotionButtonInvokesStartPromotion() {
-        showScreen(PathCompletionUiState(level = SpeakingLevel.A1, nextLevel = SpeakingLevel.A2))
+        showScreen(
+            PathCompletionUiState(
+                isLoading = false,
+                isCompleted = true,
+                level = SpeakingLevel.A1,
+                nextLevel = SpeakingLevel.A2
+            )
+        )
 
         composeRule.onNodeWithText(targetContext.getString(R.string.path_completion_promote, "A2")).performClick()
 
@@ -48,7 +80,14 @@ class PathCompletionScreenTest {
 
     @Test
     fun intermediateLevelSecondaryActionReturnsToPath() {
-        showScreen(PathCompletionUiState(level = SpeakingLevel.A2, nextLevel = SpeakingLevel.B1))
+        showScreen(
+            PathCompletionUiState(
+                isLoading = false,
+                isCompleted = true,
+                level = SpeakingLevel.A2,
+                nextLevel = SpeakingLevel.B1
+            )
+        )
 
         composeRule.onNodeWithText(text(R.string.goal_assessment_return_to_path)).performClick()
 
@@ -59,7 +98,13 @@ class PathCompletionScreenTest {
     @Test
     fun promotionButtonIsDisabledWhenPromotionIsNotEnabled() {
         showScreen(
-            state = PathCompletionUiState(level = SpeakingLevel.A1, nextLevel = SpeakingLevel.A2),
+            state =
+                PathCompletionUiState(
+                    isLoading = false,
+                    isCompleted = true,
+                    level = SpeakingLevel.A1,
+                    nextLevel = SpeakingLevel.A2
+                ),
             isPromotionEnabled = false
         )
 
@@ -69,11 +114,17 @@ class PathCompletionScreenTest {
 
     @Test
     fun highestLevelOffersReviewAndFreePractice() {
-        showScreen(PathCompletionUiState(level = SpeakingLevel.B2))
+        showScreen(
+            PathCompletionUiState(
+                isLoading = false,
+                isCompleted = true,
+                level = SpeakingLevel.B2
+            )
+        )
 
-        composeRule.onNodeWithText(text(R.string.path_completion_b2_notice_title)).assertExists()
+        composeRule.onNodeWithText(text(R.string.path_completion_b2_notice)).assertExists()
         composeRule.onNodeWithText(targetContext.getString(R.string.path_completion_review, "B2")).performClick()
-        composeRule.onNodeWithText(text(R.string.home_free_practice)).performClick()
+        composeRule.onNodeWithText(text(R.string.path_completion_b2_cta)).performClick()
 
         assertEquals(1, reviewCount)
         assertEquals(1, freePracticeCount)
@@ -82,16 +133,31 @@ class PathCompletionScreenTest {
 
     @Test
     fun highestLevelReviewStaysEnabledEvenWhenPromotionIsDisabled() {
-        showScreen(state = PathCompletionUiState(level = SpeakingLevel.B2), isPromotionEnabled = false)
+        showScreen(
+            state =
+                PathCompletionUiState(
+                    isLoading = false,
+                    isCompleted = true,
+                    level = SpeakingLevel.B2
+                ),
+            isPromotionEnabled = false
+        )
 
         composeRule.onNodeWithText(targetContext.getString(R.string.path_completion_review, "B2")).assertIsEnabled()
     }
 
     @Test
     fun backButtonInvokesBack() {
-        showScreen(PathCompletionUiState(level = SpeakingLevel.A1, nextLevel = SpeakingLevel.A2))
+        showScreen(
+            PathCompletionUiState(
+                isLoading = false,
+                isCompleted = true,
+                level = SpeakingLevel.A1,
+                nextLevel = SpeakingLevel.A2
+            )
+        )
 
-        composeRule.onNodeWithContentDescription(text(R.string.accessibility_back)).performClick()
+        composeRule.onNodeWithContentDescription(text(R.string.content_back)).performClick()
 
         assertEquals(1, backCount)
     }
@@ -106,6 +172,7 @@ class PathCompletionScreenTest {
                     onReturnToPath = { returnCount++ },
                     onReviewPath = { reviewCount++ },
                     onFreePractice = { freePracticeCount++ },
+                    onRetry = { retryCount++ },
                     isPromotionEnabled = isPromotionEnabled
                 )
             }

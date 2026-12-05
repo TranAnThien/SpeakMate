@@ -19,6 +19,7 @@ fun TrainingPathRoute(
     onFreePractice: () -> Unit,
     onViewCompletedPath: () -> Unit,
     modifier: Modifier = Modifier,
+    onStartPromotion: () -> Unit = onViewCompletedPath,
     viewModel: TrainingPathViewModel = hiltViewModel(),
     goalId: String? = null
 ) {
@@ -49,6 +50,7 @@ fun TrainingPathRoute(
         onStartPlacement = onStartPlacement,
         onFreePractice = onFreePractice,
         onViewCompletedPath = onViewCompletedPath,
+        onStartPromotion = onStartPromotion,
         onRetry = viewModel::retry,
         modifier = modifier
     )
