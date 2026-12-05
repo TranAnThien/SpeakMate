@@ -904,4 +904,25 @@
     <string name="promotion_call_title">%1$s promotion assessment</string>
     <string name="promotion_call_connecting">%1$s → %2$s · Step 1 · Confirm %1$s</string>
     <string name="promotion_call_current_confirmation">Task 1 · %1$s · Confirmation</string>
+    <string name="training_goals_section_title">Goals</string>
+    <string name="training_status_passed">Passed</string>
+    <string name="training_status_current">In progress</string>
+    <string name="training_status_locked">Locked</string>
+    <string name="training_speaking_badge_prefix">Speaking</string>
+    <string name="training_speaking_badge_unassessed">· Not assessed</string>
+    <string name="training_goal_details_button">Goal details</string>
+    <string name="training_stale_badge">Outdated</string>
+    <string name="training_level_info_title">Level information</string>
+    <string name="training_level_info_eyebrow">Speaking framework · A1–B2</string>
+    <string name="training_goal_locked_summary_title">Goal locked</string>
+    <string name="training_goal_unconfigured_title">Content not configured</string>
+    <string name="training_goal_unconfigured_body">This goal does not have enough configured lessons yet. You can close this sheet to return to the path.</string>
+    <string name="training_locked_dialog_title">Lesson locked</string>
+    <string name="training_locked_dialog_body">Complete the previous activities in this goal to continue.</string>
+    <string name="training_stale_dialog_title">Path update required</string>
+    <string name="training_stale_dialog_body">%1$s requires verifying your latest progress before opening. Close this dialog and try updating.</string>
+    <string name="training_stale_dialog_body_generic">This activity requires verifying your latest progress before opening. Close this dialog and try updating.</string>
+    <string name="path_completion_loading_title">Confirming progress…</string>
+    <string name="path_completion_loading_description">Checking the results of the goals in your path.</string>
+    <string name="path_completion_b2_cta">Free practice</string>
 </resources>
