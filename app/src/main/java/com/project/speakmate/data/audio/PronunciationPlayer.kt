@@ -15,6 +15,7 @@ class PronunciationPlayer @Inject constructor(
 ) {
     companion object {
         private const val UTTERANCE_PREFIX = "pronunciation_"
+        private const val RETRY_DELAY_MILLIS = 150L
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -31,7 +32,16 @@ class PronunciationPlayer @Inject constructor(
     private var pendingText: String? = null
     private var pendingCallback: ((Boolean) -> Unit)? = null
     private var activeUtteranceId: String? = null
+    private var activeText: String? = null
+    private var activeCanRetry = false
     private var activeCallback: ((Boolean) -> Unit)? = null
+    private var retryRunnable: Runnable? = null
+
+    init {
+        mainHandler.post {
+            if (!isReleased && engine == null) createEngine()
+        }
+    }
 
     fun speak(text: String, onStarted: () -> Unit, onFinished: (Boolean) -> Unit) {
         mainHandler.post {
@@ -49,7 +59,7 @@ class PronunciationPlayer @Inject constructor(
                 if (current == null) createEngine()
                 return@post
             }
-            speakNow(current, text, onStarted, onFinished)
+            speakNow(current, text, onStarted, onFinished, canRetry = true)
         }
     }
 
@@ -106,6 +116,7 @@ class PronunciationPlayer @Inject constructor(
                 override fun onStart(utteranceId: String?) {
                     mainHandler.post {
                         if (utteranceId != null && utteranceId == activeUtteranceId && !isReleased) {
+                            activeCanRetry = false
                             val callback = activeStarted
                             activeStarted = null
                             callback?.invoke()
@@ -139,12 +150,22 @@ class PronunciationPlayer @Inject constructor(
         pendingText = null
         pendingCallback = null
         pendingStarted = null
-        if (text != null && callback != null && started != null) speakNow(current, text, started, callback)
+        if (text != null && callback != null && started != null) {
+            speakNow(current, text, started, callback, canRetry = true)
+        }
     }
 
-    private fun speakNow(current: TextToSpeech, text: String, onStarted: () -> Unit, onFinished: (Boolean) -> Unit) {
+    private fun speakNow(
+        current: TextToSpeech,
+        text: String,
+        onStarted: () -> Unit,
+        onFinished: (Boolean) -> Unit,
+        canRetry: Boolean
+    ) {
         val utteranceId = UTTERANCE_PREFIX + nextUtterance++
         activeUtteranceId = utteranceId
+        activeText = text
+        activeCanRetry = canRetry
         activeCallback = onFinished
         activeStarted = onStarted
         val result = runCatching { current.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) }
@@ -154,16 +175,42 @@ class PronunciationPlayer @Inject constructor(
 
     private fun completeUtterance(utteranceId: String?, isSuccess: Boolean) {
         if (utteranceId == null || utteranceId != activeUtteranceId) return
+        val shouldRetry = !isSuccess && activeCanRetry && !isReleased
+        val text = activeText
+        val started = activeStarted
         val callback = activeCallback
         activeUtteranceId = null
+        activeText = null
+        activeCanRetry = false
         activeStarted = null
         activeCallback = null
+        if (shouldRetry && text != null && started != null && callback != null) {
+            val current = engine
+            if (current != null && isReady) {
+                val runnable = Runnable {
+                    retryRunnable = null
+                    val latest = engine
+                    if (!isReleased && latest != null && isReady) {
+                        speakNow(latest, text, started, callback, canRetry = false)
+                    } else {
+                        callback(false)
+                    }
+                }
+                retryRunnable = runnable
+                mainHandler.postDelayed(runnable, RETRY_DELAY_MILLIS)
+                return
+            }
+        }
         callback?.invoke(isSuccess)
     }
 
     private fun stopActive() {
+        retryRunnable?.let(mainHandler::removeCallbacks)
+        retryRunnable = null
         val callback = activeCallback
         activeUtteranceId = null
+        activeText = null
+        activeCanRetry = false
         activeStarted = null
         activeCallback = null
         if (callback != null) runCatching { engine?.stop() }
