@@ -2,46 +2,76 @@ package com.project.speakmate.ui.training.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedCard
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.project.speakmate.R
-import com.project.speakmate.ui.components.button.PrimaryButton
-import com.project.speakmate.ui.components.card.SpeakMateCard
-import com.project.speakmate.ui.components.text.CaptionText
-import com.project.speakmate.ui.components.text.DetailText
-import com.project.speakmate.ui.components.text.HeadingText
-import com.project.speakmate.ui.components.text.TitleText
 import com.project.speakmate.ui.theme.DesignColor
-import com.project.speakmate.ui.theme.DesignTypography
 
 @Composable
-fun TrainingUnassessedContent(onStartPlacement: () -> Unit, onFreePractice: () -> Unit, modifier: Modifier = Modifier) {
+fun TrainingUnassessedContent(
+    onStartPlacement: () -> Unit,
+    onFreePractice: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        SpeakMateCard(
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = 16.dp,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            shape = RoundedCornerShape(16.dp),
+            color = DesignColor.Surface
         ) {
-            CaptionText(text = stringResource(R.string.training_your_path), style = DesignTypography.Badge)
-            HeadingText(text = stringResource(R.string.training_unassessed_title), style = DesignTypography.AppBar)
-            TrainingPill(
-                text = stringResource(R.string.training_unassessed_badge),
-                backgroundColor = DesignColor.SecondaryContainer
-            )
-            CaptionText(text = stringResource(R.string.training_unassessed_description))
-            PrimaryButton(stringResource(R.string.training_start_placement), onStartPlacement)
-        }
-        OutlinedCard(onClick = onFreePractice, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TitleText(text = stringResource(R.string.navigation_practice))
-                DetailText(text = stringResource(R.string.training_unassessed_practice))
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.training_your_path),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = DesignColor.Muted
+                )
+                Text(
+                    text = stringResource(R.string.training_unassessed_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DesignColor.Text
+                )
+                PathLevelBadge(level = null)
+                Text(
+                    text = stringResource(R.string.training_unassessed_description),
+                    fontSize = 12.sp,
+                    color = DesignColor.Muted
+                )
+                Button(
+                    onClick = onStartPlacement,
+                    modifier = Modifier.height(48.dp),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DesignColor.Primary,
+                        contentColor = DesignColor.OnPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 24.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.training_start_placement),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             }
         }
+        PathFreePracticeCard(onClick = onFreePractice)
     }
 }

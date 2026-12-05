@@ -1,6 +1,8 @@
 package com.project.speakmate.ui.training
 
 import com.project.speakmate.domain.model.SpeakingLevel
+import com.project.speakmate.domain.model.TrainingGoal
+import com.project.speakmate.domain.model.TrainingPath
 import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
 import com.project.speakmate.domain.model.User
@@ -20,6 +22,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -220,6 +223,76 @@ class TrainingPathViewModelTest {
         viewModel.dismissNotice()
         assertEquals(TrainingPathDialog.Goal(goalId), viewModel.uiState.value.activeDialog)
         assertNull(viewModel.uiState.value.noticeDialog)
+    }
+
+    @Test
+    fun assessmentOnlyGoalIsConfiguredAndOpensGoalAssessment() = runTest {
+        val assessmentOnlyPath =
+            TrainingPath(
+                pathId = "path-a1",
+                targetLevel = SpeakingLevel.A1,
+                title = "A1 Path",
+                goals =
+                    listOf(
+                        TrainingGoal(
+                            goalId = "goal-only-assessment",
+                            title = "Hotel check-in",
+                            canDoDescription = "Check in at a hotel",
+                            goalAssessment =
+                                com.project.speakmate.domain.model.GoalAssessment(
+                                    "scenario-assessment",
+                                    "Goal assessment",
+                                    emptyList()
+                                ),
+                            units = emptyList()
+                        )
+                    )
+            )
+        val viewModel =
+            TrainingPathViewModel(
+                trainingRepository = FakeTrainingRepository(pathResult = Result.success(assessmentOnlyPath)),
+                authRepository = FakeAuthRepository(),
+                userRepository =
+                    FakeUserRepository(
+                        user(
+                            TrainingProgress(
+                                currentGoalOrder = 0,
+                                currentUnitOrder = 0,
+                                stage = TrainingStage.GOAL_ASSESSMENT
+                            )
+                        )
+                    )
+            )
+        advanceUntilIdle()
+
+        viewModel.showGoal("goal-only-assessment")
+        val selectedGoal = viewModel.uiState.value.selectedGoal
+        assertTrue(selectedGoal?.isConfigured == true)
+        assertEquals(1, selectedGoal?.units?.size)
+        assertTrue(selectedGoal?.units?.firstOrNull()?.isAssessment == true)
+        assertTrue(selectedGoal?.canPrepareCurrentUnit == true)
+
+        viewModel.prepareSelectedGoal()
+        advanceUntilIdle()
+        assertEquals(GoalAssessment("goal-only-assessment"), viewModel.consumePendingNavigation())
+    }
+
+    @Test
+    fun completedGoalAllowsReplayingGoalAssessment() = runTest {
+        val viewModel =
+            createViewModel(
+                user(TrainingProgress(currentGoalOrder = 1, currentUnitOrder = 0, stage = TrainingStage.UNIT))
+            )
+        advanceUntilIdle()
+
+        viewModel.showGoal("goal-1")
+        val selectedGoal = viewModel.uiState.value.selectedGoal
+        assertTrue(selectedGoal?.isCompleted == true)
+        assertTrue(selectedGoal?.canPrepareCurrentUnit == true)
+
+        viewModel.prepareSelectedGoal()
+        advanceUntilIdle()
+        assertEquals(GoalAssessment("goal-1"), viewModel.consumePendingNavigation())
     }
 
     private fun user(progress: TrainingProgress) =

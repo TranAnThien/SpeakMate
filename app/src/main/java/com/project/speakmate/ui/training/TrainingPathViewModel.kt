@@ -98,13 +98,15 @@ constructor(
     }
 
     fun prepareSelectedGoal() {
-        val goal = _uiState.value.selectedGoalId ?: return
+        val goalId = _uiState.value.selectedGoalId ?: return
+        val selectedGoal = _uiState.value.goals.firstOrNull { it.id == goalId }
         val destination =
-            _uiState.value.goals
-                .firstOrNull { it.id == goal }
-                ?.units
-                ?.firstOrNull { it.status == TrainingProgressStatus.CURRENT }
-                ?.destination
+            selectedGoal?.units?.firstOrNull { it.status == TrainingProgressStatus.CURRENT }?.destination
+                ?: selectedGoal
+                    ?.takeIf { it.status == TrainingProgressStatus.COMPLETED }
+                    ?.units
+                    ?.firstOrNull { it.isAssessment && it.canOpen }
+                    ?.destination
         if (destination == null)
             _uiState.update { it.copy(noticeDialog = TrainingPathNoticeUiState(TrainingPathNotice.LOCKED)) }
         else openActivity(destination)
@@ -347,8 +349,7 @@ constructor(
         val goalStatus =
             toUiStatus(TrainingProgressRules.getGoalStatus(path = path, progress = progress, goalIndex = goalIndex))
         val isConfigured =
-            goal.units.isNotEmpty() &&
-                goal.goalAssessment.scenarioId.isNotBlank() &&
+            goal.goalAssessment.scenarioId.isNotBlank() &&
                 goal.units.all { it.unitId.isNotBlank() && it.scenarioId.isNotBlank() }
         val units =
             goal.units.mapIndexed { index, unit ->

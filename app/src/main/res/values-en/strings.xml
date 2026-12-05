@@ -63,6 +63,17 @@
     <string name="content_retry">Retry</string>
     <string name="home_unassessed">Not assessed</string>
     <string name="home_continue_path">Continue learning path</string>
+    <string name="training_continue_lesson">Continue lesson</string>
+    <string name="training_free_practice_title">Free practice</string>
+    <string name="training_prepare_unit_named">Prepare %1$s</string>
+    <string name="training_prepare_assessment">Prepare assessment</string>
+    <string name="training_retry_assessment">Retry assessment</string>
+    <string name="training_assessment_only_title">This goal has one assessment</string>
+    <string name="training_assessment_only_body">You can open the introduction to see the assessment requirements.</string>
+    <string name="training_view_assessment">View assessment</string>
+    <string name="training_completed_promote_caption">Take the reassessment to unlock the %1$s path</string>
+    <string name="training_goals_completed_summary_title">%1$d/%2$d goals completed</string>
+    <string name="training_goals_completed_summary_subtitle">View summary and practice options</string>
     <string name="home_free_practice">Free practice</string>
     <string name="training_estimated_level">Estimated speaking level</string>
     <string name="training_goals_heading">GOALS IN YOUR PATH</string>

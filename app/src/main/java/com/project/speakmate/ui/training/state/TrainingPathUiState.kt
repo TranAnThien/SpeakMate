@@ -47,10 +47,15 @@ data class TrainingPathUiState(
                     !isStale &&
                         !isRefreshing &&
                         !isOpeningActivity &&
-                        goal?.units?.any { it.status == TrainingProgressStatus.CURRENT && it.canOpen } == true,
+                        goal?.let { g ->
+                            g.units.any { it.status == TrainingProgressStatus.CURRENT && it.canOpen } ||
+                                (g.status == TrainingProgressStatus.COMPLETED &&
+                                    g.units.any { it.isAssessment && it.canOpen })
+                        } == true,
                 isConfigured = goal?.isConfigured == true,
                 isStale = isStale || isRefreshing,
-                isLocked = goal?.status == TrainingProgressStatus.LOCKED
+                isLocked = goal?.status == TrainingProgressStatus.LOCKED,
+                isCompleted = goal?.status == TrainingProgressStatus.COMPLETED
             )
         }
 }
