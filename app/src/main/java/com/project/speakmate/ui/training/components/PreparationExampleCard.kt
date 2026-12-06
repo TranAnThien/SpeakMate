@@ -16,8 +16,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
 import com.project.speakmate.domain.model.PronunciationPlaybackState
-import com.project.speakmate.domain.model.PronunciationState
-import com.project.speakmate.ui.components.text.CaptionText
 import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.training.state.PreparationExampleUiState
@@ -37,8 +35,7 @@ fun PreparationExampleCard(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         DetailText(text = example.sentence, color = DesignColor.Text)
-        if (playback.text == example.sentence && playback.status == PronunciationState.FAILED)
-            CaptionText(text = stringResource(R.string.call_pronunciation_unavailable), color = DesignColor.Error)
+        PreparationAudioStatusCaption(text = example.sentence, playback = playback)
         DetailText(text = example.translation)
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

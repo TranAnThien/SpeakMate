@@ -1,23 +1,20 @@
 package com.project.speakmate.ui.training.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
 import com.project.speakmate.ui.theme.DesignColor
@@ -30,23 +27,49 @@ fun PreparationTabs(
     onSelectSection: (PreparationSection) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PreparationSection.entries.forEach { section ->
-            key(section) {
-                val onSelect = remember(section, onSelectSection) { { onSelectSection(section) } }
-                Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (section == selectedSection) DesignColor.Primary else DesignColor.Surface)
-                    .selectable(selected = section == selectedSection, role = androidx.compose.ui.semantics.Role.Tab, onClick = onSelect)
-                    .padding(horizontal = 4.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    Text(stringResource(when (section) {
-                        PreparationSection.OVERVIEW -> R.string.preparation_overview
-                        PreparationSection.VOCABULARY -> R.string.preparation_vocabulary
-                        PreparationSection.GRAMMAR -> R.string.preparation_grammar
-                        PreparationSection.SENTENCE_PATTERNS -> R.string.preparation_patterns
-                    }), style = DesignTypography.Badge, textAlign = TextAlign.Center,
-                        color = if (section == selectedSection) DesignColor.Surface else DesignColor.Muted)
+    Column(modifier.fillMaxWidth()) {
+        PrimaryTabRow(
+            selectedTabIndex = selectedSection.ordinal,
+            containerColor = DesignColor.Surface,
+            divider = {},
+            indicator = {
+                TabRowDefaults.PrimaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(selectedSection.ordinal),
+                    width = 64.dp,
+                    height = 3.dp,
+                    color = DesignColor.Primary,
+                    shape = RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)
+                )
+            }
+        ) {
+            PreparationSection.entries.forEach { section ->
+                key(section) {
+                    val selected = section == selectedSection
+                    val onSelect = remember(section, onSelectSection) { { onSelectSection(section) } }
+                    Tab(
+                        selected = selected,
+                        onClick = onSelect,
+                        modifier = Modifier.height(48.dp),
+                        text = {
+                            Text(
+                                text = stringResource(
+                                    when (section) {
+                                        PreparationSection.OVERVIEW -> R.string.preparation_overview
+                                        PreparationSection.VOCABULARY -> R.string.preparation_vocabulary
+                                        PreparationSection.GRAMMAR -> R.string.preparation_grammar
+                                        PreparationSection.SENTENCE_PATTERNS -> R.string.preparation_patterns
+                                    }
+                                ),
+                                style = DesignTypography.Badge,
+                                color = if (selected) DesignColor.Primary else DesignColor.Muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
                 }
             }
         }
+        HorizontalDivider(thickness = 1.dp, color = DesignColor.Border)
     }
 }

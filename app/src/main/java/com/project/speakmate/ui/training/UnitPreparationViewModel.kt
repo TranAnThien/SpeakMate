@@ -11,6 +11,7 @@ import com.project.speakmate.domain.repository.PronunciationRepository
 import com.project.speakmate.domain.repository.TrainingRepository
 import com.project.speakmate.domain.repository.UserRepository
 import com.project.speakmate.domain.rules.TrainingProgressRules
+import com.project.speakmate.ui.training.state.PreparationErrorReason
 import com.project.speakmate.ui.training.state.PreparationExampleUiState
 import com.project.speakmate.ui.training.state.PreparationGrammarUiState
 import com.project.speakmate.ui.training.state.PreparationModuleUiState
@@ -83,7 +84,13 @@ constructor(
         if (!preserveContent) {
             preparedUserId = null
             cancelStart()
-            _uiState.update { it.copy(status = TrainingContentStatus.LOADING) }
+            _uiState.update {
+                it.copy(
+                    status = TrainingContentStatus.LOADING,
+                    errorReason = null,
+                    isRestoringContext = hasRequestedCall
+                )
+            }
         }
         stopPronunciation()
         currentUnitId = unitId
@@ -105,7 +112,13 @@ constructor(
                             if (!hasContent) {
                                 cancelStart()
                                 preparedUserId = null
-                                _uiState.update { it.copy(status = TrainingContentStatus.LOADING) }
+                                _uiState.update {
+                                    it.copy(
+                                        status = TrainingContentStatus.LOADING,
+                                        errorReason = null,
+                                        isRestoringContext = hasRequestedCall
+                                    )
+                                }
                             }
                             val profile =
                                 checkNotNull(
@@ -123,22 +136,45 @@ constructor(
                                     val unitIndex = path.goals[goalIndex].units.indexOfFirst { it.unitId == unitId }
                                     if (unitIndex < 0) null else TrainingActivity.UnitActivity(goalIndex, unitIndex)
                                 }
-                            if (location == null ||
-                                !TrainingProgressRules.canOpen(path = path, progress = progress, activity = location)) {
+                            if (location == null) {
                                 cancelStart()
                                 preparedUserId = null
                                 _uiState.update {
-                                    UnitPreparationUiState(status = TrainingContentStatus.ERROR, isLocked = true)
+                                    UnitPreparationUiState(
+                                        status = TrainingContentStatus.ERROR,
+                                        isLocked = true,
+                                        errorReason = PreparationErrorReason.UNIT_UNAVAILABLE
+                                    )
+                                }
+                                return@collectLatest
+                            }
+                            if (!TrainingProgressRules.canOpen(path = path, progress = progress, activity = location)) {
+                                cancelStart()
+                                preparedUserId = null
+                                _uiState.update {
+                                    UnitPreparationUiState(
+                                        status = TrainingContentStatus.ERROR,
+                                        isLocked = true,
+                                        errorReason = PreparationErrorReason.UNIT_LOCKED
+                                    )
                                 }
                                 return@collectLatest
                             }
                             val unit = path.goals[location.goalIndex].units[location.unitIndex]
                             val scenario = trainingRepository.getScenario(unit.scenarioId, requireServer).getOrThrow()
-                            check(
-                                scenario.scenarioId == unit.scenarioId &&
-                                    scenario.name.isNotBlank() &&
-                                    scenario.promptTemplate.isNotBlank()
-                            )
+                            if (scenario.scenarioId != unit.scenarioId ||
+                                scenario.name.isBlank() ||
+                                scenario.promptTemplate.isBlank()) {
+                                cancelStart()
+                                preparedUserId = null
+                                _uiState.update {
+                                    UnitPreparationUiState(
+                                        status = TrainingContentStatus.ERROR,
+                                        errorReason = PreparationErrorReason.INCOMPLETE_CONFIGURATION
+                                    )
+                                }
+                                return@collectLatest
+                            }
                             val imageUrl =
                                 trainingRepository.getScenarioImageUrl(unit.scenarioId).getOrElse {
                                     if (it is CancellationException) throw it else ""
@@ -213,15 +249,23 @@ constructor(
                                     passConditionCode = AssessmentResult.PASS.name
                                 )
                             val shouldLockCall = hasRequestedCall
+                            val eyebrowLabel =
+                                "${path.targetLevel.name} · MỤC TIÊU ${location.goalIndex + 1} · UNIT ${location.unitIndex + 1}"
+                            val tabEyebrowLabel =
+                                "UNIT ${location.unitIndex + 1} · CHUẨN BỊ BÀI HỌC"
                             _uiState.update { current ->
                                 val keepContentState = current.status == TrainingContentStatus.CONTENT
                                 UnitPreparationUiState(
                                     status = TrainingContentStatus.CONTENT,
+                                    errorReason = null,
+                                    isRestoringContext = false,
                                     section = if (keepContentState) current.section else selectedSection,
                                     playback = pronunciationRepository.playback.value,
                                     isReplay = isReplay,
                                     isStarting = if (keepContentState) current.isStarting else false,
                                     isStartReady = if (keepContentState) current.isStartReady else false,
+                                    eyebrowLabel = eyebrowLabel,
+                                    tabEyebrowLabel = tabEyebrowLabel,
                                     title = unit.title,
                                     description = scenario.description,
                                     overview =
@@ -232,15 +276,18 @@ constructor(
                                                 listOf(
                                                     PreparationModuleUiState(
                                                         section = PreparationSection.VOCABULARY,
-                                                        itemCount = unit.preparation.vocabulary.size
+                                                        itemCount = unit.preparation.vocabulary.size,
+                                                        preview = vocabulary.joinToString(", ") { it.word }
                                                     ),
                                                     PreparationModuleUiState(
                                                         section = PreparationSection.GRAMMAR,
-                                                        itemCount = unit.preparation.grammarPoints.size
+                                                        itemCount = unit.preparation.grammarPoints.size,
+                                                        preview = grammar.joinToString(" · ") { it.title }
                                                     ),
                                                     PreparationModuleUiState(
                                                         section = PreparationSection.SENTENCE_PATTERNS,
-                                                        itemCount = unit.preparation.sentencePatterns.size
+                                                        itemCount = unit.preparation.sentencePatterns.size,
+                                                        preview = patterns.joinToString(", ") { it.pattern }
                                                     )
                                                 ),
                                             requiredActions = unit.requiredActions.map { it.description }
@@ -260,7 +307,12 @@ constructor(
                     throw cancelled
                 } catch (_: Exception) {
                     preparedUserId = null
-                    _uiState.update { UnitPreparationUiState(status = TrainingContentStatus.ERROR) }
+                    _uiState.update {
+                        UnitPreparationUiState(
+                            status = TrainingContentStatus.ERROR,
+                            errorReason = PreparationErrorReason.NETWORK_OR_UNKNOWN
+                        )
+                    }
                 }
             }
     }

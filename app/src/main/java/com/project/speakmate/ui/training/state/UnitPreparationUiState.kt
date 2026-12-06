@@ -4,10 +4,21 @@ import androidx.compose.runtime.Immutable
 import com.project.speakmate.domain.model.PronunciationPlaybackState
 import com.project.speakmate.domain.model.TrainingActivityScenario
 
+enum class PreparationErrorReason {
+    NETWORK_OR_UNKNOWN,
+    UNIT_LOCKED,
+    UNIT_UNAVAILABLE,
+    INCOMPLETE_CONFIGURATION
+}
+
 @Immutable
 data class UnitPreparationUiState(
     val status: TrainingContentStatus = TrainingContentStatus.LOADING,
+    val errorReason: PreparationErrorReason? = null,
+    val isRestoringContext: Boolean = false,
     val section: PreparationSection = PreparationSection.OVERVIEW,
+    val eyebrowLabel: String = "",
+    val tabEyebrowLabel: String = "",
     val title: String = "",
     val description: String = "",
     val overview: PreparationOverviewUiState = PreparationOverviewUiState(),
