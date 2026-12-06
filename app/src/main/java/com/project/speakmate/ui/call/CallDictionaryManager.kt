@@ -2,6 +2,7 @@ package com.project.speakmate.ui.call
 
 import com.project.speakmate.domain.model.CallState
 import com.project.speakmate.domain.model.DictionaryLookupResult
+import com.project.speakmate.domain.model.InvalidVocabularyException
 import com.project.speakmate.domain.model.LearningExample
 import com.project.speakmate.domain.model.PronunciationState
 import com.project.speakmate.domain.model.VocabularyItem
@@ -111,7 +112,9 @@ class CallDictionaryManager @Inject constructor(
         updateDictionary: ((CallDictionaryUiState?) -> CallDictionaryUiState?) -> Unit
     ) {
         val currentDict = currentDictionary() ?: return
-        if (!currentDict.canSave || currentDict.saveStatus == CallVocabularySaveStatus.SAVING) return
+        if (!currentDict.canSave ||
+            currentDict.saveStatus == CallVocabularySaveStatus.SAVING ||
+            currentDict.saveStatus == CallVocabularySaveStatus.LIMIT_EXCEEDED) return
         val saveRequest = ++dictionarySaveRequest
 
         updateDictionary { it?.copy(saveStatus = CallVocabularySaveStatus.SAVING) }
@@ -161,7 +164,13 @@ class CallDictionaryManager @Inject constructor(
                                     CallVocabularySaveStatus.SAVED_REPLACING_OLDEST
                             }
                         },
-                        onFailure = { CallVocabularySaveStatus.FAILED }
+                        onFailure = { failure ->
+                            val isBudgetLimit =
+                                failure is InvalidVocabularyException &&
+                                    failure.reason == InvalidVocabularyException.Reason.STORAGE_BUDGET
+                            if (isBudgetLimit) CallVocabularySaveStatus.LIMIT_EXCEEDED
+                            else CallVocabularySaveStatus.FAILED
+                        }
                     )
 
                 dict.copy(saveStatus = updatedSaveStatus)
