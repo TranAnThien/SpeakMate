@@ -27,7 +27,16 @@ constructor(private val client: DictionaryClient, private val responseParser: Di
         private const val LANGUAGE_PAIR_QUERY = "&langpair=en|vi"
         private const val CHARSET_NAME = "UTF-8"
         private const val LOOKUP_FAILED = "Dictionary lookup failed"
+        private const val MAX_CACHE_ENTRIES = 100
     }
+
+    private data class LookupCacheKey(val word: String, val sentence: String)
+
+    private val lookupCache =
+        object : LinkedHashMap<LookupCacheKey, VocabularyItem>(MAX_CACHE_ENTRIES, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LookupCacheKey, VocabularyItem>?): Boolean =
+                size > MAX_CACHE_ENTRIES
+        }
 
     override suspend fun lookUp(word: String, sentence: String): DictionaryLookupResult =
         withContext(Dispatchers.IO) {
@@ -36,31 +45,47 @@ constructor(private val client: DictionaryClient, private val responseParser: Di
                 return@withContext DictionaryLookupResult.NotFound
             }
 
+            val cacheKey = LookupCacheKey(cleanWord, sentence.trim())
+            val cachedItem = synchronized(lookupCache) { lookupCache[cacheKey] }
+            if (cachedItem != null) {
+                return@withContext DictionaryLookupResult.Found(cachedItem)
+            }
+
             try {
                 val encodedWord = URLEncoder.encode(cleanWord, CHARSET_NAME)
                 val freeDictUrl = "$DICTIONARY_BASE_URL$encodedWord"
                 val myMemoryWordUrl = "$TRANSLATION_BASE_URL$encodedWord$LANGUAGE_PAIR_QUERY"
 
-                val (dictJson, myMemoryJson) =
+                val (initialDictJson, myMemoryJson) =
                     coroutineScope {
                         val dictDeferred = async { client.fetchJson(freeDictUrl) }
                         val myMemoryDeferred = async { client.fetchJson(myMemoryWordUrl) }
                         Pair(dictDeferred.await(), myMemoryDeferred.await())
                     }
 
-                val entry = responseParser.readEntry(dictJson)
+                var dictJson = initialDictJson
+                var resolvedWord = cleanWord
+                if (dictJson == null) {
+                    for (candidate in getBaseFormCandidates(cleanWord)) {
+                        val encodedCandidate = URLEncoder.encode(candidate, CHARSET_NAME)
+                        val candidateJson = client.fetchJson("$DICTIONARY_BASE_URL$encodedCandidate")
+                        if (candidateJson != null) {
+                            dictJson = candidateJson
+                            resolvedWord = candidate
+                            break
+                        }
+                    }
+                }
+
+                val entry = responseParser.readEntry(dictJson, cleanWord, sentence)
                 val phonetic = entry.phonetic
                 val partOfSpeech = entry.partOfSpeech
                 var exampleSentence = entry.exampleSentence
 
-                var meaning = responseParser.readMeaning(myMemoryJson)
+                var meaning = responseParser.readMeaning(myMemoryJson, cleanWord)
 
                 if (meaning.isBlank() && dictJson == null) {
                     return@withContext DictionaryLookupResult.NotFound
-                }
-
-                if (meaning.isBlank()) {
-                    meaning = cleanWord
                 }
 
                 if (exampleSentence.isBlank() &&
@@ -69,16 +94,49 @@ constructor(private val client: DictionaryClient, private val responseParser: Di
                     exampleSentence = sentence.trim()
                 }
 
-                var exampleTranslate = ""
-                if (exampleSentence.isNotBlank()) {
-                    try {
-                        val encodedEx = URLEncoder.encode(exampleSentence, CHARSET_NAME)
-                        val myMemoryExUrl = "$TRANSLATION_BASE_URL$encodedEx$LANGUAGE_PAIR_QUERY"
-                        val exJson = client.fetchJson(myMemoryExUrl)
-                        exampleTranslate = responseParser.readExampleTranslation(exJson)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {}
+                val isWordMeaningLowQuality = responseParser.isLikelyLowQualityMeaning(meaning, cleanWord)
+                val shouldTranslateBaseWord = isWordMeaningLowQuality && resolvedWord != cleanWord
+                val shouldTranslateDefinition = entry.definition.isNotBlank() && isWordMeaningLowQuality
+
+                val (translatedBaseWord, translatedDefinition, exampleTranslate) =
+                    coroutineScope {
+                        val baseDeferred =
+                            if (shouldTranslateBaseWord) {
+                                async {
+                                    val encodedBase = URLEncoder.encode(resolvedWord, CHARSET_NAME)
+                                    val baseJson = client.fetchJson("$TRANSLATION_BASE_URL$encodedBase$LANGUAGE_PAIR_QUERY")
+                                    responseParser.readMeaning(baseJson, resolvedWord)
+                                }
+                            } else {
+                                null
+                            }
+                        val defDeferred =
+                            if (shouldTranslateDefinition) {
+                                async { translateText(entry.definition) }
+                            } else {
+                                null
+                            }
+                        val exDeferred =
+                            if (exampleSentence.isNotBlank()) {
+                                async { translateText(exampleSentence) }
+                            } else {
+                                null
+                            }
+                        Triple(
+                            baseDeferred?.await().orEmpty(),
+                            defDeferred?.await().orEmpty(),
+                            exDeferred?.await().orEmpty()
+                        )
+                    }
+
+                if (translatedBaseWord.isNotBlank() &&
+                    !responseParser.isLikelyLowQualityMeaning(translatedBaseWord, resolvedWord)) {
+                    meaning = translatedBaseWord
+                } else if (translatedDefinition.isNotBlank() &&
+                    !responseParser.isLikelyLowQualityMeaning(translatedDefinition, entry.definition)) {
+                    meaning = translatedDefinition
+                } else if (meaning.isBlank()) {
+                    meaning = entry.definition.ifBlank { cleanWord }
                 }
 
                 val item =
@@ -90,6 +148,7 @@ constructor(private val client: DictionaryClient, private val responseParser: Di
                         example = LearningExample(sentence = exampleSentence, translate = exampleTranslate)
                     )
 
+                synchronized(lookupCache) { lookupCache[cacheKey] = item }
                 DictionaryLookupResult.Found(item)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -97,5 +156,42 @@ constructor(private val client: DictionaryClient, private val responseParser: Di
                 Log.e(AppConstant.DICTIONARY_LOG_TAG, LOOKUP_FAILED)
                 DictionaryLookupResult.Error(e)
             }
+        }
+
+    private fun getBaseFormCandidates(word: String): List<String> = buildList {
+        if (word.length <= 3) return@buildList
+        if (word.endsWith("ies") && word.length > 4) {
+            add(word.dropLast(3) + "y")
+        }
+        if ((word.endsWith("ses") || word.endsWith("xes") || word.endsWith("zes") ||
+                word.endsWith("ches") || word.endsWith("shes")) && word.length > 4) {
+            add(word.dropLast(2))
+        }
+        if (word.endsWith("s") && !word.endsWith("ss")) {
+            add(word.dropLast(1))
+        }
+        if (word.endsWith("ied") && word.length > 4) {
+            add(word.dropLast(3) + "y")
+        }
+        if (word.endsWith("ed") && word.length > 4) {
+            add(word.dropLast(2))
+            add(word.dropLast(1))
+        }
+        if (word.endsWith("ing") && word.length > 5) {
+            add(word.dropLast(3))
+            add(word.dropLast(3) + "e")
+        }
+    }.distinct()
+
+    private suspend fun translateText(text: String): String =
+        try {
+            val encoded = URLEncoder.encode(text, CHARSET_NAME)
+            val url = "$TRANSLATION_BASE_URL$encoded$LANGUAGE_PAIR_QUERY"
+            val json = client.fetchJson(url)
+            responseParser.readExampleTranslation(json)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            ""
         }
 }

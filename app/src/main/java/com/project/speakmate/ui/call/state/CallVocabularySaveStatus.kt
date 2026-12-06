@@ -6,5 +6,6 @@ enum class CallVocabularySaveStatus {
     SAVED,
     MOVED_TO_TOP,
     SAVED_REPLACING_OLDEST,
+    LIMIT_EXCEEDED,
     FAILED
 }

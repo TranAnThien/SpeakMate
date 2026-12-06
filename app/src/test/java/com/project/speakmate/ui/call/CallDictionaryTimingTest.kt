@@ -5,6 +5,7 @@ import com.project.speakmate.domain.model.CallActivityContext
 import com.project.speakmate.domain.model.CallSessionState
 import com.project.speakmate.domain.model.CallState
 import com.project.speakmate.domain.model.DictionaryLookupResult
+import com.project.speakmate.domain.model.InvalidVocabularyException
 import com.project.speakmate.domain.model.LearningExample
 import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.SenderType
@@ -16,6 +17,7 @@ import com.project.speakmate.domain.repository.PracticeCompletionRepository
 import com.project.speakmate.domain.repository.SavedVocabularyRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.ui.call.state.CallDictionaryStatus
+import com.project.speakmate.ui.call.state.CallVocabularySaveStatus
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -130,5 +132,20 @@ class CallDictionaryTimingTest {
         gate.complete(found)
         runCurrent()
         assertNull(viewModel.uiState.value.dictionary)
+    }
+
+    @Test
+    fun saveWordMarksLimitExceededWhenStorageBudgetIsReached() = runTest {
+        runCurrent()
+        coEvery { dictionary.lookUp(any(), any()) } returns found
+        coEvery { vocabulary.saveVocabulary(any()) } returns
+            Result.failure(InvalidVocabularyException(InvalidVocabularyException.Reason.STORAGE_BUDGET))
+
+        viewModel.selectWord("message", 0, "coffee")
+        runCurrent()
+        viewModel.saveDictionaryWord()
+        runCurrent()
+
+        assertEquals(CallVocabularySaveStatus.LIMIT_EXCEEDED, viewModel.uiState.value.dictionary?.saveStatus)
     }
 }

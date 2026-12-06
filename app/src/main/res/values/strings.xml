@@ -194,9 +194,10 @@
     <string name="call_transcript_user">Bạn</string>
     <string name="call_transcript_interrupted">Đã bị ngắt lời</string>
     <string name="call_dictionary_meaning">Nghĩa: %1$s</string>
-    <string name="call_dictionary_save">Lưu từ vựng</string>
+    <string name="call_dictionary_save">Lưu từ</string>
     <string name="call_dictionary_detail_separator">" · "</string>
     <string name="call_dictionary_loading">Đang tra từ…</string>
+    <string name="call_dictionary_loading_context">Đang tra “%1$s” trong câu “%2$s”.</string>
     <string name="call_dictionary_not_found">Chưa tìm thấy nghĩa phù hợp cho từ này.</string>
     <string name="call_dictionary_error">Chưa tra được từ. Hãy kiểm tra kết nối rồi thử lại.</string>
     <string name="call_dictionary_retry">Thử lại</string>
@@ -206,6 +207,7 @@
     <string name="call_dictionary_moved_to_top">Từ này đã có, đã đưa lên đầu danh sách.</string>
     <string name="call_dictionary_oldest_removed">Từ vựng cũ nhất đã được xóa để lưu từ mới</string>
     <string name="call_dictionary_save_failed">Chưa lưu được từ. Hãy thử lại.</string>
+    <string name="call_dictionary_save_limit_exceeded">Đã đạt giới hạn lưu từ vựng. Hãy xóa bớt từ cũ để lưu thêm.</string>
     <string name="call_dictionary_play_pronunciation">Nghe phát âm</string>
     <string name="call_dictionary_close">Đóng</string>
     <string name="call_pronunciation_unavailable">Chưa phát được âm thanh.</string>
@@ -467,7 +469,7 @@
     <string name="call_transcript_close">Đóng hội thoại</string>
     <string name="call_transcript_empty">Lời nói sẽ xuất hiện khi nhận được bản ghi văn bản. Cuộc gọi vẫn đang tiếp tục.</string>
     <string name="call_transcript_partial">Đang nhận lời nói…</string>
-    <string name="call_transcript_new_messages">Có tin mới ↓</string>
+    <string name="call_transcript_new_messages">Có tin mới · Về cuối hội thoại</string>
     <string name="call_transcript_empty_status">Chưa có bản ghi</string>
     <string name="call_transcript_empty_title">Chưa có nội dung hội thoại</string>
     <string name="call_transcript_limit_notice">Bản ghi có thể chưa đầy đủ vì cuộc hội thoại đã đạt giới hạn.</string>
@@ -505,6 +507,8 @@
     <string name="practice_summary_return_catalog">Về danh mục</string>
     <string name="call_pronunciation_loading">Đang chuẩn bị phát âm…</string>
     <string name="call_pronunciation_playing">Đang phát âm…</string>
+    <string name="call_pronunciation_loading_word">Đang chuẩn bị phát âm “%1$s”…</string>
+    <string name="call_pronunciation_playing_word">Đang phát âm “%1$s”</string>
     <string name="call_pronunciation_stop">Dừng phát âm</string>
     <string name="preparation_image_unavailable">Ảnh bối cảnh chưa khả dụng</string>
     <string name="practice_suggested_level">Gợi ý trình độ: %1$s</string>

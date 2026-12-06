@@ -205,9 +205,10 @@
     <string name="call_transcript_user">You</string>
     <string name="call_transcript_interrupted">Interrupted</string>
     <string name="call_dictionary_meaning">Meaning (Vietnamese): %1$s</string>
-    <string name="call_dictionary_save">Save vocabulary</string>
+    <string name="call_dictionary_save">Save word</string>
     <string name="call_dictionary_detail_separator">" · "</string>
     <string name="call_dictionary_loading">Looking up…</string>
+    <string name="call_dictionary_loading_context">Looking up “%1$s” in “%2$s”.</string>
     <string name="call_dictionary_not_found">No suitable meaning was found for this word.</string>
     <string name="call_dictionary_error">Unable to look up this word. Check your connection and try again.</string>
     <string name="call_dictionary_retry">Retry</string>
@@ -217,6 +218,7 @@
     <string name="call_dictionary_moved_to_top">This word was already saved and has moved to the top.</string>
     <string name="call_dictionary_oldest_removed">The oldest saved word was removed to make room for this word</string>
     <string name="call_dictionary_save_failed">Unable to save this word. Please try again.</string>
+    <string name="call_dictionary_save_limit_exceeded">Vocabulary save limit reached. Remove older words to save more.</string>
     <string name="call_dictionary_play_pronunciation">Listen to pronunciation</string>
     <string name="call_dictionary_close">Close</string>
     <string name="call_pronunciation_unavailable">Audio is currently unavailable.</string>
@@ -478,7 +480,7 @@
     <string name="call_transcript_close">Close transcript</string>
     <string name="call_transcript_empty">Speech will appear when the transcript is received. The call is still ongoing.</string>
     <string name="call_transcript_partial">Receiving speech…</string>
-    <string name="call_transcript_new_messages">New messages ↓</string>
+    <string name="call_transcript_new_messages">New messages · Jump to latest</string>
     <string name="call_transcript_empty_status">No transcript yet</string>
     <string name="call_transcript_empty_title">No conversation content yet</string>
     <string name="call_transcript_limit_notice">The transcript may be incomplete because the conversation has reached its limit.</string>
@@ -516,6 +518,8 @@
     <string name="practice_summary_return_catalog">Back to catalog</string>
     <string name="call_pronunciation_loading">Preparing pronunciation…</string>
     <string name="call_pronunciation_playing">Playing pronunciation…</string>
+    <string name="call_pronunciation_loading_word">Preparing pronunciation for “%1$s”…</string>
+    <string name="call_pronunciation_playing_word">Playing pronunciation for “%1$s”</string>
     <string name="call_pronunciation_stop">Stop pronunciation</string>
     <string name="preparation_image_unavailable">Scenario image unavailable</string>
     <string name="practice_suggested_level">Suggested level: %1$s</string>

@@ -127,6 +127,7 @@ fun CallTranscriptSheet(
             var isFollowing by remember(listState) { mutableStateOf(listState.layoutInfo.visibleItemsInfo.isEmpty() || !listState.canScrollForward) }
             var isAutoScrolling by remember(listState) { mutableStateOf(false) }
             var hasNewMessages by remember(listState) { mutableStateOf(false) }
+            var hasObservedInitialMessages by remember(listState) { mutableStateOf(false) }
             LaunchedEffect(listState) {
                 snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }.collect { (scrolling, canScroll) ->
                     if (scrolling && !isAutoScrolling) isFollowing = !canScroll
@@ -143,7 +144,24 @@ fun CallTranscriptSheet(
                             listState.scrollToItem(visibleMessages.lastIndex)
                             listState.layoutInfo.visibleItemsInfo.lastOrNull()?.let { listState.scrollBy(it.size.toFloat()) }
                         } finally { isAutoScrolling = false }
-                    } else hasNewMessages = true
+                    } else if (hasObservedInitialMessages) {
+                        hasNewMessages = true
+                    }
+                }
+                hasObservedInitialMessages = true
+            }
+            val goToLatest = remember(onCloseDictionary, visibleMessages, listState) {
+                {
+                    onCloseDictionary()
+                    isFollowing = true
+                    hasNewMessages = false
+                    scope.launch {
+                        if (visibleMessages.isNotEmpty()) {
+                            listState.animateScrollToItem(visibleMessages.lastIndex)
+                            listState.layoutInfo.visibleItemsInfo.lastOrNull()?.let { listState.scrollBy(it.size.toFloat()) }
+                        }
+                    }
+                    Unit
                 }
             }
             val selectWord = remember(onSelectWord) {
@@ -162,28 +180,18 @@ fun CallTranscriptSheet(
                 messages = visibleMessages,
                 dictionary = dictionary,
                 listState = listState,
-                hasNewMessages = hasNewMessages,
+                hasNewMessages = hasNewMessages && dictionary == null,
                 hasReachedTranscriptLimit = hasReachedTranscriptLimit,
                 hintWord = hintWord,
                 onClose = onClose,
                 onSelectWord = selectWord,
                 onSelectionBoundsChanged = updateAnchor,
                 onShowWordHint = onShowWordHint,
-                onGoToLatest = {
-                    onCloseDictionary()
-                    isFollowing = true
-                    hasNewMessages = false
-                    scope.launch {
-                        if (visibleMessages.isNotEmpty()) {
-                            listState.animateScrollToItem(visibleMessages.lastIndex)
-                            listState.layoutInfo.visibleItemsInfo.lastOrNull()?.let { listState.scrollBy(it.size.toFloat()) }
-                        }
-                    }
-                },
+                onGoToLatest = goToLatest,
                 modifier = Modifier.fillMaxSize().onGloballyPositioned { sheetPosition = it.positionInWindow() }
             )
             if (dictionary != null) {
-                val width = minOf(316.dp, (maxWidth - 32.dp).coerceAtLeast(0.dp))
+                val width = minOf(288.dp, (maxWidth - 32.dp).coerceAtLeast(0.dp))
                 val widthPx = with(density) { width.roundToPx() }
                 val availableHeight = with(density) { maxHeight.roundToPx() }
                 val availableWidth = with(density) { maxWidth.roundToPx() }
@@ -197,8 +205,17 @@ fun CallTranscriptSheet(
                     IntOffset((center - widthPx / 2f).roundToInt().coerceIn(0, (availableWidth - widthPx).coerceAtLeast(0)),
                         (if (below + popupHeight <= availableHeight) below else above).coerceIn(0, (availableHeight - popupHeight).coerceAtLeast(0)))
                 }) {
-                    CallDictionaryPopup(dictionary, onCloseDictionary, onPlayDictionaryWord, onSaveDictionaryWord, onRetryDictionary,
-                        Modifier.heightIn(max = sheetMaxHeight).onSizeChanged { popupHeight = it.height }, onStopPronunciation = onStopPronunciation)
+                    CallDictionaryPopup(
+                        state = dictionary,
+                        onClose = onCloseDictionary,
+                        onPlayPronunciation = onPlayDictionaryWord,
+                        onSaveWord = onSaveDictionaryWord,
+                        onRetry = onRetryDictionary,
+                        modifier = Modifier.heightIn(max = sheetMaxHeight).onSizeChanged { popupHeight = it.height },
+                        onStopPronunciation = onStopPronunciation,
+                        hasNewMessages = hasNewMessages,
+                        onJumpToLatest = goToLatest
+                    )
                 }
             }
         }
