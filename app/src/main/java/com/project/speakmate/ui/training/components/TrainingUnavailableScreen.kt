@@ -19,7 +19,8 @@ fun TrainingUnavailableScreen(
     @StringRes loadingTitleRes: Int = R.string.training_loading_title,
     @StringRes loadingDescriptionRes: Int = R.string.training_loading_description,
     @StringRes errorTitleRes: Int = R.string.training_error_title,
-    @StringRes errorDescriptionRes: Int = R.string.training_error_description
+    @StringRes errorDescriptionRes: Int = R.string.training_error_description,
+    @StringRes retryTextRes: Int = R.string.content_retry
 ) {
     Column(modifier.fillMaxSize()) {
         BackAppBar(title = title, onBack = onBack)
@@ -31,6 +32,7 @@ fun TrainingUnavailableScreen(
             loadingDescriptionRes = loadingDescriptionRes,
             errorTitleRes = errorTitleRes,
             errorDescriptionRes = errorDescriptionRes,
+            retryTextRes = retryTextRes,
             modifier = Modifier.weight(1f)
         )
     }

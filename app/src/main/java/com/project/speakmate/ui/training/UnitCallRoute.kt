@@ -30,16 +30,22 @@ fun UnitCallRoute(
     LaunchedEffect(unitId, isRetry, viewModel) { viewModel.prepareCall(unitId = unitId, isRetry = isRetry) }
     val callActivity = state.activeCallActivity
     if (callActivity == null) {
+        val statusCopy = resolvePreparationStatusCopy(state.errorReason, state.isLocked)
         TrainingUnavailableScreen(
             title = stringResource(R.string.preparation_title),
             isLoading = state.status == TrainingContentStatus.LOADING,
             onBack = onBack,
-            onRetry = if (state.isLocked) onBack else viewModel::retry,
-            errorMessage = if (state.isLocked) stringResource(R.string.preparation_unit_locked) else "",
-            loadingTitleRes = R.string.preparation_loading_title,
-            loadingDescriptionRes = R.string.preparation_loading_description,
-            errorTitleRes = R.string.preparation_error_title,
-            errorDescriptionRes = R.string.preparation_error_description,
+            onRetry = if (statusCopy.returnsToPath) onBack else viewModel::retry,
+            errorMessage = "",
+            loadingTitleRes =
+                if (state.isRestoringContext) R.string.preparation_restoring_title
+                else R.string.preparation_loading_title,
+            loadingDescriptionRes =
+                if (state.isRestoringContext) R.string.preparation_restoring_description
+                else R.string.preparation_loading_description,
+            errorTitleRes = statusCopy.errorTitleRes,
+            errorDescriptionRes = statusCopy.errorDescriptionRes,
+            retryTextRes = statusCopy.ctaLabelRes,
             modifier = modifier
         )
     } else {

@@ -5,28 +5,41 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
 import com.project.speakmate.domain.model.PronunciationPlaybackState
 import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.header.BackAppBar
+import com.project.speakmate.ui.components.lottie.AnimatedMascot
+import com.project.speakmate.ui.components.lottie.MascotAnimation
 import com.project.speakmate.ui.components.text.CaptionText
 import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.components.text.HeadingText
+import com.project.speakmate.ui.components.text.TitleText
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.theme.DesignTypography
 import com.project.speakmate.ui.training.components.PreparationGrammarCard
@@ -88,83 +101,129 @@ fun UnitPreparationScreen(
                 .padding(top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            CaptionText(text = stringResource(R.string.preparation_unit_context), style = DesignTypography.Label)
-            HeadingText(text = state.title, style = DesignTypography.PageTitle, color = DesignColor.Primary)
             if (state.section != PreparationSection.OVERVIEW) {
-                DetailText(text = state.description)
+                val tabHeadlineRes =
+                    when (state.section) {
+                        PreparationSection.VOCABULARY -> R.string.preparation_tab_vocabulary_headline
+                        PreparationSection.GRAMMAR -> R.string.preparation_tab_grammar_headline
+                        PreparationSection.SENTENCE_PATTERNS -> R.string.preparation_tab_patterns_headline
+                        PreparationSection.OVERVIEW -> R.string.preparation_title
+                    }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CaptionText(
+                        text = state.tabEyebrowLabel.ifBlank {
+                            state.eyebrowLabel.ifBlank { stringResource(R.string.preparation_unit_context) }
+                        },
+                        style = DesignTypography.Label
+                    )
+                    HeadingText(
+                        text = stringResource(tabHeadlineRes),
+                        style = DesignTypography.PageTitle,
+                        color = DesignColor.Text
+                    )
+                }
             }
 
             when (state.section) {
                 PreparationSection.OVERVIEW ->
                     PreparationOverviewContent(
                         overview = state.overview,
-                        context = state.description,
+                        eyebrow = state.eyebrowLabel.ifBlank { stringResource(R.string.preparation_unit_context) },
+                        unitTitle = state.title,
                         onSelectSection = onSelectSection
                     )
                 PreparationSection.VOCABULARY -> {
-                    PreparationNote(stringResource(R.string.preparation_audio_note))
-                    if (state.vocabulary.isEmpty())
-                        PreparationNote(stringResource(R.string.preparation_empty_vocabulary))
-                    state.vocabulary.forEach { word ->
-                        key(word.id) {
-                            val onPlay = remember(word.word, onPlayWord) { { onPlayWord(word.word) } }
-                            val onExample =
-                                remember(word.example.sentence, onPlayExample) {
-                                    { onPlayExample(word.example.sentence) }
-                                }
-                            PreparationVocabularyCard(
-                                word = word,
-                                onPlayWord = onPlay,
-                                onPlayExample = onExample,
-                                playback =
-                                    if (state.playback.text == word.word ||
-                                        state.playback.text == word.example.sentence) {
-                                        state.playback
-                                    } else idlePlayback
-                            )
+                    if (state.vocabulary.isEmpty()) {
+                        PreparationEmptySectionContent(
+                            title = stringResource(R.string.preparation_empty_vocabulary_title),
+                            description = stringResource(R.string.preparation_empty_vocabulary)
+                        )
+                    } else {
+                        PreparationGuideCard(
+                            title = stringResource(R.string.preparation_tab_vocabulary_guide_title),
+                            description = stringResource(R.string.preparation_tab_vocabulary_guide_body)
+                        )
+                        state.vocabulary.forEach { word ->
+                            key(word.id) {
+                                val onPlay = remember(word.word, onPlayWord) { { onPlayWord(word.word) } }
+                                val onExample =
+                                    remember(word.example.sentence, onPlayExample) {
+                                        { onPlayExample(word.example.sentence) }
+                                    }
+                                PreparationVocabularyCard(
+                                    word = word,
+                                    onPlayWord = onPlay,
+                                    onPlayExample = onExample,
+                                    playback =
+                                        if (state.playback.text == word.word ||
+                                            state.playback.text == word.example.sentence) {
+                                            state.playback
+                                        } else idlePlayback
+                                )
+                            }
                         }
                     }
                 }
                 PreparationSection.GRAMMAR -> {
-                    if (state.grammar.isEmpty()) PreparationNote(stringResource(R.string.preparation_empty_grammar))
-                    state.grammar.forEach { grammar ->
-                        key(grammar.id) {
-                            PreparationGrammarCard(
-                                grammar = grammar,
-                                onPlayExample = onPlayExample,
-                                playback =
-                                    if (grammar.examples.any { it.sentence == state.playback.text }) {
-                                        state.playback
-                                    } else idlePlayback
-                            )
+                    if (state.grammar.isEmpty()) {
+                        PreparationEmptySectionContent(
+                            title = stringResource(R.string.preparation_empty_grammar_title),
+                            description = stringResource(R.string.preparation_empty_grammar)
+                        )
+                    } else {
+                        PreparationGuideCard(
+                            title = stringResource(R.string.preparation_tab_grammar_guide_title),
+                            description = stringResource(R.string.preparation_tab_grammar_guide_body)
+                        )
+                        state.grammar.forEachIndexed { index, grammar ->
+                            key(grammar.id) {
+                                PreparationGrammarCard(
+                                    grammar = grammar,
+                                    onPlayExample = onPlayExample,
+                                    playback =
+                                        if (grammar.examples.any { it.sentence == state.playback.text }) {
+                                            state.playback
+                                        } else idlePlayback,
+                                    index = index
+                                )
+                            }
                         }
                     }
-                    PreparationNote(stringResource(R.string.preparation_grammar_note))
                 }
                 PreparationSection.SENTENCE_PATTERNS -> {
-                    if (state.sentencePatterns.isEmpty())
-                        PreparationNote(stringResource(R.string.preparation_empty_patterns))
-                    state.sentencePatterns.forEach { pattern ->
-                        key(pattern.id) {
-                            val onPlay =
-                                remember(pattern.pattern, onPlayPattern) { { onPlayPattern(pattern.pattern) } }
-                            PreparationPatternCard(
-                                pattern = pattern,
-                                onPlayPattern = onPlay,
-                                onPlayExample = onPlayExample,
-                                playback =
-                                    if (state.playback.text == pattern.pattern ||
-                                        pattern.examples.any { it.sentence == state.playback.text }) {
-                                        state.playback
-                                    } else idlePlayback
-                            )
+                    if (state.sentencePatterns.isEmpty()) {
+                        PreparationEmptySectionContent(
+                            title = stringResource(R.string.preparation_empty_patterns_title),
+                            description = stringResource(R.string.preparation_empty_patterns)
+                        )
+                    } else {
+                        PreparationGuideCard(
+                            title = stringResource(R.string.preparation_tab_patterns_guide_title),
+                            description = stringResource(R.string.preparation_tab_patterns_guide_body)
+                        )
+                        state.sentencePatterns.forEachIndexed { index, pattern ->
+                            key(pattern.id) {
+                                val onPlay =
+                                    remember(pattern.pattern, onPlayPattern) { { onPlayPattern(pattern.pattern) } }
+                                PreparationPatternCard(
+                                    pattern = pattern,
+                                    onPlayPattern = onPlay,
+                                    onPlayExample = onPlayExample,
+                                    playback =
+                                        if (state.playback.text == pattern.pattern ||
+                                            pattern.examples.any { it.sentence == state.playback.text }) {
+                                            state.playback
+                                        } else idlePlayback,
+                                    index = index
+                                )
+                            }
                         }
                     }
-                    PreparationNote(stringResource(R.string.preparation_patterns_note))
                 }
             }
         }
         noticeContent()
+        HorizontalDivider(thickness = 1.dp, color = DesignColor.Border)
         Box(Modifier
             .fillMaxWidth()
             .background(DesignColor.Surface)
@@ -179,5 +238,51 @@ fun UnitPreparationScreen(
                 enabled = state.canStartRoleplay && !state.isStarting && !state.isLocked
             )
         }
+    }
+}
+
+@Composable
+private fun PreparationGuideCard(
+    title: String,
+    description: String
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = DesignColor.SurfaceContainer
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = title,
+                style = DesignTypography.Body.copy(fontWeight = FontWeight.SemiBold),
+                color = DesignColor.Text
+            )
+            DetailText(text = description, color = DesignColor.Muted)
+        }
+    }
+}
+
+@Composable
+private fun PreparationEmptySectionContent(
+    title: String,
+    description: String
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        AnimatedMascot(
+            animation = MascotAnimation.EMPTY_STATE,
+            modifier = Modifier.size(160.dp)
+        )
+        Spacer(Modifier.height(4.dp))
+        TitleText(text = title, textAlign = TextAlign.Center)
+        DetailText(text = description, textAlign = TextAlign.Center)
     }
 }

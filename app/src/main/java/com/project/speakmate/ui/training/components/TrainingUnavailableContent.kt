@@ -39,6 +39,7 @@ fun TrainingUnavailableContent(
     @StringRes loadingDescriptionRes: Int = R.string.training_loading_description,
     @StringRes errorTitleRes: Int = R.string.training_error_title,
     @StringRes errorDescriptionRes: Int = R.string.training_error_description,
+    @StringRes retryTextRes: Int = R.string.content_retry,
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -81,7 +82,7 @@ fun TrainingUnavailableContent(
                     if (!isLoading) {
                         Spacer(Modifier.height(16.dp))
                         PrimaryButton(
-                            text = stringResource(R.string.content_retry),
+                            text = stringResource(retryTextRes),
                             onClick = onRetry,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )

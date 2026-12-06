@@ -1,22 +1,30 @@
 package com.project.speakmate.ui.training
 
 import androidx.lifecycle.ViewModelStore
+import com.project.speakmate.R
 import com.project.speakmate.domain.model.GrammarPoint
 import com.project.speakmate.domain.model.LearningExample
+import com.project.speakmate.domain.model.PronunciationState
+import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.SentencePattern
 import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
 import com.project.speakmate.domain.model.User
+import com.project.speakmate.domain.model.VocabularyItem
 import com.project.speakmate.test.FakeAuthRepository
 import com.project.speakmate.test.FakePronunciationRepository
 import com.project.speakmate.test.FakeTrainingRepository
 import com.project.speakmate.test.FakeUserRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.test.TrainingTestFixtures
+import com.project.speakmate.ui.training.components.PronunciationPopoverState
+import com.project.speakmate.ui.training.components.toPopoverState
+import com.project.speakmate.ui.training.state.PreparationErrorReason
 import com.project.speakmate.ui.training.state.PreparationSection
 import com.project.speakmate.ui.training.state.TrainingContentStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -71,9 +79,51 @@ class UnitPreparationViewModelTest {
         advanceUntilIdle()
 
         assertEquals(TrainingContentStatus.ERROR, viewModel.uiState.value.status)
+        assertEquals(PreparationErrorReason.UNIT_LOCKED, viewModel.uiState.value.errorReason)
         assertEquals(true, viewModel.uiState.value.isLocked)
         assertFalse(viewModel.uiState.value.canStartRoleplay)
         assertNull(viewModel.uiState.value.activity)
+    }
+
+    @Test
+    fun anUnavailableUnitReportsUnitUnavailableErrorReason() = runTest {
+        val viewModel = createViewModel()
+        viewModel.getPreparation("missing-unit")
+        advanceUntilIdle()
+
+        assertEquals(TrainingContentStatus.ERROR, viewModel.uiState.value.status)
+        assertEquals(PreparationErrorReason.UNIT_UNAVAILABLE, viewModel.uiState.value.errorReason)
+        assertTrue(viewModel.uiState.value.isLocked)
+        assertFalse(viewModel.uiState.value.canStartRoleplay)
+    }
+
+    @Test
+    fun anIncompleteScenarioReportsIncompleteConfigurationErrorReason() = runTest {
+        val repository =
+            FakeTrainingRepository(
+                scenarioResult =
+                    Result.success(
+                        Scenario(
+                            scenarioId = "scenario-unit-1",
+                            name = "Scenario",
+                            description = "Context",
+                            promptTemplate = ""
+                        )
+                    )
+            )
+        val viewModel =
+            UnitPreparationViewModel(
+                trainingRepository = repository,
+                authRepository = FakeAuthRepository(),
+                userRepository = FakeUserRepository(user),
+                pronunciationRepository = pronunciation
+            )
+        viewModel.getPreparation(UNIT_ID)
+        advanceUntilIdle()
+
+        assertEquals(TrainingContentStatus.ERROR, viewModel.uiState.value.status)
+        assertEquals(PreparationErrorReason.INCOMPLETE_CONFIGURATION, viewModel.uiState.value.errorReason)
+        assertFalse(viewModel.uiState.value.canStartRoleplay)
     }
 
     @Test
@@ -217,6 +267,173 @@ class UnitPreparationViewModelTest {
 
         assertNotNull(viewModel.uiState.value.activeCallActivity)
         assertEquals(0, users.activeObservers)
+    }
+
+    @Test
+    fun networkFailureReportsNetworkOrUnknownErrorReasonWithoutLock() = runTest {
+        val repository =
+            FakeTrainingRepository(
+                pathResult = Result.failure(IllegalStateException("Network unavailable"))
+            )
+        val viewModel =
+            UnitPreparationViewModel(
+                trainingRepository = repository,
+                authRepository = FakeAuthRepository(),
+                userRepository = FakeUserRepository(user),
+                pronunciationRepository = pronunciation
+            )
+        viewModel.getPreparation(UNIT_ID)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(TrainingContentStatus.ERROR, state.status)
+        assertEquals(PreparationErrorReason.NETWORK_OR_UNKNOWN, state.errorReason)
+        assertFalse(state.isLocked)
+        assertFalse(state.canStartRoleplay)
+    }
+
+    @Test
+    fun preparationPopulatesEyebrowLabelsAndModulePreviews() = runTest {
+        val path = TrainingTestFixtures.getPath()
+        val goal = path.goals.first()
+        val unit = goal.units.first()
+        val preparation =
+            unit.preparation.copy(
+                vocabulary =
+                    listOf(
+                        VocabularyItem(
+                            word = "size",
+                            mean = "Kích cỡ",
+                            phonetic = "/saɪz/",
+                            partOfSpeech = "danh từ",
+                            example = LearningExample("What size?", "Cỡ nào?")
+                        ),
+                        VocabularyItem(
+                            word = "extra",
+                            mean = "Thêm",
+                            phonetic = "/ˈek.strə/",
+                            partOfSpeech = "tính từ",
+                            example = LearningExample("Extra ice?", "Thêm đá?")
+                        )
+                    ),
+                grammarPoints =
+                    listOf(
+                        GrammarPoint(
+                            title = "Could I ...?",
+                            structure = "Could I + V?",
+                            explanation = "Polite request",
+                            usage = "Ordering",
+                            examples = listOf(LearningExample("Could I change?", "Tôi đổi được không?"))
+                        ),
+                        GrammarPoint(
+                            title = "Would it be possible ...?",
+                            structure = "Would it be possible to + V?",
+                            explanation = "Polite option",
+                            usage = "Ordering",
+                            examples = emptyList()
+                        )
+                    ),
+                sentencePatterns =
+                    listOf(
+                        SentencePattern(
+                            pattern = "Could I change ...?",
+                            mean = "Tôi có thể đổi ...?",
+                            usage = "Đổi món",
+                            examples = emptyList()
+                        ),
+                        SentencePattern(
+                            pattern = "Less sugar, please.",
+                            mean = "Ít đường thôi.",
+                            usage = "Bớt đường",
+                            examples = emptyList()
+                        )
+                    )
+            )
+        val repository =
+            FakeTrainingRepository(
+                pathResult =
+                    Result.success(
+                        path.copy(goals = listOf(goal.copy(units = listOf(unit.copy(preparation = preparation)))))
+                    )
+            )
+        val viewModel =
+            UnitPreparationViewModel(
+                trainingRepository = repository,
+                authRepository = FakeAuthRepository(),
+                userRepository = FakeUserRepository(user),
+                pronunciationRepository = pronunciation
+            )
+        viewModel.getPreparation(UNIT_ID)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("A1 · MỤC TIÊU 1 · UNIT 1", state.eyebrowLabel)
+        assertEquals("UNIT 1 · CHUẨN BỊ BÀI HỌC", state.tabEyebrowLabel)
+        assertEquals("size, extra", state.overview.modules[0].preview)
+        assertEquals("Could I ...? · Would it be possible ...?", state.overview.modules[1].preview)
+        assertEquals("Could I change ...?, Less sugar, please.", state.overview.modules[2].preview)
+    }
+
+    @Test
+    fun prepareCallSetsAndClearsRestoringContextDuringServerReload() = runTest {
+        val delegate = FakeTrainingRepository()
+        val slowRepository =
+            object : com.project.speakmate.domain.repository.TrainingRepository by delegate {
+                override suspend fun getScenario(scenarioId: String, requireServer: Boolean): Result<Scenario> {
+                    delay(100)
+                    return delegate.getScenario(scenarioId, requireServer)
+                }
+            }
+        val viewModel =
+            UnitPreparationViewModel(
+                trainingRepository = slowRepository,
+                authRepository = FakeAuthRepository(),
+                userRepository = FakeUserRepository(user),
+                pronunciationRepository = pronunciation
+            )
+        viewModel.prepareCall(unitId = UNIT_ID, isRetry = true)
+        runCurrent()
+
+        assertEquals(TrainingContentStatus.LOADING, viewModel.uiState.value.status)
+        assertTrue(viewModel.uiState.value.isRestoringContext)
+
+        advanceUntilIdle()
+
+        assertEquals(TrainingContentStatus.CONTENT, viewModel.uiState.value.status)
+        assertFalse(viewModel.uiState.value.isRestoringContext)
+        assertNotNull(viewModel.uiState.value.activeCallActivity)
+    }
+
+    @Test
+    fun resolvePreparationStatusCopyMapsEveryErrorReasonAndLockState() {
+        val locked = resolvePreparationStatusCopy(PreparationErrorReason.UNIT_LOCKED, isLocked = true)
+        assertEquals(R.string.preparation_unit_locked_title, locked.errorTitleRes)
+        assertEquals(R.string.preparation_back_to_path, locked.ctaLabelRes)
+        assertTrue(locked.returnsToPath)
+
+        val unavailable = resolvePreparationStatusCopy(PreparationErrorReason.UNIT_UNAVAILABLE, isLocked = true)
+        assertEquals(R.string.preparation_unit_unavailable_title, unavailable.errorTitleRes)
+        assertEquals(R.string.preparation_back_to_path, unavailable.ctaLabelRes)
+        assertTrue(unavailable.returnsToPath)
+
+        val incomplete =
+            resolvePreparationStatusCopy(PreparationErrorReason.INCOMPLETE_CONFIGURATION, isLocked = false)
+        assertEquals(R.string.preparation_incomplete_config_title, incomplete.errorTitleRes)
+        assertEquals(R.string.preparation_back_to_path, incomplete.ctaLabelRes)
+        assertTrue(incomplete.returnsToPath)
+
+        val network = resolvePreparationStatusCopy(PreparationErrorReason.NETWORK_OR_UNKNOWN, isLocked = false)
+        assertEquals(R.string.preparation_error_title, network.errorTitleRes)
+        assertEquals(R.string.content_retry, network.ctaLabelRes)
+        assertFalse(network.returnsToPath)
+    }
+
+    @Test
+    fun pronunciationStateMapsToExpectedPopoverState() {
+        assertEquals(PronunciationPopoverState.Idle, PronunciationState.IDLE.toPopoverState())
+        assertEquals(PronunciationPopoverState.Preparing, PronunciationState.LOADING.toPopoverState())
+        assertEquals(PronunciationPopoverState.Playing, PronunciationState.PLAYING.toPopoverState())
+        assertEquals(PronunciationPopoverState.Error, PronunciationState.FAILED.toPopoverState())
     }
 
     private fun createViewModel() =
