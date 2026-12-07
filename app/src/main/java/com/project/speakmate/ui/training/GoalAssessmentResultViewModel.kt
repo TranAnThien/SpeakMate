@@ -98,7 +98,9 @@ constructor(
                         }
                         completionRepository.observeCompletion(attemptId).collectLatest { state ->
                             when (state) {
-                                PracticeCompletionState.Grading -> _uiState.update { GoalAssessmentResultUiState() }
+                                PracticeCompletionState.Grading,
+                                PracticeCompletionState.RetryingGrading ->
+                                    _uiState.update { GoalAssessmentResultUiState() }
                                 is PracticeCompletionState.AwaitingGrading ->
                                     _uiState.update { GoalAssessmentResultUiState(isAwaitingGrading = true) }
                                 is PracticeCompletionState.Saving ->

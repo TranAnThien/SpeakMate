@@ -141,7 +141,8 @@ constructor(
                                     if (_uiState.value.isTemporary) _uiState.value = SessionDetailUiState()
                                     loadPersisted(uid)
                                 }
-                                PracticeCompletionState.Grading ->
+                                PracticeCompletionState.Grading,
+                                PracticeCompletionState.RetryingGrading ->
                                     _uiState.update {
                                         if (it.result != null)
                                             it.copy(hasSavedRefreshError = false, isTranscriptLoading = false)

@@ -3,6 +3,7 @@ package com.project.speakmate.domain.model
 sealed interface PracticeCompletionState {
     data object Unavailable : PracticeCompletionState
     data object Grading : PracticeCompletionState
+    data object RetryingGrading : PracticeCompletionState
     data class AwaitingGrading(
         val reason: InsufficientEvidenceReason,
         val expiresAtMillis: Long
@@ -12,6 +13,7 @@ sealed interface PracticeCompletionState {
     data class SaveFailed(
         val completion: PracticeCompletion,
         val isSaving: Boolean = false,
-        val reason: PracticeSaveFailure = PracticeSaveFailure.UNKNOWN
+        val reason: PracticeSaveFailure = PracticeSaveFailure.UNKNOWN,
+        val nextRetryAtEpochMillis: Long? = null
     ) : PracticeCompletionState
 }

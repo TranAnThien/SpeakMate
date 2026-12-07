@@ -125,6 +125,8 @@ constructor(
         synchronized(entry) {
             if (entry.automaticRetryJob?.isActive == true) return
             val delayMillis = PracticeSaveRetryRules.getDelayMillis(entry.automaticAttempts) ?: return
+            val nextRetryAt = clock.millis() + delayMillis
+            entry.state.compareAndSet(failed, failed.copy(nextRetryAtEpochMillis = nextRetryAt))
             entry.automaticRetryJob =
                 entry.scope.launch {
                     delay(delayMillis)
@@ -133,7 +135,10 @@ constructor(
                     val pending = entry.state.value as? PracticeCompletionState.SaveFailed ?: return@launch
                     if (pending.isSaving ||
                         !PracticeSaveRetryRules.canRetry(pending.reason) ||
-                        !entry.state.compareAndSet(pending, pending.copy(isSaving = true)))
+                        !entry.state.compareAndSet(
+                            pending,
+                            pending.copy(isSaving = true, nextRetryAtEpochMillis = null)
+                        ))
                         return@launch
                     entry.automaticAttempts++
                     entry.status = PracticeCompletionStatus.SAVING
@@ -262,7 +267,11 @@ constructor(
     fun retryGrading(attemptId: String) {
         val entry = ownedEntry(attemptId) ?: return
         val pending = entry.state.value as? PracticeCompletionState.AwaitingGrading ?: return
-        if (!entry.state.compareAndSet(pending, PracticeCompletionState.Grading)) return
+        if (PracticeCompletionRules.isEvidenceExpired(entry.createdAtMillis, clock.millis())) {
+            saveUnassessed(attemptId)
+            return
+        }
+        if (!entry.state.compareAndSet(pending, PracticeCompletionState.RetryingGrading)) return
         entry.status = PracticeCompletionStatus.GRADING
         publishPending()
         entry.scope.launch { grade(attemptId, entry) }
@@ -382,7 +391,7 @@ constructor(
         val failed = entry.state.value as? PracticeCompletionState.SaveFailed ?: return
         if (failed.isSaving ||
             !PracticeSaveRetryRules.canRetry(failed.reason) ||
-            !entry.state.compareAndSet(failed, failed.copy(isSaving = true)))
+            !entry.state.compareAndSet(failed, failed.copy(isSaving = true, nextRetryAtEpochMillis = null)))
             return
         entry.automaticRetryJob?.cancel()
         entry.automaticRetryJob = null

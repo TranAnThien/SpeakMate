@@ -433,7 +433,7 @@
     <string name="training_b2_completed_title">Đã hoàn tất lộ trình B2 · %2$d/%3$d hoạt động</string>
     <string name="training_speaking_level">Nói %1$s</string>
     <string name="training_progress_explanation">Hoàn tất Unit và đánh giá mục tiêu; lên cấp cần đánh giá lại.</string>
-    <string name="assessment_pending_title">Chờ chấm</string>
+    <string name="assessment_pending_title">Chờ quyết định</string>
     <string name="assessment_pending_heading">Phiên đang chờ chấm</string>
     <string name="assessment_retry_title">Chưa thể chấm bài đánh giá</string>
     <string name="assessment_retry_description">Kiểm tra kết nối rồi thử chấm lại.</string>
