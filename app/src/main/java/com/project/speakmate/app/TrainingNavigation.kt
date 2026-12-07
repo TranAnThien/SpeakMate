@@ -117,7 +117,8 @@ fun NavGraphBuilder.trainingNavigation(
                         popUpTo<AppRoute.UnitResult> { inclusive = true }
                     }
                 }
-            }
+            },
+            onOpenHistory = actions::openHistory
         )
     }
     composable<AppRoute.GoalAssessment> { backStackEntry ->

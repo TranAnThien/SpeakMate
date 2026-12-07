@@ -25,6 +25,10 @@ class AppNavigationActions(
         navigateTab(AppRoute.ScenarioCatalog)
     }
 
+    fun openHistory() {
+        navigateTab(AppRoute.History)
+    }
+
     fun returnToPath() {
         if (!navController.popBackStack<AppRoute.TrainingPath>(inclusive = false)) {
             navController.navigate(AppRoute.TrainingPath()) {
