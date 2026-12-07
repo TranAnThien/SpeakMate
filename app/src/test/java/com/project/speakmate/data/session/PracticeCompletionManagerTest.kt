@@ -916,7 +916,7 @@ class PracticeCompletionManagerTest {
         manager.saveUnassessed(id)
         runCurrent()
         assertEquals(listOf(first, first), assessment.evidence)
-        assertEquals(PracticeCompletionState.Grading, manager.observeCompletion(id).first())
+        assertEquals(PracticeCompletionState.RetryingGrading, manager.observeCompletion(id).first())
         assertTrue(history.attempts.isEmpty())
         assessment.gate?.complete(Unit)
         runCurrent()
