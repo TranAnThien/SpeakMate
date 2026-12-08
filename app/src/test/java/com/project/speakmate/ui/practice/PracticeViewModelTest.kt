@@ -3,14 +3,19 @@ package com.project.speakmate.ui.practice
 import androidx.lifecycle.SavedStateHandle
 import com.project.speakmate.domain.model.FreePractice
 import com.project.speakmate.domain.model.Scenario
+import com.project.speakmate.domain.model.ScenarioPreparationMetadata
+import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.domain.repository.PracticeRepository
+import com.project.speakmate.domain.repository.ScenarioCatalogSnapshot
 import com.project.speakmate.test.FakePracticeRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.test.SavedStateHandleRule
+import com.project.speakmate.ui.practice.state.CatalogSyncBanner
 import com.project.speakmate.ui.practice.state.ScenarioCatalogPresentation
 import com.project.speakmate.ui.practice.state.ScenarioPreparationPresentation
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -37,6 +42,7 @@ class PracticeViewModelTest {
         val viewModel = PracticeViewModel(FakePracticeRepository())
 
         assertEquals(ScenarioCatalogPresentation.POPULATED, viewModel.uiState.value.presentation)
+        assertEquals(CatalogSyncBanner.NONE, viewModel.uiState.value.banner)
         assertEquals(listOf("ALL", "Cafe", "Travel"), viewModel.uiState.value.categories.map { it.id })
 
         viewModel.selectCategory("Travel")
@@ -57,6 +63,7 @@ class PracticeViewModelTest {
 
         assertEquals(ScenarioPreparationPresentation.SUCCESS, state.presentation)
         assertEquals("scenario-1", state.scenarioId)
+        assertEquals("Cafe", state.category)
         assertEquals("At a coffee shop", state.context)
         assertEquals("Barista", state.aiRole)
         assertEquals("Order a drink naturally", state.preCallHint)
@@ -66,11 +73,15 @@ class PracticeViewModelTest {
     @Test
     fun rapidCategoryChangesOnlyFilterTheMappedSnapshot() = runTest {
         val repository = mockk<PracticeRepository>()
-        coEvery { repository.getScenarioCatalog() } returns Result.success(listOf(
-            FreePractice("cafe", "cafe", "Cafe"), FreePractice("travel", "travel", "Travel")
-        ))
-        coEvery { repository.getScenario(any()) } answers { Result.success(Scenario(firstArg(), "Title", "Description", "Prompt")) }
-        coEvery { repository.getScenarioPreparationMetadata(any()) } returns Result.failure(IllegalStateException())
+        coEvery { repository.getScenarioCatalogSnapshot(any()) } returns Result.success(
+            ScenarioCatalogSnapshot(
+                listOf(
+                    FreePractice("cafe", "cafe", "Cafe"), FreePractice("travel", "travel", "Travel")
+                )
+            )
+        )
+        coEvery { repository.getScenario(any(), any()) } answers { Result.success(Scenario(firstArg(), "Title", "Description", "Prompt")) }
+        coEvery { repository.getScenarioPreparationMetadata(any(), any()) } returns Result.failure(IllegalStateException())
         val viewModel = PracticeViewModel(repository)
 
         viewModel.selectCategory("Cafe")
@@ -81,8 +92,8 @@ class PracticeViewModelTest {
 
         assertEquals("ALL", viewModel.uiState.value.selectedCategoryId)
         assertEquals(listOf("cafe", "travel"), viewModel.uiState.value.scenarios.map { it.id })
-        coVerify(exactly = 2) { repository.getScenario(any()) }
-        coVerify(exactly = 2) { repository.getScenarioPreparationMetadata(any()) }
+        coVerify(exactly = 2) { repository.getScenario(any(), any()) }
+        coVerify(exactly = 2) { repository.getScenarioPreparationMetadata(any(), any()) }
     }
 
     @Test
@@ -90,14 +101,14 @@ class PracticeViewModelTest {
         val gate = CompletableDeferred<Unit>()
         val repository = mockk<PracticeRepository>()
         var requests = 0
-        coEvery { repository.getScenarioCatalog() } coAnswers {
+        coEvery { repository.getScenarioCatalogSnapshot(any()) } coAnswers {
             if (++requests == 1) withContext(NonCancellable) {
                 gate.await()
-                Result.success(listOf(FreePractice("old", "old", "Old")))
-            } else Result.success(listOf(FreePractice("new", "new", "New")))
+                Result.success(ScenarioCatalogSnapshot(listOf(FreePractice("old", "old", "Old"))))
+            } else Result.success(ScenarioCatalogSnapshot(listOf(FreePractice("new", "new", "New"))))
         }
-        coEvery { repository.getScenario(any()) } answers { Result.success(Scenario(firstArg(), "Title", "Description", "Prompt")) }
-        coEvery { repository.getScenarioPreparationMetadata(any()) } returns Result.failure(IllegalStateException())
+        coEvery { repository.getScenario(any(), any()) } answers { Result.success(Scenario(firstArg(), "Title", "Description", "Prompt")) }
+        coEvery { repository.getScenarioPreparationMetadata(any(), any()) } returns Result.failure(IllegalStateException())
         val viewModel = PracticeViewModel(repository)
         viewModel.loadCatalog()
         gate.complete(Unit)
@@ -105,7 +116,7 @@ class PracticeViewModelTest {
 
         assertEquals(listOf("new"), viewModel.uiState.value.scenarios.map { it.id })
         assertEquals(listOf("ALL", "New"), viewModel.uiState.value.categories.map { it.id })
-        coVerify(exactly = 0) { repository.getScenario("old") }
+        coVerify(exactly = 0) { repository.getScenario("old", any()) }
     }
 
     @Test
@@ -113,11 +124,15 @@ class PracticeViewModelTest {
         val repository = mockk<PracticeRepository>()
         val gate = CompletableDeferred<Unit>()
         var isReload = false
-        coEvery { repository.getScenarioCatalog() } returns Result.success(listOf(
-            FreePractice("cafe", "cafe", "Cafe"), FreePractice("travel", "travel", "Travel")
-        ))
-        coEvery { repository.getScenario(any()) } answers { Result.success(Scenario(firstArg(), "Title", "Description", "Prompt")) }
-        coEvery { repository.getScenarioPreparationMetadata(any()) } coAnswers {
+        coEvery { repository.getScenarioCatalogSnapshot(any()) } returns Result.success(
+            ScenarioCatalogSnapshot(
+                listOf(
+                    FreePractice("cafe", "cafe", "Cafe"), FreePractice("travel", "travel", "Travel")
+                )
+            )
+        )
+        coEvery { repository.getScenario(any(), any()) } answers { Result.success(Scenario(firstArg(), "Title", "Description", "Prompt")) }
+        coEvery { repository.getScenarioPreparationMetadata(any(), any()) } coAnswers {
             if (isReload) gate.await()
             Result.failure(IllegalStateException())
         }
@@ -128,6 +143,7 @@ class PracticeViewModelTest {
         viewModel.selectCategory("Travel")
         assertEquals(ScenarioCatalogPresentation.POPULATED, viewModel.uiState.value.presentation)
         assertTrue(viewModel.uiState.value.isRefreshing)
+        assertEquals(CatalogSyncBanner.UPDATING, viewModel.uiState.value.banner)
         assertEquals("Travel", viewModel.uiState.value.selectedCategoryId)
         assertEquals(listOf("travel"), viewModel.uiState.value.scenarios.map { it.id })
         gate.complete(Unit)
@@ -136,19 +152,22 @@ class PracticeViewModelTest {
         assertEquals("Travel", viewModel.uiState.value.selectedCategoryId)
         assertEquals(listOf("travel"), viewModel.uiState.value.scenarios.map { it.id })
         assertEquals(false, viewModel.uiState.value.isRefreshing)
+        assertEquals(CatalogSyncBanner.NONE, viewModel.uiState.value.banner)
     }
 
     @Test
     fun reloadResetsRemovedCategoryAndEmptyCatalogIsUnconfigured() = runTest {
         val repository = mockk<PracticeRepository>()
-        coEvery { repository.getScenarioCatalog() } returns Result.success(listOf(FreePractice("cafe", "cafe", "Cafe")))
-        coEvery { repository.getScenario(any()) } answers { Result.success(Scenario(firstArg(), "Title", "Description", "Prompt")) }
-        coEvery { repository.getScenarioPreparationMetadata(any()) } returns Result.failure(IllegalStateException())
+        coEvery { repository.getScenarioCatalogSnapshot(any()) } returns Result.success(
+            ScenarioCatalogSnapshot(listOf(FreePractice("cafe", "cafe", "Cafe")))
+        )
+        coEvery { repository.getScenario(any(), any()) } answers { Result.success(Scenario(firstArg(), "Title", "Description", "Prompt")) }
+        coEvery { repository.getScenarioPreparationMetadata(any(), any()) } returns Result.failure(IllegalStateException())
         val viewModel = PracticeViewModel(repository)
         viewModel.selectCategory("Cafe")
         viewModel.selectCategory("missing")
         assertEquals("Cafe", viewModel.uiState.value.selectedCategoryId)
-        coEvery { repository.getScenarioCatalog() } returns Result.success(emptyList())
+        coEvery { repository.getScenarioCatalogSnapshot(any()) } returns Result.success(ScenarioCatalogSnapshot(emptyList()))
         viewModel.loadCatalog()
 
         assertEquals("ALL", viewModel.uiState.value.selectedCategoryId)
@@ -159,10 +178,10 @@ class PracticeViewModelTest {
     @Test
     fun repositoryExceptionBecomesLoadErrorAndRetryRecovers() = runTest {
         val repository = mockk<PracticeRepository>()
-        coEvery { repository.getScenarioCatalog() } throws IllegalStateException()
+        coEvery { repository.getScenarioCatalogSnapshot(any()) } throws IllegalStateException()
         val viewModel = PracticeViewModel(repository)
         assertEquals(ScenarioCatalogPresentation.LOAD_ERROR, viewModel.uiState.value.presentation)
-        coEvery { repository.getScenarioCatalog() } returns Result.success(emptyList())
+        coEvery { repository.getScenarioCatalogSnapshot(any()) } returns Result.success(ScenarioCatalogSnapshot(emptyList()))
         viewModel.loadCatalog()
         assertEquals(ScenarioCatalogPresentation.UNCONFIGURED, viewModel.uiState.value.presentation)
     }
@@ -170,11 +189,166 @@ class PracticeViewModelTest {
     @Test
     fun cancellationIsNotPublishedAsALoadFailure() = runTest {
         val repository = mockk<PracticeRepository>()
-        coEvery { repository.getScenarioCatalog() } throws CancellationException()
+        coEvery { repository.getScenarioCatalogSnapshot(any()) } throws CancellationException()
         val viewModel = PracticeViewModel(repository)
         assertEquals(ScenarioCatalogPresentation.LOADING, viewModel.uiState.value.presentation)
-        coEvery { repository.getScenarioCatalog() } returns Result.success(emptyList())
+        coEvery { repository.getScenarioCatalogSnapshot(any()) } returns Result.success(ScenarioCatalogSnapshot(emptyList()))
         viewModel.loadCatalog()
         assertEquals(ScenarioCatalogPresentation.UNCONFIGURED, viewModel.uiState.value.presentation)
+    }
+
+    @Test
+    fun emptyCacheWithServerFailureShowsUnverifiedEmptyCache() = runTest {
+        val repository = mockk<PracticeRepository>()
+        coEvery { repository.getScenarioCatalogSnapshot(requireServer = false) } returns Result.success(
+            ScenarioCatalogSnapshot(emptyList(), isFromCache = true)
+        )
+        coEvery { repository.getScenarioCatalogSnapshot(requireServer = true) } returns Result.failure(IllegalStateException())
+
+        val viewModel = PracticeViewModel(repository)
+
+        assertEquals(ScenarioCatalogPresentation.UNVERIFIED_EMPTY_CACHE, viewModel.uiState.value.presentation)
+        assertFalse(viewModel.uiState.value.isRefreshing)
+    }
+
+    @Test
+    fun cachedCatalogShowsUpdatingBannerThenStaleOnServerFailure() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repository = mockk<PracticeRepository>()
+        coEvery { repository.getScenarioCatalogSnapshot(requireServer = false) } returns Result.success(
+            ScenarioCatalogSnapshot(listOf(FreePractice("p1", "s1", "Daily")), isFromCache = true)
+        )
+        coEvery { repository.getScenarioCatalogSnapshot(requireServer = true) } coAnswers {
+            gate.await()
+            Result.failure(IllegalStateException())
+        }
+        coEvery { repository.getScenario(any(), any()) } answers { Result.success(Scenario(firstArg(), "Coffee", "Order", "Prompt")) }
+        coEvery { repository.getScenarioPreparationMetadata(any(), any()) } returns Result.failure(IllegalStateException())
+
+        val viewModel = PracticeViewModel(repository)
+        assertEquals(ScenarioCatalogPresentation.POPULATED, viewModel.uiState.value.presentation)
+        assertTrue(viewModel.uiState.value.isRefreshing)
+        assertEquals(CatalogSyncBanner.UPDATING, viewModel.uiState.value.banner)
+        assertEquals(listOf("p1"), viewModel.uiState.value.scenarios.map { it.id })
+
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(ScenarioCatalogPresentation.POPULATED, viewModel.uiState.value.presentation)
+        assertFalse(viewModel.uiState.value.isRefreshing)
+        assertTrue(viewModel.uiState.value.hasRefreshError)
+        assertEquals(CatalogSyncBanner.STALE, viewModel.uiState.value.banner)
+        assertEquals(listOf("p1"), viewModel.uiState.value.scenarios.map { it.id })
+    }
+
+    @Test
+    fun partialScenarioFailureShowsPartialBannerAndFilterNoMatchCanClearFilter() = runTest {
+        val repository = mockk<PracticeRepository>()
+        coEvery { repository.getScenarioCatalogSnapshot(any()) } returns Result.success(
+            ScenarioCatalogSnapshot(
+                listOf(
+                    FreePractice("p1", "s1", "Daily"),
+                    FreePractice("p2", "s2", "Travel")
+                )
+            )
+        )
+        coEvery { repository.getScenario("s1", any()) } returns Result.success(Scenario("s1", "Cafe", "Order", "Prompt"))
+        coEvery { repository.getScenario("s2", any()) } returns Result.failure(IllegalStateException())
+        coEvery { repository.getScenarioPreparationMetadata(any(), any()) } returns Result.failure(IllegalStateException())
+
+        val viewModel = PracticeViewModel(repository)
+
+        assertEquals(ScenarioCatalogPresentation.POPULATED, viewModel.uiState.value.presentation)
+        assertEquals(CatalogSyncBanner.PARTIAL_FAILURE, viewModel.uiState.value.banner)
+        assertEquals(listOf("p1"), viewModel.uiState.value.scenarios.map { it.id })
+
+        viewModel.selectCategory("Travel")
+        assertEquals(ScenarioCatalogPresentation.FILTER_NO_MATCH, viewModel.uiState.value.presentation)
+        assertTrue(viewModel.uiState.value.scenarios.isEmpty())
+
+        viewModel.clearFilter()
+        assertEquals("ALL", viewModel.uiState.value.selectedCategoryId)
+        assertEquals(ScenarioCatalogPresentation.POPULATED, viewModel.uiState.value.presentation)
+        assertEquals(listOf("p1"), viewModel.uiState.value.scenarios.map { it.id })
+    }
+
+    @Test
+    fun allScenariosFailingToLoadShowsLoadErrorInsteadOfUnconfigured() = runTest {
+        val repository = mockk<PracticeRepository>()
+        coEvery { repository.getScenarioCatalogSnapshot(any()) } returns Result.success(
+            ScenarioCatalogSnapshot(listOf(FreePractice("p1", "s1", "Daily")))
+        )
+        coEvery { repository.getScenario("s1", any()) } returns Result.failure(IllegalStateException())
+
+        val viewModel = PracticeViewModel(repository)
+
+        assertEquals(ScenarioCatalogPresentation.LOAD_ERROR, viewModel.uiState.value.presentation)
+    }
+
+    @Test
+    fun infoVisibilityTogglesCleanly() = runTest {
+        val viewModel = PracticeViewModel(FakePracticeRepository())
+        assertFalse(viewModel.uiState.value.isInfoVisible)
+
+        viewModel.showInfo()
+        assertTrue(viewModel.uiState.value.isInfoVisible)
+
+        viewModel.dismissInfo()
+        assertFalse(viewModel.uiState.value.isInfoVisible)
+    }
+
+    @Test
+    fun threeScenarioCatalogFiltersAcrossDailyLifeTravelAndWork() = runTest {
+        val repository = mockk<PracticeRepository>()
+        coEvery { repository.getScenarioCatalogSnapshot(any()) } returns Result.success(
+            ScenarioCatalogSnapshot(
+                listOf(
+                    FreePractice("cafe", "s-cafe", "Đời sống"),
+                    FreePractice("hotel", "s-hotel", "Du lịch"),
+                    FreePractice("office", "s-office", "Công việc")
+                )
+            )
+        )
+        coEvery { repository.getScenario("s-cafe", any()) } returns Result.success(
+            Scenario("s-cafe", "Quán cà phê", "Gọi đồ uống, hỏi giá và thanh toán", "Prompt")
+        )
+        coEvery { repository.getScenario("s-hotel", any()) } returns Result.success(
+            Scenario("s-hotel", "Khách sạn", "Nhận phòng, hỏi tiện ích và dịch vụ", "Prompt")
+        )
+        coEvery { repository.getScenario("s-office", any()) } returns Result.success(
+            Scenario("s-office", "Văn phòng", "Báo cáo tiến độ dự án với quản lý", "Prompt")
+        )
+        coEvery { repository.getScenarioPreparationMetadata("s-cafe", any()) } returns Result.success(
+            ScenarioPreparationMetadata("", "Cafe", "nhân viên quán", "", SpeakingLevel.A2, 5)
+        )
+        coEvery { repository.getScenarioPreparationMetadata("s-hotel", any()) } returns Result.success(
+            ScenarioPreparationMetadata("", "Hotel", "lễ tân", "", SpeakingLevel.A2, 5)
+        )
+        coEvery { repository.getScenarioPreparationMetadata("s-office", any()) } returns Result.success(
+            ScenarioPreparationMetadata("", "Office", "quản lý", "", SpeakingLevel.B1, 7)
+        )
+
+        val viewModel = PracticeViewModel(repository)
+
+        assertEquals(ScenarioCatalogPresentation.POPULATED, viewModel.uiState.value.presentation)
+        assertEquals(listOf("ALL", "Đời sống", "Du lịch", "Công việc"), viewModel.uiState.value.categories.map { it.id })
+        assertEquals(listOf("cafe", "hotel", "office"), viewModel.uiState.value.scenarios.map { it.id })
+        assertEquals(SpeakingLevel.A2, viewModel.uiState.value.scenarios[0].suggestedLevel)
+        assertEquals(5, viewModel.uiState.value.scenarios[0].estimatedDurationMinutes)
+        assertEquals(SpeakingLevel.B1, viewModel.uiState.value.scenarios[2].suggestedLevel)
+        assertEquals(7, viewModel.uiState.value.scenarios[2].estimatedDurationMinutes)
+
+        viewModel.selectCategory("Đời sống")
+        assertEquals(listOf("cafe"), viewModel.uiState.value.scenarios.map { it.id })
+
+        viewModel.selectCategory("Du lịch")
+        assertEquals(listOf("hotel"), viewModel.uiState.value.scenarios.map { it.id })
+
+        viewModel.selectCategory("Công việc")
+        assertEquals(listOf("office"), viewModel.uiState.value.scenarios.map { it.id })
+
+        viewModel.clearFilter()
+        assertEquals("ALL", viewModel.uiState.value.selectedCategoryId)
+        assertEquals(listOf("cafe", "hotel", "office"), viewModel.uiState.value.scenarios.map { it.id })
     }
 }
