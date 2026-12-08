@@ -577,6 +577,7 @@
     <string name="profile_criterion_not_met">Chưa đạt</string>
     <string name="profile_stale_description">Chưa cập nhật được hồ sơ. Dữ liệu đang hiển thị là lần tải gần nhất.</string>
     <string name="profile_assessed_date">Đánh giá gần nhất: %1$s</string>
+    <string name="profile_promoted_description">Mức ước lượng phục vụ học tập, không phải chứng chỉ. Xác nhận lên cấp ngày %1$s.</string>
     <string name="profile_saved_vocabulary_count">Từ vựng đã lưu (%1$d)</string>
     <string name="profile_start_placement">Đánh giá trình độ nói</string>
     <string name="settings_pending_unknown">Chưa xác định được toàn bộ phiên chưa lưu. Đăng xuất sẽ bỏ dữ liệu chờ trên thiết bị; bạn có thể huỷ và kiểm tra Lịch sử trước.</string>
