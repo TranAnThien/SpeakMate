@@ -9,6 +9,7 @@ import com.project.speakmate.domain.model.FreePractice
 import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.ScenarioPreparationMetadata
 import com.project.speakmate.domain.repository.PracticeRepository
+import com.project.speakmate.domain.repository.ScenarioCatalogSnapshot
 import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.utils.extension.default
 import com.project.speakmate.utils.extension.suspendRunCatching
@@ -28,6 +29,9 @@ constructor(private val firestore: FirebaseFirestore, private val scenarioReposi
         get() = firestore.collection(FirestoreCollection.FREE_PRACTICES)
 
     override suspend fun getScenarioCatalog(requireServer: Boolean): Result<List<FreePractice>> =
+        getScenarioCatalogSnapshot(requireServer).map(ScenarioCatalogSnapshot::practices)
+
+    override suspend fun getScenarioCatalogSnapshot(requireServer: Boolean): Result<ScenarioCatalogSnapshot> =
         withContext(Dispatchers.IO) {
             suspendRunCatching {
                 val source = requireServer.toFirestoreSource()
@@ -35,19 +39,20 @@ constructor(private val firestore: FirebaseFirestore, private val scenarioReposi
                 if (requireServer) {
                     check(snapshot.metadata.isServerConfirmed())
                 }
-                snapshot.documents
+                val practices = snapshot.documents
                     .mapNotNull { document ->
                         try {
                             val scenarioId =
-                                document.getString(FirestoreField.SCENARIO_ID)?.takeIf(String::isNotBlank)
+                                document.getString(FirestoreField.SCENARIO_ID)?.trim()?.takeIf(String::isNotBlank)
                                     ?: return@mapNotNull null
                             val category =
-                                document.getString(FirestoreField.CATEGORY)?.takeIf(String::isNotBlank)
+                                document.getString(FirestoreField.CATEGORY)?.trim()?.takeIf(String::isNotBlank)
                                     ?: return@mapNotNull null
                             FreePractice(
                                 practiceId =
                                     document
                                         .getString(FirestoreField.PRACTICE_ID)
+                                        ?.trim()
                                         ?.takeIf(String::isNotBlank)
                                         .default(document.id),
                                 scenarioId = scenarioId,
@@ -60,6 +65,10 @@ constructor(private val firestore: FirebaseFirestore, private val scenarioReposi
                         }
                     }
                     .sortedBy(FreePractice::category)
+                ScenarioCatalogSnapshot(
+                    practices = practices,
+                    isFromCache = snapshot.metadata.isFromCache
+                )
             }
         }
 

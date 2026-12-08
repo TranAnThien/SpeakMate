@@ -24,6 +24,7 @@ fun ScenarioPreparationRoute(
     modifier: Modifier = Modifier,
     viewModel: ScenarioPreparationViewModel = hiltViewModel(),
     onCallCancelled: () -> Unit = onBack,
+    onBackToCatalog: () -> Unit = onBack,
     noticeContent: @Composable () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -51,6 +52,7 @@ fun ScenarioPreparationRoute(
             },
             onRetry = viewModel::loadScenarioDetails,
             modifier = modifier,
+            onBackToCatalog = onBackToCatalog,
             noticeContent = noticeContent
         )
     }

@@ -63,6 +63,14 @@ fun NavGraphBuilder.practiceNavigation(
                     )
                 }
             },
+            onBackToCatalog = {
+                if (!navController.popBackStack<AppRoute.ScenarioCatalog>(inclusive = false)) {
+                    navController.navigate(AppRoute.ScenarioCatalog) {
+                        popUpTo<AppRoute.ScenarioPreparation> { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            },
             noticeContent = {
                 if (!route.isCalling && notice.entryId == backStackEntry.id)
                     AppNavigationNoticeContent(hostState = notice.hostState)
