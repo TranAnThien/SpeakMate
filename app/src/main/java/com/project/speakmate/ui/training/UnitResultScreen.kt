@@ -165,7 +165,7 @@ private fun GradingView(
     onBackToPathClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier.fillMaxSize(), color = DesignColor.Background) {
+    Surface(modifier = modifier.fillMaxSize(), color = DesignColor.Surface) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -256,7 +256,7 @@ private fun StatusActionView(
     onSecondaryClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier.fillMaxSize(), color = DesignColor.Background) {
+    Surface(modifier = modifier.fillMaxSize(), color = DesignColor.Surface) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -341,7 +341,7 @@ private fun StatusActionView(
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Button(
                         onClick = onPrimaryClick,
@@ -394,7 +394,7 @@ private fun ResultUnavailableView(
     onBackToPathClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier.fillMaxSize(), color = DesignColor.Background) {
+    Surface(modifier = modifier.fillMaxSize(), color = DesignColor.Surface) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -493,12 +493,12 @@ private fun ResultSaveFlowView(
         SaveStatusKind.InvalidPayload -> DesignColor.ErrorSurface to DesignColor.OnErrorContainer
     }
 
-    Surface(modifier = modifier.fillMaxSize(), color = DesignColor.Background) {
+    Surface(modifier = modifier.fillMaxSize(), color = DesignColor.Surface) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 32.dp, start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
                 text = "Kết quả bài học",
@@ -681,7 +681,7 @@ private fun ResultDetailView(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = DesignColor.Background,
+        containerColor = DesignColor.Surface,
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("Kết quả bài học", style = MaterialTheme.typography.titleLarge) },
@@ -695,7 +695,7 @@ private fun ResultDetailView(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = DesignColor.Background,
+                    containerColor = DesignColor.Surface,
                 ),
             )
         },

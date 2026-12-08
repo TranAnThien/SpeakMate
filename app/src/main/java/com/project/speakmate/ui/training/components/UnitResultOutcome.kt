@@ -21,6 +21,7 @@ import com.project.speakmate.ui.components.text.HeadingText
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.theme.DesignTypography
 import com.project.speakmate.ui.training.state.UnitResultPresentation
+import com.project.speakmate.utils.AppConstant
 
 @Composable
 fun UnitResultOutcome(
@@ -42,7 +43,9 @@ fun UnitResultOutcome(
             verticalArrangement = Arrangement.spacedBy(24.dp),
             illustration = {
                 AnimatedMascot(
-                    animation = MascotAnimation.ASSESSING,
+                    animation = MascotAnimation.CALL_MASCOT,
+                    marker = AppConstant.CALL_MASCOT_THINKING_MARKER,
+                    fallbackRes = R.drawable.img_call_processing,
                     modifier = Modifier.size(240.dp),
                     iterations = LottieConstants.IterateForever
                 )
