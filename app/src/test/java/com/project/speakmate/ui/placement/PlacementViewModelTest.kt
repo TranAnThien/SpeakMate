@@ -92,6 +92,7 @@ class PlacementViewModelTest {
         assertEquals(PlacementTestFixtures.getOutcome(AssessmentResult.FAIL).criteria, users.savedCriteria)
         assertEquals(TrainingProgress(0, 0, TrainingStage.UNIT), users.savedProgress)
         assertEquals(NOW_MILLIS, users.savedAtMillis)
+        assertEquals(false, users.savedIsPromotion)
         assertNull(checkpoints.saved)
         assertTrue(viewModel.uiState.value.isResultSaved)
     }

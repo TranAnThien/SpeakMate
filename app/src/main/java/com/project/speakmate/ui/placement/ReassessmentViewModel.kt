@@ -552,7 +552,8 @@ constructor(
                     level = result.newLevel,
                     criteria = result.latestAssessmentCriteria,
                     assessedAtMillis = result.lastAssessedAtMillis,
-                    trainingProgress = result.newProgress
+                    trainingProgress = result.newProgress,
+                    isPromotion = true
                 )
                 .getOrThrow()
             ensureCurrent(uid, token)

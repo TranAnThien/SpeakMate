@@ -34,14 +34,16 @@ class UserRepositoryImpl @Inject constructor(private val firestoreUserDataSource
         level: SpeakingLevel,
         criteria: SpeakingCriteriaResult,
         assessedAtMillis: Long,
-        trainingProgress: TrainingProgress
+        trainingProgress: TrainingProgress,
+        isPromotion: Boolean
     ): Result<Unit> = suspendRunCatching {
         require(level != SpeakingLevel.NOT_ASSESSED)
         firestoreUserDataSource.saveAssessedLevel(
             level = level.name,
             criteria = criteria.toDto(),
             assessedAt = Date(assessedAtMillis),
-            trainingProgress = trainingProgress.toDto()
+            trainingProgress = trainingProgress.toDto(),
+            isPromotion = isPromotion
         )
     }
 

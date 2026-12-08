@@ -165,19 +165,41 @@ class UserRepositoryImplTest {
         val criteria = SpeakingCriteriaResult(true, false, true, false, true)
         val progress = TrainingProgress(0, 0, TrainingStage.UNIT)
         val assessedAtMillis = 25_000L
-        coEvery { firestoreDataSource.saveAssessedLevel(any(), any(), any(), any()) } returns Unit
+        coEvery { firestoreDataSource.saveAssessedLevel(any(), any(), any(), any(), any()) } returns Unit
 
         val result = repository.saveAssessedLevel(SpeakingLevel.A2, criteria, assessedAtMillis, progress)
 
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) {
-            firestoreDataSource.saveAssessedLevel("A2", criteria.toDto(), Date(assessedAtMillis), progress.toDto())
+            firestoreDataSource.saveAssessedLevel("A2", criteria.toDto(), Date(assessedAtMillis), progress.toDto(), false)
+        }
+    }
+
+    @Test
+    fun saveAssessedLevelForwardsPromotionFlagWhenUserLevelsUp() = runTest {
+        val criteria = SpeakingCriteriaResult(true, true, true, true, true)
+        val progress = TrainingProgress(0, 0, TrainingStage.UNIT)
+        val assessedAtMillis = 30_000L
+        coEvery { firestoreDataSource.saveAssessedLevel(any(), any(), any(), any(), any()) } returns Unit
+
+        val result =
+            repository.saveAssessedLevel(
+                level = SpeakingLevel.B1,
+                criteria = criteria,
+                assessedAtMillis = assessedAtMillis,
+                trainingProgress = progress,
+                isPromotion = true
+            )
+
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) {
+            firestoreDataSource.saveAssessedLevel("B1", criteria.toDto(), Date(assessedAtMillis), progress.toDto(), true)
         }
     }
 
     @Test
     fun saveAssessedLevelFailsWhenTheDataSourceRejectsAnUnauthenticatedUser() = runTest {
-        coEvery { firestoreDataSource.saveAssessedLevel(any(), any(), any(), any()) } throws IllegalStateException("User not logged in")
+        coEvery { firestoreDataSource.saveAssessedLevel(any(), any(), any(), any(), any()) } throws IllegalStateException("User not logged in")
 
         val result = repository.saveAssessedLevel(
             SpeakingLevel.B1,

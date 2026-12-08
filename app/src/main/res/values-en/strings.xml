@@ -588,6 +588,7 @@
     <string name="profile_criterion_not_met">Not met</string>
     <string name="profile_stale_description">Unable to update your profile. Showing the most recently loaded data.</string>
     <string name="profile_assessed_date">Last assessed: %1$s</string>
+    <string name="profile_promoted_description">An estimate for learning, not a certificate. Promotion confirmed on %1$s.</string>
     <string name="profile_saved_vocabulary_count">Saved vocabulary (%1$d)</string>
     <string name="profile_start_placement">Assess your speaking level</string>
     <string name="settings_pending_unknown">Some unsaved sessions could not be identified. Signing out discards pending data on this device; you can cancel and check History first.</string>

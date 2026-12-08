@@ -80,9 +80,7 @@ fun NavGraphBuilder.placementNavigation(actions: AppNavigationActions, navContro
                     onOpenProfile = {
                         if (navController.currentBackStackEntry == backStackEntry) {
                             actions.returnToPath()
-                            navController.navigate(AppRoute.Profile) {
-                                launchSingleTop = true
-                            }
+                            actions.openProfile()
                         }
                     }
                 )

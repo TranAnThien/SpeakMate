@@ -116,6 +116,9 @@ constructor(
 
     private fun toUiState(user: User): ProfileUiState {
         val criteria = user.latestAssessmentCriteria
+        val isAssessed = user.level != SpeakingLevel.NOT_ASSESSED
+        val promotedAtMillis =
+            user.lastPromotedAt?.time?.takeIf { isAssessed && user.level != SpeakingLevel.A1 }
         return ProfileUiState(
             displayName = user.displayName,
             email = user.email,
@@ -123,10 +126,10 @@ constructor(
             level = user.level,
             isLoading = false,
             hasLoaded = true,
-            lastAssessedAtMillis = user.lastAssessedAt?.time,
+            lastAssessedAtMillis = user.lastAssessedAt?.time.takeIf { isAssessed },
+            lastPromotedAtMillis = promotedAtMillis,
             savedVocabularyCount = _uiState.value.savedVocabularyCount,
-            skills =
-                AssessmentCriteriaUiMapper.toCriteria(criteria.takeUnless { user.level == SpeakingLevel.NOT_ASSESSED })
+            skills = AssessmentCriteriaUiMapper.toCriteria(criteria.takeIf { isAssessed })
         )
     }
 }

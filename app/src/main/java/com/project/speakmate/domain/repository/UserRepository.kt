@@ -14,7 +14,8 @@ interface UserRepository {
         level: SpeakingLevel,
         criteria: SpeakingCriteriaResult,
         assessedAtMillis: Long,
-        trainingProgress: TrainingProgress
+        trainingProgress: TrainingProgress,
+        isPromotion: Boolean = false
     ): Result<Unit>
     suspend fun markNotAssessed(): Result<Unit>
 }

@@ -20,6 +20,7 @@ object FirestoreField {
     const val IS_FINAL = "isFinal"
     const val IS_INTERRUPTED = "isInterrupted"
     const val LAST_ASSESSED_AT = "lastAssessedAt"
+    const val LAST_PROMOTED_AT = "lastPromotedAt"
     const val LATEST_ASSESSMENT_CRITERIA = "latestAssessmentCriteria"
     const val LEVEL = "level"
     const val MEAN = "mean"

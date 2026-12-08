@@ -13,5 +13,13 @@ data class ProfileUiState(
     val isLoading: Boolean = true,
     val hasLoaded: Boolean = false,
     val lastAssessedAtMillis: Long? = null,
+    val lastPromotedAtMillis: Long? = null,
     val savedVocabularyCount: Int? = null
-)
+) {
+    val isPromoted: Boolean
+        get() =
+            level != null &&
+                level != SpeakingLevel.NOT_ASSESSED &&
+                level != SpeakingLevel.A1 &&
+                lastPromotedAtMillis != null
+}

@@ -60,7 +60,8 @@ constructor(private val firestore: FirebaseFirestore, private val authDataSource
         level: String,
         criteria: SpeakingCriteriaResultDto,
         assessedAt: Date,
-        trainingProgress: TrainingProgressDto
+        trainingProgress: TrainingProgressDto,
+        isPromotion: Boolean = false
     ) {
         val document = usersCollection.document(authDataSource.requireCurrentUserId())
         firestore
@@ -69,19 +70,25 @@ constructor(private val firestore: FirebaseFirestore, private val authDataSource
                 current.toDomain()
                 val previousAssessment = current.lastAssessedAt
                 if (previousAssessment == assessedAt) {
-                    check(current.level == level && current.latestAssessmentCriteria == criteria)
+                    check(
+                        current.level == level &&
+                            current.latestAssessmentCriteria == criteria &&
+                            (!isPromotion || current.lastPromotedAt == assessedAt)
+                    )
                     return@runTransaction
                 }
                 check(previousAssessment == null || assessedAt.after(previousAssessment))
-                transaction.update(
-                    document,
-                    mapOf(
+                val updates =
+                    mutableMapOf<String, Any>(
                         FirestoreField.LEVEL to level,
                         FirestoreField.LATEST_ASSESSMENT_CRITERIA to criteria,
                         FirestoreField.LAST_ASSESSED_AT to assessedAt,
                         FirestoreField.TRAINING_PROGRESS to trainingProgress
                     )
-                )
+                if (isPromotion) {
+                    updates[FirestoreField.LAST_PROMOTED_AT] = assessedAt
+                }
+                transaction.update(document, updates)
                 Unit
             }
             .await()
