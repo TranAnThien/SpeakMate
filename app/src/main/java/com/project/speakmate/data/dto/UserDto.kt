@@ -16,6 +16,7 @@ data class UserDto(
     val level: String = SpeakingLevel.NOT_ASSESSED.name,
     val latestAssessmentCriteria: SpeakingCriteriaResultDto? = null,
     val lastAssessedAt: Date? = null,
+    val lastPromotedAt: Date? = null,
     val trainingProgress: TrainingProgressDto? = null
 )
 
@@ -28,6 +29,7 @@ fun User.toDto() =
         level = level.name,
         latestAssessmentCriteria = latestAssessmentCriteria?.toDto(),
         lastAssessedAt = lastAssessedAt,
+        lastPromotedAt = lastPromotedAt,
         trainingProgress = trainingProgress?.toDto()
     )
 
@@ -45,6 +47,7 @@ fun UserDto.toDomain() =
                 criteria.toDomain() ?: throw InvalidUserProfileException(FirestoreField.LATEST_ASSESSMENT_CRITERIA)
             },
         lastAssessedAt = lastAssessedAt,
+        lastPromotedAt = lastPromotedAt,
         trainingProgress =
             trainingProgress?.let { progress ->
                 val currentGoalOrder =

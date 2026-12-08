@@ -10,6 +10,7 @@ data class User(
     val level: SpeakingLevel = SpeakingLevel.NOT_ASSESSED,
     val latestAssessmentCriteria: SpeakingCriteriaResult? = null,
     val lastAssessedAt: Date? = null,
+    val lastPromotedAt: Date? = null,
     val trainingProgress: TrainingProgress? = null,
     val savedVocabularies: List<VocabularyItem> = emptyList()
 ) {

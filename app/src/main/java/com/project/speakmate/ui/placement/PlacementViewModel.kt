@@ -499,7 +499,8 @@ constructor(
                 criteria = result.speakingProfile,
                 assessedAtMillis = result.assessedAtMillis,
                 trainingProgress =
-                    TrainingProgress(currentGoalOrder = 0, currentUnitOrder = 0, stage = TrainingStage.UNIT)
+                    TrainingProgress(currentGoalOrder = 0, currentUnitOrder = 0, stage = TrainingStage.UNIT),
+                isPromotion = false
             )
             .getOrThrow()
         ensureOwner(uid)

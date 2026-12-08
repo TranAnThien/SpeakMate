@@ -29,6 +29,10 @@ class AppNavigationActions(
         navigateTab(AppRoute.History)
     }
 
+    fun openProfile() {
+        navigateTab(AppRoute.Profile)
+    }
+
     fun returnToPath() {
         if (!navController.popBackStack<AppRoute.TrainingPath>(inclusive = false)) {
             navController.navigate(AppRoute.TrainingPath()) {
