@@ -5,6 +5,7 @@ import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.User
 import com.project.speakmate.domain.repository.UserRepository
+import java.util.Date
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,8 @@ class FakeUserRepository(user: User? = null) : UserRepository {
     var savedCriteria: SpeakingCriteriaResult? = null
     var savedAtMillis: Long? = null
     var savedProgress: TrainingProgress? = null
+    var savedIsPromotion: Boolean? = null
+    var syncSavedUserId: String? = null
 
     init {
         if (user != null) setUser(user)
@@ -51,7 +54,8 @@ class FakeUserRepository(user: User? = null) : UserRepository {
         level: SpeakingLevel,
         criteria: SpeakingCriteriaResult,
         assessedAtMillis: Long,
-        trainingProgress: TrainingProgress
+        trainingProgress: TrainingProgress,
+        isPromotion: Boolean
     ): Result<Unit> {
         saveCalls++
         saveGate?.await()
@@ -61,6 +65,20 @@ class FakeUserRepository(user: User? = null) : UserRepository {
         savedCriteria = criteria
         savedAtMillis = assessedAtMillis
         savedProgress = trainingProgress
+        savedIsPromotion = isPromotion
+        syncSavedUserId?.let { uid ->
+            val current = profile(uid).value
+            if (current != null) {
+                profile(uid).value =
+                    current.copy(
+                        level = level,
+                        latestAssessmentCriteria = criteria,
+                        lastAssessedAt = Date(assessedAtMillis),
+                        lastPromotedAt = if (isPromotion) Date(assessedAtMillis) else current.lastPromotedAt,
+                        trainingProgress = trainingProgress
+                    )
+            }
+        }
         return Result.success(Unit)
     }
 

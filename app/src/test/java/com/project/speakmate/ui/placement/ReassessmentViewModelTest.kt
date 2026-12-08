@@ -144,6 +144,7 @@ class ReassessmentViewModelTest {
         assertEquals((assessments.outcome as AssessmentOutcome.Evaluated).criteria, users.savedCriteria)
         assertEquals(NOW_MILLIS, users.savedAtMillis)
         assertEquals(TrainingProgress(0, 0, TrainingStage.UNIT), users.savedProgress)
+        assertEquals(true, users.savedIsPromotion)
         assertEquals(listOf(SpeakingLevel.A2, SpeakingLevel.B1, SpeakingLevel.B1), assessments.evidence.map { it.targetLevel })
         assertTrue(assessments.evidence.all { it.requiredActions.isEmpty() })
         assertEquals(listOf(AUDIO_ID, AUDIO_ID, AUDIO_ID), assessments.clearedAudioIds)

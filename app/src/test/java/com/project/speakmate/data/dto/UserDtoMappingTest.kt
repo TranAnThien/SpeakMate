@@ -37,6 +37,7 @@ class UserDtoMappingTest {
                         coherenceMet = false
                     ),
                 lastAssessedAt = Date(1700000000000L),
+                lastPromotedAt = Date(1700086400000L),
                 trainingProgress =
                     TrainingProgress(currentGoalOrder = 2, currentUnitOrder = 3, stage = TrainingStage.GOAL_ASSESSMENT),
                 savedVocabularies =
@@ -59,6 +60,7 @@ class UserDtoMappingTest {
         assertEquals("https://photo.url/avatar.jpg", dto.photoUrl)
         assertEquals("A2", dto.level)
         assertEquals(Date(1700000000000L), dto.lastAssessedAt)
+        assertEquals(Date(1700086400000L), dto.lastPromotedAt)
 
         assertNotNull(dto.latestAssessmentCriteria)
         assertEquals(true, dto.latestAssessmentCriteria?.rangeMet)
@@ -82,6 +84,7 @@ class UserDtoMappingTest {
         assertEquals("NOT_ASSESSED", dto.level)
         assertNull(dto.latestAssessmentCriteria)
         assertNull(dto.lastAssessedAt)
+        assertNull(dto.lastPromotedAt)
         assertNull(dto.trainingProgress)
     }
 
@@ -103,6 +106,7 @@ class UserDtoMappingTest {
                         coherenceMet = true
                     ),
                 lastAssessedAt = Date(1700000000000L),
+                lastPromotedAt = Date(1700086400000L),
                 trainingProgress = TrainingProgressDto(currentGoalOrder = 1, currentUnitOrder = 2, stage = "UNIT")
             )
 
@@ -114,6 +118,7 @@ class UserDtoMappingTest {
         assertEquals("https://photo.url/thien.jpg", user.photoUrl)
         assertEquals(SpeakingLevel.B1, user.level)
         assertEquals(Date(1700000000000L), user.lastAssessedAt)
+        assertEquals(Date(1700086400000L), user.lastPromotedAt)
 
         assertNotNull(user.latestAssessmentCriteria)
         assertTrue(user.latestAssessmentCriteria!!.rangeMet)
@@ -215,6 +220,7 @@ class UserDtoMappingTest {
         assertEquals(SpeakingLevel.NOT_ASSESSED, user.level)
         assertNull(user.latestAssessmentCriteria)
         assertNull(user.lastAssessedAt)
+        assertNull(user.lastPromotedAt)
         assertNull(user.trainingProgress)
         assertTrue(user.savedVocabularies.isEmpty())
     }
@@ -237,6 +243,7 @@ class UserDtoMappingTest {
                         coherenceMet = false
                     ),
                 lastAssessedAt = Date(1700000000000L),
+                lastPromotedAt = Date(1700086400000L),
                 trainingProgress =
                     TrainingProgress(currentGoalOrder = 3, currentUnitOrder = 5, stage = TrainingStage.PATH_COMPLETED),
                 savedVocabularies =
@@ -259,6 +266,7 @@ class UserDtoMappingTest {
         assertEquals(original.photoUrl, restored.photoUrl)
         assertEquals(original.level, restored.level)
         assertEquals(original.lastAssessedAt, restored.lastAssessedAt)
+        assertEquals(original.lastPromotedAt, restored.lastPromotedAt)
         assertEquals(original.latestAssessmentCriteria, restored.latestAssessmentCriteria)
         assertEquals(original.trainingProgress, restored.trainingProgress)
         assertTrue(restored.savedVocabularies.isEmpty())

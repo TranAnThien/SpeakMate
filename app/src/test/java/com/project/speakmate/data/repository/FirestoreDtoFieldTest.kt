@@ -41,6 +41,7 @@ class FirestoreDtoFieldTest {
                 "level",
                 "latestAssessmentCriteria",
                 "lastAssessedAt",
+                "lastPromotedAt",
                 "trainingProgress"
             ),
             stored.keys
