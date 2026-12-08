@@ -492,6 +492,67 @@ class UnitResultViewModelTest {
         assertTrue(viewModel.uiState.value.openedUnitTitle.isEmpty())
     }
 
+    @Test
+    fun retryingGradingSetsRetryingFlagUntilOutcomeArrives() = runTest {
+        completion.state.value = PracticeCompletionState.RetryingGrading
+        val viewModel = createViewModel()
+        assertTrue(viewModel.uiState.value.isRetryingGrading)
+        assertFalse(viewModel.uiState.value.isAwaitingGrading)
+        completion.state.value = PracticeCompletionState.Saved(UnitResultTestFixtures.completion())
+        runCurrent()
+        assertFalse(viewModel.uiState.value.isRetryingGrading)
+        assertTrue(viewModel.uiState.value.isSaved)
+    }
+
+    @Test
+    fun expiredAwaitingGradingShowsEvidenceExpiredUntilAcknowledged() = runTest {
+        completion.state.value = PracticeCompletionState.AwaitingGrading(
+            reason = InsufficientEvidenceReason.EVALUATION_FAILED,
+            expiresAtMillis = System.currentTimeMillis() - 1_000L
+        )
+        val viewModel = createViewModel()
+        assertTrue(viewModel.uiState.value.isEvidenceExpired)
+        viewModel.acknowledgeExpired()
+        runCurrent()
+        assertFalse(viewModel.uiState.value.isEvidenceExpired)
+    }
+
+    @Test
+    fun saveFailedWithNextRetryTimestampPublishesCountdownSeconds() = runTest {
+        val graded = UnitResultTestFixtures.completion()
+        completion.state.value = PracticeCompletionState.SaveFailed(
+            completion = graded,
+            reason = PracticeSaveFailure.NETWORK,
+            nextRetryAtEpochMillis = System.currentTimeMillis() + 5_000L
+        )
+        val viewModel = createViewModel()
+        val countdown = viewModel.uiState.value.retryCountdownSeconds
+        assertTrue(countdown != null && countdown in 1..5)
+    }
+
+    @Test
+    fun progressReadFailureSetsProgressReadErrorAndRetryClearsIt() = runTest {
+        training.failure = IllegalStateException()
+        completion.state.value = PracticeCompletionState.Saved(UnitResultTestFixtures.completion())
+        val viewModel = createViewModel()
+        assertTrue(viewModel.uiState.value.progressReadError)
+        training.failure = null
+        viewModel.retry()
+        runCurrent()
+        assertFalse(viewModel.uiState.value.progressReadError)
+    }
+
+    @Test
+    fun showAndHideDetailToggleDetailVisibility() = runTest {
+        completion.state.value = PracticeCompletionState.Saved(UnitResultTestFixtures.completion())
+        val viewModel = createViewModel()
+        assertFalse(viewModel.uiState.value.isDetailVisible)
+        viewModel.showDetail()
+        assertTrue(viewModel.uiState.value.isDetailVisible)
+        viewModel.hideDetail()
+        assertFalse(viewModel.uiState.value.isDetailVisible)
+    }
+
     private fun createViewModel(
         arguments: SavedStateHandle = UnitResultTestFixtures.arguments(),
         repository: PracticeCompletionRepository = completion

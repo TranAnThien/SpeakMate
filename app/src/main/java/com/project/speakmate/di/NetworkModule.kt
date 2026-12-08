@@ -24,4 +24,13 @@ object NetworkModule {
     @Provides
     @Named(AppConstant.GEMINI_API_KEY)
     fun provideGeminiApiKey(): String = BuildConfig.GEMINI_API_KEY
+
+    @Provides
+    @Named(AppConstant.GEMINI_API_KEYS)
+    fun provideGeminiApiKeys(): List<String> =
+        BuildConfig.GEMINI_API_KEYS
+            .split(',')
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .distinct()
 }

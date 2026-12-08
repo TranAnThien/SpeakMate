@@ -36,29 +36,33 @@ val coverageExcludes = listOf(
 )
 
 val geminiKeyName = "GEMINI_API_KEY"
+val geminiKeysName = "GEMINI_API_KEYS"
 
-fun resolveGeminiApiKey(): String {
+fun resolveConfigValue(name: String): String {
     val envFile = rootProject.file(".env")
     if (envFile.exists()) {
-        val assignment = Regex("""^\s*(?:export\s+)?GEMINI_API_KEY\s*=\s*(?:"([^"]*)"|'([^']*)'|([^#\s]*))\s*(?:#.*)?$""")
+        val assignment = Regex("""^\s*(?:export\s+)?${Regex.escape(name)}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^#\s]*))\s*(?:#.*)?$""")
         envFile.readLines().forEach { line ->
             assignment.matchEntire(line.trim())?.destructured?.let { (dq, sq, uq) ->
-                val key = dq.ifEmpty { sq }.ifEmpty { uq }.trim()
-                if (key.isNotEmpty()) return key
+                val value = dq.ifEmpty { sq }.ifEmpty { uq }.trim()
+                if (value.isNotEmpty()) return value
             }
         }
     }
     val localPropFile = rootProject.file("local.properties")
     if (localPropFile.exists()) {
         localPropFile.readLines().forEach { line ->
-            if (line.trim().startsWith("GEMINI_API_KEY=")) {
-                val key = line.substringAfter("GEMINI_API_KEY=").trim().trim('"', '\'')
-                if (key.isNotEmpty()) return key
+            if (line.trim().startsWith("$name=")) {
+                val value = line.substringAfter("$name=").trim().trim('"', '\'')
+                if (value.isNotEmpty()) return value
             }
         }
     }
-    return System.getenv("GEMINI_API_KEY")?.trim().orEmpty()
+    return System.getenv(name)?.trim().orEmpty()
 }
+
+fun escapeBuildConfigString(value: String): String =
+    value.replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.project.speakmate"
@@ -74,10 +78,10 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        val resolvedKey = resolveGeminiApiKey()
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
+        val resolvedKey = escapeBuildConfigString(resolveConfigValue(geminiKeyName))
+        val resolvedKeys = escapeBuildConfigString(resolveConfigValue(geminiKeysName))
         buildConfigField("String", geminiKeyName, "\"$resolvedKey\"")
+        buildConfigField("String", geminiKeysName, "\"$resolvedKeys\"")
     }
 
     buildTypes {

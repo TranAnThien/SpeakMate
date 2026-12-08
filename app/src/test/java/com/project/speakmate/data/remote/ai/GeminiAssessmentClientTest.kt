@@ -131,6 +131,38 @@ class GeminiAssessmentClientTest {
         assertEquals(1, fake.calls.get())
     }
 
+    @Test
+    fun rateLimitedModelIsSkippedOnSubsequentEvaluations() = runBlocking {
+        val fake = FakeAssessmentInterceptor().also { it.statusCodes = listOf(429, 200) }
+        val client = createClient(fake)
+
+        client.evaluate(AssessmentTestFixtures.getEvidence(), byteArrayOf(0, 0))
+        assertEquals(2, fake.calls.get())
+        assertEquals("gemini-3.5-flash-lite", JSONObject(checkNotNull(fake.requestJson)).getString("model"))
+
+        fake.statusCodes = listOf(200)
+        client.evaluate(AssessmentTestFixtures.getEvidence(), byteArrayOf(0, 0))
+        assertEquals(3, fake.calls.get())
+        assertEquals("gemini-3.5-flash-lite", JSONObject(checkNotNull(fake.requestJson)).getString("model"))
+    }
+
+    @Test
+    fun rotatesToFallbackApiKeyWhenPrimaryKeyIsRateLimitedOrUnauthorized() = runBlocking {
+        val fake = FakeAssessmentInterceptor().also { it.statusCodes = listOf(429, 200) }
+        val client = GeminiAssessmentClient(createHttpClient(fake), "primary-key,secondary-key")
+
+        client.evaluate(AssessmentTestFixtures.getEvidence(), byteArrayOf(0, 0))
+        assertEquals(2, fake.calls.get())
+        assertEquals("secondary-key", fake.lastRequest?.header("x-goog-api-key"))
+        assertEquals("gemini-3.8-flash", JSONObject(checkNotNull(fake.requestJson)).getString("model"))
+
+        val authFake = FakeAssessmentInterceptor().also { it.statusCodes = listOf(401, 200) }
+        val authClient = GeminiAssessmentClient(createHttpClient(authFake), "expired-key,healthy-key")
+        authClient.evaluate(AssessmentTestFixtures.getEvidence(), byteArrayOf(0, 0))
+        assertEquals(2, authFake.calls.get())
+        assertEquals("healthy-key", authFake.lastRequest?.header("x-goog-api-key"))
+    }
+
     private fun createClient(fake: FakeAssessmentInterceptor): GeminiAssessmentClient =
         GeminiAssessmentClient(createHttpClient(fake), TEST_KEY)
 
