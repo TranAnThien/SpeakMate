@@ -10,6 +10,7 @@ data class ScenarioPreparationUiState(
     val loadError: ScenarioPreparationLoadError? = null,
     val practiceId: String = "",
     val scenarioId: String = "",
+    val category: String = "",
     val title: String = "",
     val imageUrl: String = "",
     val context: String = "",
@@ -18,6 +19,7 @@ data class ScenarioPreparationUiState(
 
     val scenario: Scenario? = null,
     val isStarting: Boolean = false,
+    val isReloading: Boolean = false,
     val hasRefreshError: Boolean = false,
     val isStartReady: Boolean = false,
     val suggestedLevel: SpeakingLevel? = null,

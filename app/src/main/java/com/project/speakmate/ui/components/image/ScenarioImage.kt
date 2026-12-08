@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -31,11 +32,12 @@ fun ScenarioImage(
     imageUrl: String?,
     modifier: Modifier = Modifier,
     @DrawableRes imageRes: Int? = null,
-    isCompact: Boolean = false
+    isCompact: Boolean = false,
+    shape: Shape = RoundedCornerShape(16.dp)
 ) {
     var hasFailed by remember(imageUrl) { mutableStateOf(false) }
     Box(
-        modifier.clip(RoundedCornerShape(16.dp)).background(DesignColor.ExampleSurface),
+        modifier.clip(shape).background(DesignColor.PrimaryContainer),
         contentAlignment = Alignment.Center
     ) {
         when {
