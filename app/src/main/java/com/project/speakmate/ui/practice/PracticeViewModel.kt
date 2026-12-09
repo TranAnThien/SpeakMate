@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.project.speakmate.domain.model.FreePractice
 import com.project.speakmate.domain.repository.PracticeRepository
+import com.project.speakmate.domain.repository.ScenarioCatalogSnapshot
 import com.project.speakmate.ui.components.ContentFilterUiState
+import com.project.speakmate.ui.practice.state.CatalogSyncBanner
 import com.project.speakmate.ui.practice.state.ScenarioCatalogPresentation
 import com.project.speakmate.ui.practice.state.ScenarioCatalogUiState
 import com.project.speakmate.ui.practice.state.ScenarioItemUiState
@@ -28,6 +30,11 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class PracticeViewModel @Inject constructor(private val practiceRepository: PracticeRepository) : ViewModel() {
 
+    private data class MappedCatalog(
+        val items: List<ScenarioItemUiState>,
+        val failedCount: Int
+    )
+
     private val _uiState = MutableStateFlow(ScenarioCatalogUiState())
     val uiState: StateFlow<ScenarioCatalogUiState> = _uiState.asStateFlow()
 
@@ -47,64 +54,115 @@ class PracticeViewModel @Inject constructor(private val practiceRepository: Prac
                     it.copy(
                         presentation = if (hasLoadedCatalog) it.presentation else ScenarioCatalogPresentation.LOADING,
                         isRefreshing = hasLoadedCatalog,
-                        hasRefreshError = false
+                        hasRefreshError = false,
+                        banner = if (hasLoadedCatalog) CatalogSyncBanner.UPDATING else CatalogSyncBanner.NONE
                     )
                 }
-                val result = suspendRunCatching { practiceRepository.getScenarioCatalog().getOrThrow() }
+                val initialResult =
+                    suspendRunCatching { practiceRepository.getScenarioCatalogSnapshot(requireServer = false).getOrThrow() }
                 ensureActive()
-                val practices =
-                    result.getOrElse {
-                        _uiState.update { state ->
-                            state.copy(
-                                presentation =
-                                    if (hasLoadedCatalog) state.presentation
-                                    else ScenarioCatalogPresentation.LOAD_ERROR,
-                                isRefreshing = false,
-                                hasRefreshError = hasLoadedCatalog
-                            )
-                        }
+                val initialSnapshot =
+                    initialResult.getOrElse {
+                        publishCatalogFailure()
                         return@launch
                     }
 
-                val distinctCategories = practices.map { it.category }.distinct()
-                val filters = mutableListOf(ContentFilterUiState(id = AppConstant.PRACTICE_CATEGORY_ALL, label = ""))
-                filters.addAll(
-                    distinctCategories.map { category -> ContentFilterUiState(id = category, label = category) }
+                var activeSnapshot: ScenarioCatalogSnapshot = initialSnapshot
+                var requireServerForDetails = false
+
+                if (initialSnapshot.isFromCache) {
+                    if (initialSnapshot.practices.isNotEmpty()) {
+                        val cachedMapped = mapToUiState(initialSnapshot.practices, requireServer = false)
+                        ensureActive()
+                        val cached = cachedMapped.getOrNull()
+                        if (cached != null && cached.items.isNotEmpty()) {
+                            publishCatalog(
+                                practices = initialSnapshot.practices,
+                                items = cached.items,
+                                isRefreshing = true,
+                                banner = CatalogSyncBanner.UPDATING
+                            )
+                        }
+                    }
+
+                    val serverResult =
+                        suspendRunCatching { practiceRepository.getScenarioCatalogSnapshot(requireServer = true).getOrThrow() }
+                    ensureActive()
+                    val serverSnapshot =
+                        serverResult.getOrElse {
+                            if (hasLoadedCatalog) {
+                                publishCatalogFailure()
+                            } else if (initialSnapshot.practices.isEmpty()) {
+                                _uiState.update { state ->
+                                    state.copy(
+                                        presentation = ScenarioCatalogPresentation.UNVERIFIED_EMPTY_CACHE,
+                                        isRefreshing = false,
+                                        hasRefreshError = false,
+                                        banner = CatalogSyncBanner.NONE
+                                    )
+                                }
+                            } else {
+                                publishCatalogFailure()
+                            }
+                            return@launch
+                        }
+                    activeSnapshot = serverSnapshot
+                    requireServerForDetails = true
+                }
+
+                val practices = activeSnapshot.practices
+                if (practices.isEmpty()) {
+                    catalogItems = emptyList()
+                    hasLoadedCatalog = false
+                    _uiState.update {
+                        it.copy(
+                            presentation = ScenarioCatalogPresentation.UNCONFIGURED,
+                            categories = listOf(ContentFilterUiState(id = AppConstant.PRACTICE_CATEGORY_ALL, label = "")),
+                            selectedCategoryId = AppConstant.PRACTICE_CATEGORY_ALL,
+                            scenarios = emptyList(),
+                            isRefreshing = false,
+                            hasRefreshError = false,
+                            banner = CatalogSyncBanner.NONE
+                        )
+                    }
+                    return@launch
+                }
+
+                val mappedResult = mapToUiState(practices, requireServer = requireServerForDetails)
+                ensureActive()
+                val mapped =
+                    mappedResult.getOrElse {
+                        publishCatalogFailure()
+                        return@launch
+                    }
+
+                if (mapped.items.isEmpty()) {
+                    if (mapped.failedCount > 0) {
+                        publishCatalogFailure()
+                    } else {
+                        catalogItems = emptyList()
+                        hasLoadedCatalog = false
+                        _uiState.update {
+                            it.copy(
+                                presentation = ScenarioCatalogPresentation.EMPTY,
+                                categories = buildFilters(practices),
+                                selectedCategoryId = AppConstant.PRACTICE_CATEGORY_ALL,
+                                scenarios = emptyList(),
+                                isRefreshing = false,
+                                hasRefreshError = false,
+                                banner = CatalogSyncBanner.NONE
+                            )
+                        }
+                    }
+                    return@launch
+                }
+
+                publishCatalog(
+                    practices = practices,
+                    items = mapped.items,
+                    isRefreshing = false,
+                    banner = if (mapped.failedCount > 0) CatalogSyncBanner.PARTIAL_FAILURE else CatalogSyncBanner.NONE
                 )
-
-                val mapped = mapToUiState(practices)
-                ensureActive()
-                val scenarioItems =
-                    mapped.getOrElse {
-                        _uiState.update { state ->
-                            state.copy(
-                                presentation =
-                                    if (hasLoadedCatalog) state.presentation
-                                    else ScenarioCatalogPresentation.LOAD_ERROR,
-                                isRefreshing = false,
-                                hasRefreshError = hasLoadedCatalog
-                            )
-                        }
-                        return@launch
-                    }
-
-                catalogItems = scenarioItems.distinctBy { it.id }
-                hasLoadedCatalog = true
-                _uiState.update { state ->
-                    val selectedId =
-                        state.selectedCategoryId
-                            .takeIf { id -> filters.any { it.id == id } }
-                            .default(AppConstant.PRACTICE_CATEGORY_ALL)
-                    val filtered = filterItems(selectedId)
-                    state.copy(
-                        presentation = getPresentation(filtered),
-                        categories = filters,
-                        selectedCategoryId = selectedId,
-                        scenarios = filtered,
-                        isRefreshing = false,
-                        hasRefreshError = false
-                    )
-                }
             }
     }
 
@@ -122,6 +180,67 @@ class PracticeViewModel @Inject constructor(private val practiceRepository: Prac
         }
     }
 
+    fun clearFilter() {
+        selectCategory(AppConstant.PRACTICE_CATEGORY_ALL)
+    }
+
+    fun showInfo() {
+        _uiState.update { it.copy(isInfoVisible = true) }
+    }
+
+    fun dismissInfo() {
+        _uiState.update { it.copy(isInfoVisible = false) }
+    }
+
+    private fun publishCatalog(
+        practices: List<FreePractice>,
+        items: List<ScenarioItemUiState>,
+        isRefreshing: Boolean,
+        banner: CatalogSyncBanner
+    ) {
+        val filters = buildFilters(practices)
+        catalogItems = items.distinctBy { it.id }
+        hasLoadedCatalog = true
+        _uiState.update { state ->
+            val selectedId =
+                state.selectedCategoryId
+                    .takeIf { id -> filters.any { it.id == id } }
+                    .default(AppConstant.PRACTICE_CATEGORY_ALL)
+            val filtered = filterItems(selectedId)
+            state.copy(
+                presentation = getPresentation(filtered),
+                categories = filters,
+                selectedCategoryId = selectedId,
+                scenarios = filtered,
+                isRefreshing = isRefreshing,
+                hasRefreshError = false,
+                banner = banner
+            )
+        }
+    }
+
+    private fun publishCatalogFailure() {
+        _uiState.update { state ->
+            state.copy(
+                presentation =
+                    if (hasLoadedCatalog) state.presentation
+                    else ScenarioCatalogPresentation.LOAD_ERROR,
+                isRefreshing = false,
+                hasRefreshError = hasLoadedCatalog,
+                banner = if (hasLoadedCatalog) CatalogSyncBanner.STALE else CatalogSyncBanner.NONE
+            )
+        }
+    }
+
+    private fun buildFilters(practices: List<FreePractice>): List<ContentFilterUiState> {
+        val distinctCategories = practices.map { it.category }.distinct()
+        val filters = mutableListOf(ContentFilterUiState(id = AppConstant.PRACTICE_CATEGORY_ALL, label = ""))
+        filters.addAll(
+            distinctCategories.map { category -> ContentFilterUiState(id = category, label = category) }
+        )
+        return filters
+    }
+
     private fun filterItems(categoryId: String): List<ScenarioItemUiState> =
         if (categoryId == AppConstant.PRACTICE_CATEGORY_ALL) catalogItems
         else catalogItems.filter { it.categoryLabel == categoryId }
@@ -129,25 +248,29 @@ class PracticeViewModel @Inject constructor(private val practiceRepository: Prac
     private fun getPresentation(items: List<ScenarioItemUiState>): ScenarioCatalogPresentation =
         when {
             catalogItems.isEmpty() -> ScenarioCatalogPresentation.UNCONFIGURED
-            items.isEmpty() -> ScenarioCatalogPresentation.EMPTY
+            items.isEmpty() -> ScenarioCatalogPresentation.FILTER_NO_MATCH
             else -> ScenarioCatalogPresentation.POPULATED
         }
 
-    private suspend fun mapToUiState(practices: List<FreePractice>): Result<List<ScenarioItemUiState>> =
+    private suspend fun mapToUiState(
+        practices: List<FreePractice>,
+        requireServer: Boolean
+    ): Result<MappedCatalog> =
         suspendRunCatching {
             coroutineScope {
-                practices
+                val results = practices
                     .map { fp ->
                         async {
                             val scenario =
                                 try {
-                                    practiceRepository.getScenario(fp.scenarioId).getOrThrow()
+                                    practiceRepository.getScenario(fp.scenarioId, requireServer).getOrThrow()
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (_: Exception) {
                                     return@async null
                                 }
-                            val metadataResult = practiceRepository.getScenarioPreparationMetadata(scenario.scenarioId)
+                            val metadataResult =
+                                practiceRepository.getScenarioPreparationMetadata(scenario.scenarioId, requireServer)
                             metadataResult.exceptionOrNull()?.let { if (it is CancellationException) throw it }
                             val metadata = metadataResult.getOrNull()
                             ScenarioItemUiState(
@@ -162,7 +285,11 @@ class PracticeViewModel @Inject constructor(private val practiceRepository: Prac
                         }
                     }
                     .awaitAll()
-                    .filterNotNull()
+                val items = results.filterNotNull()
+                MappedCatalog(
+                    items = items,
+                    failedCount = results.size - items.size
+                )
             }
         }
 }

@@ -5,6 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.project.speakmate.app.AppRoute
+import com.project.speakmate.domain.model.FreePractice
+import com.project.speakmate.domain.model.Scenario
+import com.project.speakmate.domain.model.ScenarioPreparationMetadata
 import com.project.speakmate.domain.repository.AuthRepository
 import com.project.speakmate.domain.repository.PracticeRepository
 import com.project.speakmate.ui.practice.state.ScenarioPreparationLoadError
@@ -29,12 +32,19 @@ class ScenarioPreparationViewModel @Inject constructor(
     private val practiceRepository: PracticeRepository,
     private val authRepository: AuthRepository
 ) : ViewModel() {
+    private data class ValidatedScenarioDetails(
+        val practice: FreePractice,
+        val scenario: Scenario,
+        val metadata: ScenarioPreparationMetadata
+    )
+
     private val route = try { savedStateHandle.toRoute<AppRoute.ScenarioPreparation>() } catch (_: IllegalArgumentException) { null }
     private val practiceId = route?.practiceId.defaultEmpty()
     private val shouldRequireServer = route?.isCalling.defaultFalse()
     private val _uiState = MutableStateFlow(ScenarioPreparationUiState())
     val uiState: StateFlow<ScenarioPreparationUiState> = _uiState.asStateFlow()
     private var preparationJob: Job? = null
+    private var verificationJob: Job? = null
     private var preparedUserId: String? = null
 
     init { loadScenarioDetails() }
@@ -43,26 +53,39 @@ class ScenarioPreparationViewModel @Inject constructor(
         preparedUserId = null
         cancelStart()
         preparationJob?.cancel()
+        if (practiceId.isBlank()) {
+            publishRemoved()
+            return
+        }
+        val requireServer = shouldRequireServer || _uiState.value.hasRefreshError
         preparationJob = viewModelScope.launch {
-            _uiState.update { if (it.scenario != null) it.copy(hasRefreshError = false) else ScenarioPreparationUiState(practiceId = practiceId) }
+            _uiState.update {
+                if (it.scenario != null) {
+                    it.copy(
+                        isReloading = true,
+                        hasRefreshError = false,
+                        loadError = null
+                    )
+                } else {
+                    ScenarioPreparationUiState(practiceId = practiceId)
+                }
+            }
             try {
                 val uid = authRepository.requireCurrentUserId()
-                val practice = practiceRepository.getScenarioCatalog(requireServer = shouldRequireServer).getOrThrow().firstOrNull { it.practiceId == practiceId }
-                if (practice == null) throw NoSuchElementException()
-                val scenario = practiceRepository.getScenario(practice.scenarioId, requireServer = shouldRequireServer).getOrThrow()
-                check(scenario.scenarioId == practice.scenarioId && scenario.name.isNotBlank() && scenario.promptTemplate.isNotBlank())
-                val metadata = practiceRepository.getScenarioPreparationMetadata(scenario.scenarioId).getOrThrow()
-                check(metadata.aiRole.isNotBlank())
+                val details = fetchValidatedDetails(uid = uid, requireServer = requireServer)
                 ensureActive()
                 check(authRepository.requireCurrentUserId() == uid)
                 preparedUserId = uid
-                _uiState.update { it.copy(presentation = ScenarioPreparationPresentation.SUCCESS, loadError = null, practiceId = practiceId,
-                    scenarioId = scenario.scenarioId, title = scenario.name, imageUrl = metadata.imageUrl,
-                    context = metadata.uiContext.ifBlank { scenario.description }, aiRole = metadata.aiRole, preCallHint = metadata.preCallHint,
-                    scenario = scenario, isStarting = false, hasRefreshError = false,
-                    suggestedLevel = metadata.suggestedLevel, estimatedDurationMinutes = metadata.estimatedDurationMinutes) }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { showError(failure is NoSuchElementException) }
+                publishSuccess(details = details, isStarting = false, isStartReady = false)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (failure is NoSuchElementException) {
+                    publishRemoved()
+                } else {
+                    showError()
+                }
+            }
         }
     }
 
@@ -70,10 +93,37 @@ class ScenarioPreparationViewModel @Inject constructor(
         val state = _uiState.value
         val scenario = state.scenario ?: return
         val uid = try { authRepository.requireCurrentUserId() } catch (_: IllegalStateException) { return }
-        if (uid != preparedUserId || state.isStarting || state.isStartReady || state.hasRefreshError ||
-            state.presentation != ScenarioPreparationPresentation.SUCCESS || scenario.scenarioId != state.scenarioId ||
-            scenario.scenarioId.isBlank() || scenario.name.isBlank() || scenario.promptTemplate.isBlank()) return
-        _uiState.update { it.copy(isStarting = true, isStartReady = true) }
+        if (uid != preparedUserId ||
+            state.isStarting ||
+            state.isReloading ||
+            state.isStartReady ||
+            state.hasRefreshError ||
+            verificationJob?.isActive == true ||
+            state.presentation != ScenarioPreparationPresentation.SUCCESS ||
+            scenario.scenarioId != state.scenarioId ||
+            scenario.scenarioId.isBlank() ||
+            scenario.name.isBlank() ||
+            scenario.promptTemplate.isBlank()) return
+
+        _uiState.update { it.copy(isStarting = true, isStartReady = false, loadError = null) }
+        verificationJob = viewModelScope.launch {
+            try {
+                val details = fetchValidatedDetails(uid = uid, requireServer = true)
+                ensureActive()
+                check(authRepository.requireCurrentUserId() == uid)
+                preparedUserId = uid
+                publishSuccess(details = details, isStarting = true, isStartReady = true)
+            } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isStarting = false, isStartReady = false) }
+                throw cancelled
+            } catch (failure: Exception) {
+                if (failure is NoSuchElementException) {
+                    publishRemoved()
+                } else {
+                    showError()
+                }
+            }
+        }
     }
 
     fun consumeStartReady(): Boolean {
@@ -82,11 +132,79 @@ class ScenarioPreparationViewModel @Inject constructor(
         return uid == preparedUserId && state.isStartReady && _uiState.compareAndSet(state, state.copy(isStartReady = false))
     }
 
-    fun cancelStart() { _uiState.update { it.copy(isStarting = false, isStartReady = false) } }
+    fun cancelStart() {
+        verificationJob?.cancel()
+        verificationJob = null
+        _uiState.update { it.copy(isStarting = false, isStartReady = false) }
+    }
 
-    private fun showError(isRemoved: Boolean = false) {
-        _uiState.update { it.copy(presentation = if (it.scenario == null) ScenarioPreparationPresentation.ERROR else ScenarioPreparationPresentation.SUCCESS,
-            loadError = if (isRemoved) ScenarioPreparationLoadError.REMOVED else ScenarioPreparationLoadError.UNAVAILABLE,
-                hasRefreshError = it.scenario != null, isStarting = false) }
+    private suspend fun fetchValidatedDetails(uid: String, requireServer: Boolean): ValidatedScenarioDetails {
+        check(authRepository.requireCurrentUserId() == uid)
+        val practice = practiceRepository.getScenarioCatalog(requireServer = requireServer).getOrThrow()
+            .firstOrNull { it.practiceId == practiceId }
+            ?: throw NoSuchElementException()
+        val scenario = practiceRepository.getScenario(practice.scenarioId, requireServer = requireServer).getOrThrow()
+        check(scenario.scenarioId == practice.scenarioId && scenario.name.isNotBlank() && scenario.promptTemplate.isNotBlank())
+        val metadata = practiceRepository.getScenarioPreparationMetadata(scenario.scenarioId, requireServer = requireServer).getOrThrow()
+        check(metadata.aiRole.isNotBlank())
+        return ValidatedScenarioDetails(practice = practice, scenario = scenario, metadata = metadata)
+    }
+
+    private fun publishSuccess(
+        details: ValidatedScenarioDetails,
+        isStarting: Boolean,
+        isStartReady: Boolean
+    ) {
+        _uiState.update {
+            it.copy(
+                presentation = ScenarioPreparationPresentation.SUCCESS,
+                loadError = null,
+                practiceId = practiceId,
+                scenarioId = details.scenario.scenarioId,
+                category = details.practice.category,
+                title = details.scenario.name,
+                imageUrl = details.metadata.imageUrl,
+                context = details.metadata.uiContext.ifBlank { details.scenario.description },
+                aiRole = details.metadata.aiRole,
+                preCallHint = details.metadata.preCallHint,
+                scenario = details.scenario,
+                isStarting = isStarting,
+                isReloading = false,
+                hasRefreshError = false,
+                isStartReady = isStartReady,
+                suggestedLevel = details.metadata.suggestedLevel,
+                estimatedDurationMinutes = details.metadata.estimatedDurationMinutes
+            )
+        }
+    }
+
+    private fun publishRemoved() {
+        preparedUserId = null
+        _uiState.update {
+            it.copy(
+                presentation = ScenarioPreparationPresentation.REMOVED,
+                loadError = ScenarioPreparationLoadError.REMOVED,
+                scenario = null,
+                isStarting = false,
+                isReloading = false,
+                hasRefreshError = false,
+                isStartReady = false
+            )
+        }
+    }
+
+    private fun showError() {
+        _uiState.update {
+            it.copy(
+                presentation =
+                    if (it.scenario == null) ScenarioPreparationPresentation.ERROR
+                    else ScenarioPreparationPresentation.SUCCESS,
+                loadError = ScenarioPreparationLoadError.UNAVAILABLE,
+                hasRefreshError = it.scenario != null,
+                isStarting = false,
+                isReloading = false,
+                isStartReady = false
+            )
+        }
     }
 }
