@@ -7,5 +7,7 @@ enum class HistoryPresentation {
     EMPTY,
     NO_MATCH,
     LOADING,
-    LOAD_ERROR
+    LOAD_ERROR,
+    ACCESS_DENIED,
+    ALL_UNREADABLE
 }

@@ -6,5 +6,6 @@ enum class SessionDetailPresentation {
     COMPLETED,
     TRANSCRIPT_ERROR,
     LOADING,
-    LOAD_ERROR
+    LOAD_ERROR,
+    PENDING_UNAVAILABLE
 }

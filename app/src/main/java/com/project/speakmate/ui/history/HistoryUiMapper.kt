@@ -1,5 +1,7 @@
 package com.project.speakmate.ui.history
 
+import com.project.speakmate.domain.model.HistoryReadException
+import com.project.speakmate.domain.model.HistoryReadFailure
 import com.project.speakmate.domain.model.PendingPracticeCompletion
 import com.project.speakmate.domain.model.PracticeHistoryPage
 import com.project.speakmate.domain.model.PracticeAttempt
@@ -26,35 +28,54 @@ object HistoryUiMapper {
             isRefreshing = isRefresh,
             isLoadingMore = !isRefresh,
             hasRefreshError = false,
-            hasLoadMoreError = false
+            hasLoadMoreError = false,
+            loadFailure = null
         )
 
     fun toPageLoaded(
         state: HistoryUiState,
         page: PracticeHistoryPage,
         groups: List<HistoryGroupUiState>,
-        isPageEmpty: Boolean
+        isPageEmpty: Boolean,
+        hasUnreadable: Boolean = page.unreadableCount > 0
     ): HistoryUiState =
         state.copy(
             presentation =
-                if (page.attempts.isEmpty() && !page.hasMore) HistoryPresentation.EMPTY
-                else HistoryPresentation.POPULATED,
+                when {
+                    page.attempts.isEmpty() && hasUnreadable -> HistoryPresentation.ALL_UNREADABLE
+                    page.attempts.isEmpty() && !page.hasMore -> HistoryPresentation.EMPTY
+                    else -> HistoryPresentation.POPULATED
+                },
             groups = groups,
             hasMore = page.hasMore,
             isRefreshing = false,
             isLoadingMore = false,
-            hasLoadMoreError = isPageEmpty && page.hasMore
+            hasPartialUnreadable = page.attempts.isNotEmpty() && hasUnreadable,
+            hasLoadMoreError = isPageEmpty && page.hasMore && !hasUnreadable,
+            loadFailure = null
         )
 
-    fun toPageFailure(state: HistoryUiState, hasLoadedHistory: Boolean, isRefresh: Boolean): HistoryUiState =
-        state.copy(
+    fun toPageFailure(
+        state: HistoryUiState,
+        hasLoadedHistory: Boolean,
+        isRefresh: Boolean,
+        failure: Throwable? = null
+    ): HistoryUiState {
+        val reason = (failure as? HistoryReadException)?.reason
+        return state.copy(
             presentation =
-                if (hasLoadedHistory) state.presentation else HistoryPresentation.LOAD_ERROR,
+                when {
+                    hasLoadedHistory -> state.presentation
+                    reason == HistoryReadFailure.ACCESS_DENIED -> HistoryPresentation.ACCESS_DENIED
+                    else -> HistoryPresentation.LOAD_ERROR
+                },
             isRefreshing = false,
             isLoadingMore = false,
             hasRefreshError = isRefresh && hasLoadedHistory,
-            hasLoadMoreError = !isRefresh
+            hasLoadMoreError = !isRefresh,
+            loadFailure = reason
         )
+    }
 
     fun mergePending(
         history: HistoryUiState,
@@ -70,14 +91,15 @@ object HistoryUiMapper {
                     it.sessions.isNotEmpty()
                 }
             }
+        val validDiscard = visible.firstOrNull { it.attemptId == discardId && canDiscard(it.status) }
         return history.copy(
             presentation =
                 if (history.presentation == HistoryPresentation.EMPTY && visible.isEmpty() && type != null)
                     HistoryPresentation.NO_MATCH
                 else history.presentation,
             groups = groups,
-            pendingDiscardId =
-                discardId.takeIf { id -> visible.any { it.attemptId == id && canDiscard(it.status) } },
+            pendingDiscardId = validDiscard?.attemptId,
+            pendingDiscardTitle = validDiscard?.scenarioTitle?.takeIf(String::isNotBlank),
             pendingSessions =
                 visible.map {
                     HistoryPendingSessionUiState(

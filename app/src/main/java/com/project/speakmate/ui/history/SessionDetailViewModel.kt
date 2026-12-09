@@ -57,12 +57,13 @@ constructor(
         private const val CONTENT_TIMEOUT_MILLIS = 3_000L
     }
 
-    private val attemptId =
+    private val route =
         try {
-            savedStateHandle.toRoute<AppRoute.SessionDetail>().attemptId
+            savedStateHandle.toRoute<AppRoute.SessionDetail>()
         } catch (_: IllegalArgumentException) {
-            ""
+            AppRoute.SessionDetail(attemptId = "")
         }
+    private val attemptId = route.attemptId
     private val _uiState = MutableStateFlow(SessionDetailUiState())
     val uiState: StateFlow<SessionDetailUiState> = _uiState.asStateFlow()
     private var loadJob: Job? = null
@@ -70,6 +71,9 @@ constructor(
     private var metadataJob: Job? = null
     private var currentUserId: String? = null
     private var revision = 0L
+    private var wasTemporary = route.isPending
+    private var wasSaveConfirmed = false
+    private var wasDiscarded = false
 
     init {
         loadSessionDetail()
@@ -92,6 +96,8 @@ constructor(
                     authRepository.observeSignedInUserId().distinctUntilChanged().collectLatest { uid ->
                         if (uid != currentUserId) {
                             revision++
+                            wasSaveConfirmed = false
+                            wasDiscarded = false
                             messagesJob?.cancel()
                             metadataJob?.cancel()
                             _uiState.value = SessionDetailUiState()
@@ -125,19 +131,32 @@ constructor(
                                             if (state.isSaving) PracticeCompletionStatus.SAVING
                                             else PracticeCompletionStatus.SAVE_FAILED
                                     )
-                                    _uiState.update { it.copy(saveFailure = state.reason) }
+                                    _uiState.update {
+                                        it.copy(
+                                            saveFailure = state.reason,
+                                            isCheckingSameAttempt = state.isSaving
+                                        )
+                                    }
                                 }
                                 is PracticeCompletionState.Saved -> {
+                                    wasSaveConfirmed = true
                                     if (_uiState.value.isTemporary || _uiState.value.result == null)
                                         showTemporary(
                                             completion = state.completion,
                                             uid = uid,
                                             status = PracticeCompletionStatus.SAVING
                                         )
-                                    _uiState.update { it.copy(isSaved = true) }
+                                    _uiState.update {
+                                        it.copy(
+                                            isSaved = true,
+                                            isSaveConfirmed = true,
+                                            isCheckingSameAttempt = false
+                                        )
+                                    }
                                     loadPersisted(uid)
                                 }
                                 PracticeCompletionState.Unavailable -> {
+                                    if (wasDiscarded) return@collectLatest
                                     if (_uiState.value.isTemporary) _uiState.value = SessionDetailUiState()
                                     loadPersisted(uid)
                                 }
@@ -146,17 +165,28 @@ constructor(
                                     _uiState.update {
                                         if (it.result != null)
                                             it.copy(hasSavedRefreshError = false, isTranscriptLoading = false)
-                                        else SessionDetailUiState(pendingStatus = PracticeCompletionStatus.GRADING)
+                                        else
+                                            SessionDetailUiState(
+                                                presentation = SessionDetailPresentation.LOADING,
+                                                isTemporary = wasTemporary,
+                                                pendingStatus = PracticeCompletionStatus.GRADING
+                                            )
                                     }
-                                is PracticeCompletionState.AwaitingGrading ->
+                                is PracticeCompletionState.AwaitingGrading -> {
+                                    wasTemporary = true
                                     _uiState.update {
                                         SessionDetailUiState(
                                             presentation = SessionDetailPresentation.COMPLETED,
+                                            title = it.title,
+                                            practiceType = it.practiceType,
+                                            startedAtMillis = it.startedAtMillis,
+                                            duration = it.duration,
                                             isTemporary = true,
                                             hasPendingContent = false,
                                             pendingStatus = PracticeCompletionStatus.AWAITING_GRADING
                                         )
                                     }
+                                }
                             }
                         }
                     }
@@ -203,8 +233,40 @@ constructor(
             completionRepository.retrySave(attemptId)
     }
 
+    fun requestDiscard() {
+        val status = _uiState.value.pendingStatus
+        if (status == PracticeCompletionStatus.SAVE_FAILED || status == PracticeCompletionStatus.AWAITING_GRADING) {
+            _uiState.update { it.copy(isDiscardConfirmationVisible = true) }
+        }
+    }
+
+    fun cancelDiscard() {
+        _uiState.update { it.copy(isDiscardConfirmationVisible = false) }
+    }
+
+    fun confirmDiscard() {
+        val status = _uiState.value.pendingStatus
+        if (status != PracticeCompletionStatus.SAVE_FAILED && status != PracticeCompletionStatus.AWAITING_GRADING) {
+            return
+        }
+        wasDiscarded = true
+        _uiState.update { it.copy(isDiscardConfirmationVisible = false, pendingNavigateBack = true) }
+        completionRepository.discardCompletion(attemptId)
+    }
+
+    fun consumePendingNavigateBack(): Boolean {
+        while (true) {
+            val current = _uiState.value
+            if (!current.pendingNavigateBack) return false
+            if (_uiState.compareAndSet(current, current.copy(pendingNavigateBack = false))) {
+                return true
+            }
+        }
+    }
+
     private fun showTemporary(completion: PracticeCompletion, uid: String, status: PracticeCompletionStatus) {
         check(completion.attempt.attemptId == attemptId)
+        wasTemporary = true
         messagesJob?.cancel()
         metadataJob?.cancel()
         revision++
@@ -212,9 +274,13 @@ constructor(
             completion.training?.requiredActions.defaultEmpty()
                 .associate { it.requiredActionId to it.description } + completion.attempt.requiredActionDescriptions
         val state = toDetailUiState(completion.attempt, actions)
+        val resolvedTitle =
+            completion.scenarioTitle
+                .ifBlank { completion.training?.scenario?.name.defaultEmpty() }
+                .ifBlank { _uiState.value.title }
         _uiState.value =
             state.copy(
-                title = completion.training?.scenario?.name.defaultEmpty().ifBlank { _uiState.value.title },
+                title = resolvedTitle,
                 messages = toMessageUiState(completion.attempt.transcripts),
                 isTemporary = true,
                 isTranscriptTemporary = true,
@@ -239,6 +305,7 @@ constructor(
                         title = previous.title,
                         messages = previous.messages,
                         isSaved = true,
+                        isSaveConfirmed = wasSaveConfirmed,
                         isTranscriptLoading = true,
                         isTranscriptTemporary = previous.isTemporary || previous.isTranscriptTemporary
                     )
@@ -256,7 +323,16 @@ constructor(
                 }
             if (currentUid != uid) return
             val reason = (failure as? HistoryReadException)?.reason
-            if (reason == HistoryReadFailure.NOT_FOUND || reason == HistoryReadFailure.ACCESS_DENIED) {
+            if (reason == HistoryReadFailure.NOT_FOUND && wasTemporary) {
+                messagesJob?.cancel()
+                metadataJob?.cancel()
+                revision++
+                _uiState.value =
+                    SessionDetailUiState(
+                        presentation = SessionDetailPresentation.PENDING_UNAVAILABLE,
+                        loadFailure = reason
+                    )
+            } else if (reason == HistoryReadFailure.NOT_FOUND || reason == HistoryReadFailure.ACCESS_DENIED) {
                 messagesJob?.cancel()
                 metadataJob?.cancel()
                 revision++
@@ -368,6 +444,7 @@ constructor(
     private fun toDetailUiState(attempt: PracticeAttempt, actions: Map<String, String>): SessionDetailUiState {
         return SessionDetailUiState(
             presentation = SessionDetailPresentation.COMPLETED,
+            practiceType = attempt.practiceType,
             startedAtMillis = attempt.startedAt.time,
             duration = attempt.durationInSeconds.toDurationLabel(),
             result = HistoryResultMapper.toPresentation(attempt.result, attempt.practiceType),
