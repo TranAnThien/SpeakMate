@@ -18,7 +18,8 @@ object PracticeHistoryRules {
         check(!page.hasMore || page.nextCursor != null && page.nextCursor != cursor)
         return page.copy(
             attempts =
-                if (isRefresh) page.attempts.distinctBy { it.attemptId } else mergeAttempts(attempts, page.attempts)
+                if (isRefresh) page.attempts.distinctBy { it.attemptId } else mergeAttempts(attempts, page.attempts),
+            unreadableCount = page.unreadableCount
         )
     }
 

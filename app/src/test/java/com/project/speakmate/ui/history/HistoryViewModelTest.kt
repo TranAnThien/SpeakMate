@@ -3,6 +3,8 @@ package com.project.speakmate.ui.history
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import com.project.speakmate.domain.model.AssessmentResult
+import com.project.speakmate.domain.model.HistoryReadException
+import com.project.speakmate.domain.model.HistoryReadFailure
 import com.project.speakmate.domain.model.PendingPracticeCompletion
 import com.project.speakmate.domain.model.PracticeAttempt
 import com.project.speakmate.domain.model.PracticeCompletionStatus
@@ -469,6 +471,111 @@ class HistoryViewModelTest {
         gate.complete(PracticeHistoryPage(listOf(makeAttempt("bridge", PracticeType.FREE_PRACTICE))))
         val saved = viewModel.uiState.first { !it.isRefreshing && it.pendingSessions.isEmpty() }
         assertEquals("bridge", saved.groups.single().sessions.single().id)
+    }
+
+    @Test
+    fun accessDeniedInitialLoadSetsAccessDeniedPresentation() = runTest {
+        coEvery { historyRepository.getPracticeHistoryPage(null, null) } returns
+            Result.failure(HistoryReadException(HistoryReadFailure.ACCESS_DENIED))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        viewModel.retry()
+        val state = viewModel.uiState.first { it.presentation != HistoryPresentation.LOADING && !it.isRefreshing }
+        assertEquals(HistoryPresentation.ACCESS_DENIED, state.presentation)
+        assertEquals(HistoryReadFailure.ACCESS_DENIED, state.loadFailure)
+    }
+
+    @Test
+    fun networkFailureInitialLoadSetsLoadErrorPresentation() = runTest {
+        coEvery { historyRepository.getPracticeHistoryPage(null, null) } returns
+            Result.failure(HistoryReadException(HistoryReadFailure.NETWORK))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        viewModel.retry()
+        val state = viewModel.uiState.first { it.presentation != HistoryPresentation.LOADING && !it.isRefreshing }
+        assertEquals(HistoryPresentation.LOAD_ERROR, state.presentation)
+        assertEquals(HistoryReadFailure.NETWORK, state.loadFailure)
+    }
+
+    @Test
+    fun allUnreadablePageSetsAllUnreadablePresentationAndReusesTabCache() = runTest {
+        coEvery { historyRepository.getPracticeHistoryPage(null, null) } returns
+            Result.success(PracticeHistoryPage(attempts = emptyList(), unreadableCount = 3))
+        coEvery { historyRepository.getPracticeHistoryPage(PracticeType.TRAINING_UNIT, null) } returns
+            Result.success(PracticeHistoryPage(attempts = listOf(makeAttempt("u1", PracticeType.TRAINING_UNIT))))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        viewModel.retry()
+        val allState = viewModel.uiState.first { it.presentation == HistoryPresentation.ALL_UNREADABLE }
+        assertFalse(allState.hasPartialUnreadable)
+
+        viewModel.selectFilter("training_unit")
+        viewModel.uiState.first { it.selectedFilterId == "training_unit" && it.presentation == HistoryPresentation.POPULATED }
+        viewModel.selectFilter("all")
+        val cachedAll = viewModel.uiState.first { it.selectedFilterId == "all" && it.presentation == HistoryPresentation.ALL_UNREADABLE }
+        assertFalse(cachedAll.hasPartialUnreadable)
+        io.mockk.coVerify(exactly = 1) { historyRepository.getPracticeHistoryPage(null, null) }
+    }
+
+    @Test
+    fun partialUnreadablePageSetsPartialFlagAndPreservesFlagWhenSwitchingTabs() = runTest {
+        val cursor = PracticeHistoryCursor("user-1", null, 1L, 0, "first")
+        coEvery { historyRepository.getPracticeHistoryPage(null, null) } returns Result.success(
+            PracticeHistoryPage(attempts = listOf(makeAttempt("first", PracticeType.FREE_PRACTICE)), nextCursor = cursor, hasMore = true)
+        )
+        coEvery { historyRepository.getPracticeHistoryPage(null, cursor) } returns Result.success(
+            PracticeHistoryPage(attempts = listOf(makeAttempt("second", PracticeType.TRAINING_UNIT)), unreadableCount = 2)
+        )
+        coEvery { historyRepository.getPracticeHistoryPage(PracticeType.TRAINING_UNIT, null) } returns Result.success(
+            PracticeHistoryPage(attempts = listOf(makeAttempt("unit", PracticeType.TRAINING_UNIT)))
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        viewModel.retry()
+        viewModel.uiState.first { it.hasMore && !it.isRefreshing }
+        assertFalse(viewModel.uiState.value.hasPartialUnreadable)
+
+        viewModel.loadMore()
+        val partialState = viewModel.uiState.first { it.hasPartialUnreadable }
+        assertEquals(HistoryPresentation.POPULATED, partialState.presentation)
+        assertEquals(listOf("first", "second"), partialState.groups.flatMap { it.sessions }.map { it.id })
+
+        viewModel.selectFilter("training_unit")
+        val unitState = viewModel.uiState.first { it.selectedFilterId == "training_unit" && it.presentation == HistoryPresentation.POPULATED }
+        assertFalse(unitState.hasPartialUnreadable)
+
+        viewModel.selectFilter("all")
+        val restoredAll = viewModel.uiState.first { it.selectedFilterId == "all" && it.presentation == HistoryPresentation.POPULATED }
+        assertTrue(restoredAll.hasPartialUnreadable)
+    }
+
+    @Test
+    fun discardFlowSetsCancelsAndConfirmsPendingDiscard() = runTest {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        pendingFlow.value = listOf(pending("failed", PracticeType.FREE_PRACTICE, PracticeCompletionStatus.SAVE_FAILED))
+        viewModel.retry()
+        viewModel.uiState.first { it.pendingSessions.isNotEmpty() }
+
+        viewModel.requestDiscard("failed")
+        val discardState = viewModel.uiState.first { it.pendingDiscardId == "failed" }
+        assertEquals("failed", discardState.pendingDiscardId)
+        assertEquals("Pending failed", discardState.pendingDiscardTitle)
+
+        viewModel.cancelDiscard()
+        val cancelledState = viewModel.uiState.first { it.pendingDiscardId == null }
+        assertNull(cancelledState.pendingDiscardId)
+        assertNull(cancelledState.pendingDiscardTitle)
+
+        viewModel.requestDiscard("failed")
+        viewModel.uiState.first { it.pendingDiscardId == "failed" }
+        pendingFlow.value = listOf(pending("failed", PracticeType.FREE_PRACTICE, PracticeCompletionStatus.SAVING))
+        val autoRetryState = viewModel.uiState.first { it.pendingSessions.singleOrNull()?.status == PracticeCompletionStatus.SAVING }
+        assertNull(autoRetryState.pendingDiscardId)
+        assertNull(autoRetryState.pendingDiscardTitle)
+
+        pendingFlow.value = listOf(pending("failed", PracticeType.FREE_PRACTICE, PracticeCompletionStatus.SAVE_FAILED))
+        viewModel.uiState.first { it.pendingSessions.singleOrNull()?.status == PracticeCompletionStatus.SAVE_FAILED }
+        viewModel.requestDiscard("failed")
+        viewModel.uiState.first { it.pendingDiscardId == "failed" }
+        viewModel.confirmDiscard()
+        assertNull(viewModel.uiState.first { it.pendingDiscardId == null }.pendingDiscardId)
+        verify(exactly = 1) { completionRepository.discardCompletion("failed") }
     }
 
     private fun pending(id: String, type: PracticeType, status: PracticeCompletionStatus) = PendingPracticeCompletion(

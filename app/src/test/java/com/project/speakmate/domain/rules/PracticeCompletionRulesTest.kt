@@ -125,4 +125,25 @@ class PracticeCompletionRulesTest {
         assertEquals(failures.size, completions.map { it.attempt.feedbackSummary }.distinct().size)
     }
 
+    @Test
+    fun completionPreservesScenarioTitleForFreePracticeAndTraining() {
+        val training = PracticeCompletionRules.createCompletion(
+            ATTEMPT_ID,
+            PracticeCompletionTestFixtures.practice(),
+            null
+        )
+        assertEquals(PracticeCompletionTestFixtures.scenario.name, training.scenarioTitle)
+
+        val freeContext = CallActivityContext.FreePractice(
+            PracticeCompletionTestFixtures.scenario.copy(name = "Văn phòng")
+        )
+        val freePractice = PracticeCompletionRules.createCompletion(
+            ATTEMPT_ID,
+            PracticeCompletionTestFixtures.practice().copy(context = freeContext),
+            null
+        )
+        assertEquals("Văn phòng", freePractice.scenarioTitle)
+        assertNull(freePractice.training)
+    }
+
 }
