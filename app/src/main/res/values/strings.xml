@@ -350,20 +350,20 @@
     <string name="user_profile_load_error_description">Hãy thử tải lại hồ sơ.</string>
     <string name="profile_saved_vocabulary_description">Xem, tìm kiếm và quản lý các từ đã lưu.</string>
     <string name="saved_vocab_title">Từ vựng đã lưu</string>
-    <string name="saved_vocab_clear_search">Xóa nội dung tìm kiếm</string>
-    <string name="saved_vocab_search_placeholder">Tìm kiếm từ vựng…</string>
+    <string name="saved_vocab_clear_search">Xoá từ khoá</string>
+    <string name="saved_vocab_search_placeholder">Tìm từ đã lưu</string>
     <string name="saved_vocab_empty">Chưa có từ vựng nào được lưu.</string>
     <string name="profile_skills_heading">Hồ sơ kỹ năng nói</string>
     <string name="settings_header">Cài đặt</string>
     <string name="settings_application_heading">ỨNG DỤNG</string>
     <string name="settings_account_heading">TÀI KHOẢN</string>
-    <string name="settings_language">Ngôn ngữ / Language</string>
+    <string name="settings_language">Ngôn ngữ</string>
     <string name="settings_language_vietnamese">Tiếng Việt</string>
     <string name="settings_sign_out_failed">Không thể đăng xuất. Vui lòng thử lại.</string>
     <string name="settings_sign_out">Đăng xuất</string>
     <string name="settings_sign_out_description">Quay về màn hình đăng nhập</string>
     <string name="settings_sign_out_confirmation_title">Đăng xuất khỏi SpeakMate?</string>
-    <string name="settings_sign_out_confirmation_description">Bạn sẽ quay về màn hình đăng nhập Google. Tiến trình và từ vựng đã lưu trên máy chủ vẫn được giữ.</string>
+    <string name="settings_sign_out_confirmation_description">Bạn sẽ quay về màn hình đăng nhập Google. Tiến trình và từ vựng đã lưu vẫn được giữ.</string>
     <string name="settings_cancel_sign_out">Hủy</string>
     <string name="training_goal_number">Mục tiêu %1$d</string>
     <string name="training_progress_invalid">Tiến độ hiện tại không khớp với lộ trình. Hãy thử tải lại.</string>
@@ -707,7 +707,7 @@
     <string name="assessment_loading_title">Đang tải bài đánh giá</string>
     <string name="assessment_loading_description">Đang kiểm tra hồ sơ và nội dung bài học từ máy chủ. Bạn có thể quay lại trong lúc chờ.</string>
     <string name="settings_language_english">English</string>
-    <string name="language_header">Ngôn ngữ / Language</string>
+    <string name="language_header">Ngôn ngữ</string>
     <string name="language_content_notice">Ngôn ngữ áp dụng cho giao diện. Nội dung tình huống, nghĩa tiếng Việt và nhận xét AI giữ ngôn ngữ gốc nếu chưa có bản dịch. Cuộc gọi luyện nói luôn bằng tiếng Anh.</string>
     <string name="language_loading">Đang tải lựa chọn ngôn ngữ…</string>
     <string name="language_saving">Đang lưu ngôn ngữ…</string>
@@ -1025,4 +1025,68 @@
     <string name="training_completed_promote_caption">Làm bài đánh giá lại để mở lộ trình %1$s</string>
     <string name="training_goals_completed_summary_title">%1$d/%2$d mục tiêu đã hoàn thành</string>
     <string name="training_goals_completed_summary_subtitle">Xem tổng kết và các lựa chọn luyện tập</string>
+    <string name="profile_loading_title">Đang tải hồ sơ cá nhân</string>
+    <string name="profile_loading_description">Trình độ ước lượng, từ vựng đã lưu và hồ sơ kỹ năng nói sẽ xuất hiện ngay.</string>
+    <string name="profile_error_title">Chưa tải được hồ sơ</string>
+    <string name="profile_error_description">Kiểm tra kết nối rồi tải lại hồ sơ.</string>
+    <string name="profile_updating">Đang cập nhật hồ sơ…</string>
+    <string name="profile_speaking_profile_label">Hồ sơ nói</string>
+    <string name="profile_unassessed_title">Bạn chưa có trình độ</string>
+    <string name="profile_unassessed_prompt">Làm bài đánh giá nói để tìm lộ trình phù hợp</string>
+    <string name="profile_unassessed_cta">Làm bài đánh giá</string>
+    <string name="profile_assessed_description_with_date">Mức ước lượng phục vụ học tập, không phải chứng chỉ. Đánh giá gần nhất %1$s.</string>
+    <string name="profile_saved_vocabulary_counting">Từ vựng đã lưu · Đang đếm…</string>
+    <string name="profile_saved_vocabulary_unknown">Từ vựng đã lưu · Chưa rõ số từ</string>
+    <string name="profile_retry_count_words">Thử đếm lại</string>
+    <plurals name="profile_saved_vocabulary_count_words">
+        <item quantity="other">Từ vựng đã lưu · %1$d từ</item>
+    </plurals>
+    <string name="settings_privacy_policy">Chính sách quyền riêng tư</string>
+    <string name="settings_signing_out_title">Đang đăng xuất</string>
+    <string name="settings_sign_out_failed_title">Chưa đăng xuất được</string>
+    <string name="settings_sign_out_failed_description">Bạn vẫn đang đăng nhập tài khoản này.</string>
+    <string name="settings_sign_out_eyebrow">Cần xác nhận</string>
+    <string name="settings_pending_sessions_body">Đăng xuất sẽ xóa các phiên chờ trên máy. Phiên đã lưu vẫn còn trong tài khoản.</string>
+    <string name="settings_pending_unknown_title">Chưa rõ số phiên chưa lưu</string>
+    <string name="settings_pending_unknown_body">Có thể vẫn còn phiên chưa đồng bộ. Bạn có thể ở lại, mở Lịch sử để kiểm tra rồi đăng xuất sau.</string>
+    <string name="settings_pending_increased_title">Hiện có %1$d phiên chưa lưu</string>
+    <string name="settings_pending_increased_description">Số phiên chưa lưu vừa tăng từ %1$d lên %2$d. Hãy kiểm tra lại trước khi xác nhận bỏ các phiên này.</string>
+    <plurals name="settings_pending_sessions_title">
+        <item quantity="other">Còn %1$d phiên chưa lưu</item>
+    </plurals>
+    <string name="saved_vocab_not_found_title">Không tìm thấy “%1$s”</string>
+    <string name="saved_vocab_not_found_description">Thử từ khác hoặc xoá ô tìm kiếm để xem tất cả từ đã lưu.</string>
+    <string name="saved_vocab_clear_search_action">Xoá tìm kiếm</string>
+    <string name="saved_vocab_loading">Đang tải từ vựng đã lưu…</string>
+    <string name="saved_vocab_error_title">Không tải được từ vựng</string>
+    <string name="saved_vocab_error_description">Kiểm tra kết nối mạng rồi thử tải lại. Các từ đã lưu không bị mất.</string>
+    <string name="saved_vocab_unreadable_title">Không đọc được các từ đã lưu</string>
+    <string name="saved_vocab_unreadable_description">Tài khoản có bản ghi nhưng không có từ hợp lệ để hiển thị.</string>
+    <string name="saved_vocab_partial_unreadable">Một số từ chưa đọc được</string>
+    <string name="saved_vocab_empty_title">Chưa có từ nào</string>
+    <string name="saved_vocab_refreshing">Đang cập nhật · Giữ các từ đã tải</string>
+    <string name="saved_vocab_stale_title">Bộ từ chưa cập nhật</string>
+    <string name="saved_vocab_stale_description">Các từ đã tải vẫn có thể tra cứu.</string>
+    <string name="saved_vocab_retry_update">Thử cập nhật</string>
+    <plurals name="saved_vocab_newly_saved">
+        <item quantity="other">%1$d từ · Vừa lưu %2$s</item>
+    </plurals>
+    <string name="saved_vocab_deleting_single">Đang xóa %1$s…</string>
+    <plurals name="saved_vocab_deleting_multiple">
+        <item quantity="other">Đang xóa %1$d từ</item>
+    </plurals>
+    <plurals name="saved_vocab_delete_failed_count">
+        <item quantity="other">%1$d từ chưa xóa được</item>
+    </plurals>
+    <string name="saved_vocab_delete_item_failed_title">Chưa xóa được %1$s · %2$s</string>
+    <string name="saved_vocab_delete_item_failed_no_pos_title">Chưa xóa được %1$s</string>
+    <string name="saved_vocab_delete_item_failed_description">Từ này vẫn còn trong bộ từ của bạn.</string>
+    <string name="saved_vocab_audio_preparing">Chuẩn bị phát…</string>
+    <string name="saved_vocab_audio_playing">Đang phát âm…</string>
+    <string name="saved_vocab_audio_error">Chưa phát được</string>
+    <plurals name="saved_vocab_results_count_short">
+        <item quantity="other">%1$d kết quả</item>
+    </plurals>
+    <string name="saved_vocab_no_matches_compact">Không tìm thấy từ phù hợp.</string>
+    <string name="saved_vocab_delete_item_failed_search_description">Từ này vẫn còn trong kết quả tìm kiếm của bạn.</string>
 </resources>

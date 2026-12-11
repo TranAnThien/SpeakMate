@@ -47,6 +47,8 @@ fun SettingsRoute(onBack: () -> Unit, modifier: Modifier = Modifier, viewModel: 
         modifier = modifier,
         onChangeLanguage = viewModel::changeLanguage,
         onBackFromLanguage = viewModel::hideLanguageSelection,
-        onRetryLanguage = viewModel::retryLanguage
+        onRetryLanguage = viewModel::retryLanguage,
+        onRetrySaveLanguage = viewModel::retrySaveLanguage,
+        onRetrySignOut = viewModel::retrySignOut
     )
 }
