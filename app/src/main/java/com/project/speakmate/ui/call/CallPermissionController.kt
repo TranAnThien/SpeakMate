@@ -19,8 +19,6 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.project.speakmate.domain.model.CallActivityContext
-import com.project.speakmate.ui.call.state.MicrophonePermissionPresentation
 import com.project.speakmate.ui.call.state.CallPresentation
 import com.project.speakmate.utils.AppConstant
 
@@ -34,15 +32,9 @@ class CallPermissionController(
 )
 
 @Composable
-fun rememberCallPermissionController(
-    viewModel: CallViewModel,
-    activityContext: CallActivityContext,
-    shouldSavePractice: Boolean = true
-): CallPermissionController {
+fun rememberCallPermissionController(viewModel: CallViewModel): CallPermissionController {
     val contextState = rememberUpdatedState(LocalContext.current)
     val activityState = rememberUpdatedState(LocalActivity.current)
-    val activityContextState = rememberUpdatedState(activityContext)
-    val shouldSavePracticeState = rememberUpdatedState(shouldSavePractice)
     val permission = Manifest.permission.RECORD_AUDIO
     val isAwaitingSettingsState = rememberSaveable { mutableStateOf(false) }
     val isPermissionRequestInProgressState = rememberSaveable { mutableStateOf(false) }
@@ -63,16 +55,12 @@ fun rememberCallPermissionController(
 
     fun startWithPermission() {
         shouldOpenSettingsState.value = false
-        viewModel.startCall(context = activityContextState.value, shouldSavePractice = shouldSavePracticeState.value)
+        viewModel.startCall()
     }
 
     fun requestStart() {
         if (hasMicrophonePermission()) startWithPermission()
-        else
-            viewModel.showMicrophonePermission(
-                if (shouldOpenSettingsState.value) MicrophonePermissionPresentation.DENIED
-                else MicrophonePermissionPresentation.RATIONALE
-            )
+        else viewModel.showMicrophonePermission(isDenied = shouldOpenSettingsState.value)
     }
 
     fun dismissPermission() {
@@ -102,7 +90,7 @@ fun rememberCallPermissionController(
                         activityState.value?.let {
                             !ActivityCompat.shouldShowRequestPermissionRationale(it, permission)
                         } == true
-                    viewModel.showMicrophonePermission(MicrophonePermissionPresentation.DENIED)
+                    viewModel.showMicrophonePermission(isDenied = true)
                 }
             }
         }
@@ -131,7 +119,7 @@ fun rememberCallPermissionController(
                             permissionLauncher.launch(permission)
                         } catch (_: Exception) {
                             isPermissionRequestInProgressState.value = false
-                            viewModel.showMicrophonePermission(MicrophonePermissionPresentation.DENIED)
+                            viewModel.showMicrophonePermission(isDenied = true)
                         }
                     }
                 }

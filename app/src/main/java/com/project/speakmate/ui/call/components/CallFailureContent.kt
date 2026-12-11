@@ -4,24 +4,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.project.speakmate.R
+import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallFailure
+import com.project.speakmate.ui.call.state.CallActivityUiState
 import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.button.SecondaryButton
 import com.project.speakmate.utils.AppConstant
 
 @Composable
 fun CallFailureContent(
-    screenTitle: String,
+    activity: CallActivityUiState,
     failure: CallFailure?,
     hasCallStarted: Boolean,
     hasCompletionError: Boolean,
     onRetry: () -> Unit,
     onExit: () -> Unit,
-    modifier: Modifier = Modifier,
-    isUnitReplay: Boolean = false,
-    activityIndex: Int? = null,
-    goalNumber: Int? = null
+    modifier: Modifier = Modifier
 ) {
+    val isUnitReplay = activity.type == CallActivityType.TRAINING_UNIT && activity.isReplay
     val isUnitReplayConnectionFailure = isUnitReplay &&
         !hasCallStarted &&
         !hasCompletionError &&
@@ -52,7 +52,7 @@ fun CallFailureContent(
     val title = stringResource(titleRes)
     val description = stringResource(descriptionRes)
     val status = if (isUnitReplayConnectionFailure) {
-        rememberCallUnitReplayLabel(activityIndex = activityIndex, goalNumber = goalNumber)
+        rememberCallUnitReplayLabel(activityIndex = activity.index, goalNumber = activity.goalNumber)
     } else if (hasCompletionError) "" else when (failure) {
         CallFailure.CONFIGURATION -> stringResource(R.string.call_failure_configuration_status)
         CallFailure.TIMEOUT -> stringResource(R.string.call_failure_timeout_status)
@@ -61,8 +61,8 @@ fun CallFailureContent(
     }
     val canRetry = hasCompletionError ||
         failure != CallFailure.CONFIGURATION && failure != CallFailure.ACCESS && failure != CallFailure.MODEL
-    CallPermissionContent(
-        screenTitle = screenTitle,
+    CallStatusLayout(
+        screenTitle = activity.title,
         title = title,
         description = description,
         marker = AppConstant.CALL_MASCOT_ERROR_MARKER,

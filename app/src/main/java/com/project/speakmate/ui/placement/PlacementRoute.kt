@@ -13,7 +13,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.project.speakmate.domain.model.CallActivityContext
 import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.ui.call.CallRoute
-import com.project.speakmate.ui.placement.state.PlacementNavigation
 import com.project.speakmate.ui.placement.state.PlacementPhase
 
 @Composable
@@ -31,16 +30,13 @@ fun PlacementRoute(
     PlacementCallDestination(
         shouldShowCall = shouldShowCall,
         isCallDestination = isCallDestination,
-        pendingNavigation = state.pendingNavigation,
+        hasPendingNavigation = state.shouldNavigateHome,
         onChangeCallDestination = onChangeCallDestination
     )
-    LaunchedEffect(state.pendingNavigation, viewModel, lifecycleOwner) {
-        if (state.pendingNavigation != null) {
+    LaunchedEffect(state.shouldNavigateHome, viewModel, lifecycleOwner) {
+        if (state.shouldNavigateHome) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                when (viewModel.consumePendingNavigation()) {
-                    PlacementNavigation.HOME -> goHome()
-                    null -> Unit
-                }
+                if (viewModel.consumeNavigateHome()) goHome()
             }
         }
     }

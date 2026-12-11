@@ -73,12 +73,13 @@ class CallDictionaryTimingTest {
             completionRepository = completion
         )
         store.put("call", viewModel)
-        viewModel.startCall(CallActivityContext.FreePractice(Scenario(
+        viewModel.bindActivity(CallActivityContext.FreePractice(Scenario(
             scenarioId = "scenario",
             name = "Name",
             description = "Description",
             promptTemplate = "Prompt"
         )))
+        viewModel.startCall()
         sessions.value = CallSessionState(
             state = CallState.ACTIVE,
             transcript = listOf(TranscriptMessage(

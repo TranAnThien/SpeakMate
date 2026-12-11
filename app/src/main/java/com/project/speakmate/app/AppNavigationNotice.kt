@@ -1,7 +1,6 @@
 package com.project.speakmate.app
 
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,7 +15,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import com.project.speakmate.R
-import com.project.speakmate.ui.call.components.CallExitNoticeCard
+import com.project.speakmate.ui.call.components.CallNoticeHost
 import kotlinx.coroutines.launch
 
 class AppNavigationNotice(
@@ -67,7 +66,5 @@ fun rememberAppCallNotice(
 
 @Composable
 fun AppNavigationNoticeContent(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
-    SnackbarHost(hostState = hostState, modifier = modifier) { data ->
-        CallExitNoticeCard(data.visuals.message)
-    }
+    CallNoticeHost(hostState = hostState, modifier = modifier)
 }

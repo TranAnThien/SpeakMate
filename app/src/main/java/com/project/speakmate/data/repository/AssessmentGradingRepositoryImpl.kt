@@ -11,13 +11,12 @@ class AssessmentGradingRepositoryImpl @Inject constructor(
     private val manager: AssessmentGradingManager
 ) : AssessmentGradingRepository {
     override val gradingState = manager.gradingState
-    override suspend fun grade(evidence: AssessmentEvidence) = manager.grade(evidence)
     override suspend fun gradeCallResult(
         task: AssessmentTask,
         session: CallSessionState,
         userId: String,
         expiresAtMillis: Long
-    ) = grade(
+    ) = manager.grade(
         AssessmentEvidence.fromCallSession(
             targetLevel = task.targetLevel,
             communicativeGoal = task.communicativeGoal,

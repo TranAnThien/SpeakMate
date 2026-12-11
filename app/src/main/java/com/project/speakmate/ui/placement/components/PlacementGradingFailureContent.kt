@@ -12,14 +12,19 @@ import com.project.speakmate.ui.components.lottie.MascotAnimation
 
 @Composable
 fun PlacementGradingFailureContent(
+    headerTitle: String,
+    title: String,
+    description: String,
     onBack: () -> Unit,
     onRetryGrading: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isTimeLimitReached: Boolean = false
 ) {
     PlacementStateContent(
-        title = stringResource(R.string.assessment_retry_title),
-        description = stringResource(R.string.assessment_retry_description),
-        headerTitle = stringResource(R.string.placement_title),
+        title = title,
+        description = description,
+        headerTitle = headerTitle,
+        isTimeLimitReached = isTimeLimitReached,
         onBack = onBack,
         modifier = modifier,
         illustration = {

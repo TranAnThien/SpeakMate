@@ -8,6 +8,7 @@ import com.project.speakmate.app.AppRoute
 import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.AssessmentResult
 import com.project.speakmate.domain.model.ContentStatus
+import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.PracticeCompletion
 import com.project.speakmate.domain.model.PracticeCompletionState
 import com.project.speakmate.domain.model.TrainingActivity
@@ -16,7 +17,9 @@ import com.project.speakmate.domain.repository.PracticeCompletionRepository
 import com.project.speakmate.domain.repository.TrainingRepository
 import com.project.speakmate.domain.repository.UserRepository
 import com.project.speakmate.domain.rules.TrainingProgressRules
+import com.project.speakmate.ui.training.state.UnitResultNextStep
 import com.project.speakmate.ui.training.state.UnitResultUiState
+import com.project.speakmate.utils.extension.canRetrySave
 import com.project.speakmate.utils.extension.defaultEmpty
 import com.project.speakmate.utils.extension.defaultFalse
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -51,6 +54,7 @@ constructor(
             null
         }
     private val attemptId = route?.attemptId.defaultEmpty()
+    private val isReplay = route?.isReplay.defaultFalse()
     private val _uiState = MutableStateFlow(UnitResultUiState())
     val uiState: StateFlow<UnitResultUiState> = _uiState.asStateFlow()
     private var observationJob: Job? = null
@@ -110,11 +114,7 @@ constructor(
         observationJob?.cancel()
         countdownJob?.cancel()
         expiryJob?.cancel()
-        val initialState = UnitResultUiState(
-            isReplay = route?.isReplay.defaultFalse(),
-            title = route?.scenarioTitle.defaultEmpty(),
-            scenarioDescription = route?.scenarioDescription.defaultEmpty()
-        )
+        val initialState = UnitResultUiState(isReplay = isReplay)
         _uiState.update { initialState }
         observationJob = viewModelScope.launch {
             try {
@@ -143,21 +143,25 @@ constructor(
                         val preservedDetailVisible = _uiState.value.isDetailVisible
                         val wasExpired = _uiState.value.isEvidenceExpired
                         val expiredDuringAwaiting =
-                            TrainingResultMapper.isExpiredDuringAwaiting(
+                            isExpiredDuringAwaiting(
                                 previousState = previousState,
                                 currentState = state,
                                 wasExpired = wasExpired,
                                 hasAcknowledgedExpired = hasAcknowledgedExpired
                             )
+                        val awaitingRemainingMillis =
+                            if (state is PracticeCompletionState.AwaitingGrading) {
+                                state.expiresAtMillis - System.currentTimeMillis()
+                            } else {
+                                null
+                            }
                         _uiState.update {
                             when (state) {
                                 PracticeCompletionState.Grading -> initialState
                                 PracticeCompletionState.RetryingGrading ->
                                     initialState.copy(isRetryingGrading = true)
                                 is PracticeCompletionState.AwaitingGrading -> {
-                                    val remainingMillis =
-                                        TrainingResultMapper.getRemainingExpiryMillis(state, System.currentTimeMillis())
-                                    if (remainingMillis <= 0L && !hasAcknowledgedExpired) {
+                                    if (checkNotNull(awaitingRemainingMillis) <= 0L && !hasAcknowledgedExpired) {
                                         initialState.copy(
                                             isEvidenceExpired = true,
                                             insufficientReason = state.reason
@@ -188,27 +192,22 @@ constructor(
                                 )
                             }
                         }
-                        if (state is PracticeCompletionState.AwaitingGrading && !hasAcknowledgedExpired) {
-                            val remainingMillis =
-                                TrainingResultMapper.getRemainingExpiryMillis(state, System.currentTimeMillis())
-                            if (remainingMillis > 0L) {
-                                expiryJob = this@launch.launch {
-                                    delay(remainingMillis)
-                                    if (!hasAcknowledgedExpired) {
-                                        _uiState.update {
-                                            it.copy(isAwaitingGrading = false, isEvidenceExpired = true)
-                                        }
+                        if (awaitingRemainingMillis != null && awaitingRemainingMillis > 0L && !hasAcknowledgedExpired) {
+                            expiryJob = this@launch.launch {
+                                delay(awaitingRemainingMillis)
+                                if (!hasAcknowledgedExpired) {
+                                    _uiState.update {
+                                        it.copy(isAwaitingGrading = false, isEvidenceExpired = true)
                                     }
                                 }
                             }
                         }
-                        if (state is PracticeCompletionState.SaveFailed &&
-                            TrainingResultMapper.shouldStartRetryCountdown(state)) {
+                        if (state is PracticeCompletionState.SaveFailed && shouldStartRetryCountdown(state)) {
                             val targetMillis = checkNotNull(state.nextRetryAtEpochMillis)
                             countdownJob = this@launch.launch {
                                 while (true) {
                                     val remaining =
-                                        TrainingResultMapper.getRetryCountdownSeconds(
+                                        getRetryCountdownSeconds(
                                             targetEpochMillis = targetMillis,
                                             nowMillis = System.currentTimeMillis()
                                         )
@@ -221,23 +220,19 @@ constructor(
                                 }
                             }
                         }
-                        when (state) {
-                            is PracticeCompletionState.Saving -> readProgress(
-                                completion = state.completion,
+                        val completion =
+                            when (state) {
+                                is PracticeCompletionState.Saving -> state.completion
+                                is PracticeCompletionState.Saved -> state.completion
+                                is PracticeCompletionState.SaveFailed -> state.completion
+                                else -> null
+                            }
+                        if (completion != null) {
+                            readProgress(
+                                completion = completion,
                                 userId = userId,
-                                isSaved = false
+                                isSaved = state is PracticeCompletionState.Saved
                             )
-                            is PracticeCompletionState.Saved -> readProgress(
-                                completion = state.completion,
-                                userId = userId,
-                                isSaved = true
-                            )
-                            is PracticeCompletionState.SaveFailed -> readProgress(
-                                completion = state.completion,
-                                userId = userId,
-                                isSaved = false
-                            )
-                            else -> Unit
                         }
                     }
                 }
@@ -251,7 +246,6 @@ constructor(
 
     private suspend fun readProgress(completion: PracticeCompletion, userId: String, isSaved: Boolean) {
         if (completion.attempt.result != AssessmentResult.PASS) return
-        val isReplay = route?.isReplay.defaultFalse()
         if (isReplay && !isSaved) return
         if (isSaved) {
             _uiState.update { it.copy(progressReadError = false) }
@@ -284,7 +278,9 @@ constructor(
                     goalIndex = progress.currentGoalOrder
                 )
                 if (currentAssessmentStatus == ContentStatus.CURRENT) {
-                    _uiState.update { it.copy(currentGoalAssessmentTitle = currentGoal.title) }
+                    _uiState.update {
+                        it.copy(nextStep = UnitResultNextStep.ReplayCurrentGoalAssessment(currentGoal.title))
+                    }
                     return
                 }
                 val currentUnit = currentGoal.units.getOrNull(progress.currentUnitOrder) ?: return
@@ -297,8 +293,10 @@ constructor(
                 if (currentUnitStatus == ContentStatus.CURRENT) {
                     _uiState.update {
                         it.copy(
-                            currentUnitNumber = progress.currentUnitOrder + 1,
-                            currentUnitTitle = currentUnit.title
+                            nextStep = UnitResultNextStep.ReplayCurrentUnit(
+                                unitNumber = progress.currentUnitOrder + 1,
+                                unitTitle = currentUnit.title
+                            )
                         )
                     }
                 }
@@ -312,7 +310,12 @@ constructor(
                 )
                 if (assessmentStatus == ContentStatus.CURRENT) {
                     _uiState.update {
-                        it.copy(openedGoalAssessmentTitle = goal.title, completedUnitCount = goal.units.size)
+                        it.copy(
+                            nextStep = UnitResultNextStep.GoalAssessmentOpened(
+                                goalTitle = goal.title,
+                                completedUnitCount = goal.units.size
+                            )
+                        )
                     }
                 }
             } else {
@@ -327,9 +330,11 @@ constructor(
                 if (nextUnitStatus == ContentStatus.CURRENT) {
                     _uiState.update {
                         it.copy(
-                            openedUnitNumber = nextUnitIndex + 1,
-                            openedUnitTitle = nextUnit.title,
-                            openedUnitGoalTitle = goal.title
+                            nextStep = UnitResultNextStep.UnitOpened(
+                                unitNumber = nextUnitIndex + 1,
+                                unitTitle = nextUnit.title,
+                                goalTitle = goal.title
+                            )
                         )
                     }
                 }
@@ -348,14 +353,36 @@ constructor(
         val evaluated = completion.outcome as? AssessmentOutcome.Evaluated
         return UnitResultUiState(
             presentation = TrainingResultMapper.toUnitPresentation(completion.attempt),
-            isReplay = route?.isReplay.defaultFalse(),
+            isReplay = isReplay,
             insufficientReason = TrainingResultMapper.toInsufficientReason(completion),
-            title = completion.training?.scenario?.name.defaultEmpty().ifBlank { route?.scenarioTitle.defaultEmpty() },
-            scenarioDescription = completion.training?.scenario?.description.defaultEmpty()
-                .ifBlank { route?.scenarioDescription.defaultEmpty() },
             feedback = TrainingResultMapper.toFeedback(completion),
             requiredActions = TrainingResultMapper.toRequiredActions(completion),
             criteria = TrainingResultMapper.toCriteria(evaluated)
         )
     }
+
+    private fun isExpiredDuringAwaiting(
+        previousState: PracticeCompletionState?,
+        currentState: PracticeCompletionState,
+        wasExpired: Boolean,
+        hasAcknowledgedExpired: Boolean
+    ): Boolean {
+        if (hasAcknowledgedExpired || (!wasExpired && previousState !is PracticeCompletionState.AwaitingGrading)) {
+            return false
+        }
+        val completion =
+            when (currentState) {
+                is PracticeCompletionState.Saving -> currentState.completion
+                is PracticeCompletionState.Saved -> currentState.completion
+                else -> return false
+            }
+        return completion.outcome ==
+            AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
+    }
+
+    private fun shouldStartRetryCountdown(state: PracticeCompletionState.SaveFailed): Boolean =
+        !state.isSaving && state.nextRetryAtEpochMillis != null && state.reason.canRetrySave()
+
+    private fun getRetryCountdownSeconds(targetEpochMillis: Long, nowMillis: Long): Int? =
+        ((targetEpochMillis - nowMillis + 999L) / 1000L).toInt().takeIf { it > 0 }
 }

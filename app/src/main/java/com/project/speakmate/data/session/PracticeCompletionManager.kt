@@ -20,6 +20,7 @@ import com.project.speakmate.domain.repository.HistoryRepository
 import com.project.speakmate.domain.repository.SpeakingAssessmentRepository
 import com.project.speakmate.domain.rules.PracticeCompletionRules
 import com.project.speakmate.domain.rules.PracticeSaveRetryRules
+import com.project.speakmate.utils.AppConstant
 import com.project.speakmate.utils.extension.default
 import com.project.speakmate.utils.extension.defaultEmpty
 import java.time.Clock
@@ -179,32 +180,19 @@ constructor(
                     startedAtEpochMillis = requireNotNull(practice.session.startedAtEpochMillis),
                     status = PracticeCompletionStatus.GRADING
                 )
-            val session = practice.session.copy(transcript = practice.session.transcript.toList())
-            val context =
-                when (val current = practice.context) {
-                    is CallActivityContext.Training ->
-                        current.copy(
-                            activityScenario =
-                                current.activityScenario.copy(
-                                    requiredActions = current.activityScenario.requiredActions.toList()
-                                )
-                        )
-                    else -> current
-                }
-            val snapshot = practice.copy(session = session, context = context)
             val entry =
                 CompletionEntry(
                     userId = userId,
                     scope = entryScope,
                     summary = summary,
-                    practice = snapshot,
+                    practice = practice,
                     createdAtMillis = clock.millis()
                 )
             entries[attemptId] = entry
             publishPending()
             entry.expiryJob =
                 entry.scope.launch {
-                    delay(PracticeCompletionRules.AUDIO_RETENTION_MILLIS)
+                    delay(AppConstant.ASSESSMENT_RETENTION_MILLIS)
                     clearEntryAudio(entry)
                 }
             entry.scope.launch { grade(attemptId, entry) }
@@ -268,21 +256,30 @@ constructor(
     private suspend fun grade(attemptId: String, entry: CompletionEntry) {
         var retainAudio = false
         val flowType = PracticeCompletionRules.getPracticeType(entry.practice.context)
-        if (BuildConfig.DEBUG) {
-            Log.d(
-                GeminiConfig.GRADING_LOG_TAG,
-                "PracticeCompletionManager start flow=$flowType " +
-                    "transcriptTurns=${entry.practice.session.transcript.size}"
-            )
+        logGrading {
+            "PracticeCompletionManager start flow=$flowType " +
+                "transcriptTurns=${entry.practice.session.transcript.size}"
         }
         try {
-            check(ownedEntry(attemptId) === entry)
+            if (ownedEntry(attemptId) !== entry) return
             val isExpiredBefore = isExpired(entry)
-            val outcome = if (isExpiredBefore) audioUnavailable() else evaluate(entry, attemptId)
+            var evaluationFailure: Exception? = null
+            val outcome =
+                if (isExpiredBefore) {
+                    audioUnavailable()
+                } else {
+                    try {
+                        evaluate(entry, attemptId)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        evaluationFailure = failure
+                        AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.EVALUATION_FAILED)
+                    }
+                }
             currentCoroutineContext().ensureActive()
             if (ownedEntry(attemptId) !== entry) return
-            val expired =
-                isExpiredBefore || (entry.practice.context is CallActivityContext.Training && isExpired(entry))
+            val expired = isExpired(entry)
             val completedOutcome = if (expired) audioUnavailable() else outcome
             val completion =
                 PracticeCompletionRules.createCompletion(
@@ -291,12 +288,18 @@ constructor(
                     outcome = completedOutcome
                 )
             val normalized = completion.outcome
-            if (BuildConfig.DEBUG) {
-                Log.d(
-                    GeminiConfig.GRADING_LOG_TAG,
+            if (evaluationFailure != null) {
+                logGrading(isWarning = true) {
+                    "PracticeCompletionManager failed flow=$flowType " +
+                        "evaluateCalls=${entry.evaluateCallCount.get()} " +
+                        "exception=${evaluationFailure::class.java.name} " +
+                        "finalOutcome=$normalized"
+                }
+            } else {
+                logGrading {
                     "PracticeCompletionManager finished flow=$flowType " +
                         "evaluateCalls=${entry.evaluateCallCount.get()} finalOutcome=$normalized"
-                )
+                }
             }
             if (normalized is AssessmentOutcome.InsufficientEvidence &&
                 PracticeCompletionRules.canRetryGrading(normalized.reason) &&
@@ -305,26 +308,6 @@ constructor(
                 awaitGrading(attemptId = attemptId, entry = entry, reason = normalized.reason)
             } else {
                 save(attemptId = attemptId, entry = entry, completion = completion)
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            if (BuildConfig.DEBUG) {
-                Log.w(
-                    GeminiConfig.GRADING_LOG_TAG,
-                    "PracticeCompletionManager failed flow=$flowType " +
-                        "evaluateCalls=${entry.evaluateCallCount.get()} " +
-                        "exception=${failure::class.java.name} " +
-                        "finalOutcome=${InsufficientEvidenceReason.EVALUATION_FAILED}"
-                )
-            }
-            if (ownedEntry(attemptId) === entry) {
-                retainAudio = true
-                awaitGrading(
-                    attemptId = attemptId,
-                    entry = entry,
-                    reason = InsufficientEvidenceReason.EVALUATION_FAILED
-                )
             }
         } finally {
             if (!retainAudio) clearEntryAudio(entry)
@@ -335,16 +318,16 @@ constructor(
         entry.state.value =
             PracticeCompletionState.AwaitingGrading(
                 reason,
-                entry.createdAtMillis + PracticeCompletionRules.AUDIO_RETENTION_MILLIS
+                entry.createdAtMillis + AppConstant.ASSESSMENT_RETENTION_MILLIS
             )
         publishPending()
         entry.expiryJob?.cancel()
         entry.expiryJob =
             entry.scope.launch {
                 delay(
-                    (entry.createdAtMillis + PracticeCompletionRules.AUDIO_RETENTION_MILLIS - clock.millis()).coerceIn(
+                    (entry.createdAtMillis + AppConstant.ASSESSMENT_RETENTION_MILLIS - clock.millis()).coerceIn(
                         0L,
-                        PracticeCompletionRules.AUDIO_RETENTION_MILLIS
+                        AppConstant.ASSESSMENT_RETENTION_MILLIS
                     )
                 )
                 if (ownedEntry(attemptId) !== entry) return@launch
@@ -399,6 +382,12 @@ constructor(
     private fun isExpired(entry: CompletionEntry): Boolean =
         PracticeCompletionRules.isEvidenceExpired(entry.createdAtMillis, clock.millis())
 
+    private inline fun logGrading(isWarning: Boolean = false, message: () -> String) {
+        if (!BuildConfig.DEBUG) return
+        if (isWarning) Log.w(GeminiConfig.GRADING_LOG_TAG, message())
+        else Log.d(GeminiConfig.GRADING_LOG_TAG, message())
+    }
+
     private fun audioUnavailable(): AssessmentOutcome =
         AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
 
@@ -411,24 +400,18 @@ constructor(
     private suspend fun evaluate(entry: CompletionEntry, attemptId: String): AssessmentOutcome? {
         val practice = entry.practice
         val training = (practice.context as? CallActivityContext.Training)?.activityScenario ?: return null
-        return try {
-            entry.evaluateCallCount.incrementAndGet()
-            assessmentRepository.evaluate(
-                AssessmentEvidence.fromCallSession(
-                    targetLevel = training.targetLevel,
-                    communicativeGoal = training.communicativeGoal,
-                    session = practice.session,
-                    userId = entry.userId,
-                    expiresAtMillis = entry.createdAtMillis + PracticeCompletionRules.AUDIO_RETENTION_MILLIS,
-                    requiredActions = training.requiredActions.toList(),
-                    transcript = PracticeCompletionRules.getFinalTranscripts(practice.session.transcript)
-                )
+        entry.evaluateCallCount.incrementAndGet()
+        return assessmentRepository.evaluate(
+            AssessmentEvidence.fromCallSession(
+                targetLevel = training.targetLevel,
+                communicativeGoal = training.communicativeGoal,
+                session = practice.session,
+                userId = entry.userId,
+                expiresAtMillis = entry.createdAtMillis + AppConstant.ASSESSMENT_RETENTION_MILLIS,
+                requiredActions = training.requiredActions,
+                transcript = PracticeCompletionRules.getFinalTranscripts(practice.session.transcript)
             )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.EVALUATION_FAILED)
-        }
+        )
     }
 
     private suspend fun save(attemptId: String, entry: CompletionEntry, completion: PracticeCompletion) {

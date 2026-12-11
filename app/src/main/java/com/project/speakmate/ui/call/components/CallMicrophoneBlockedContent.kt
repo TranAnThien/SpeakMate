@@ -18,7 +18,7 @@ fun CallMicrophoneBlockedContent(
     onEndCall: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    CallPermissionContent(
+    CallStatusLayout(
         screenTitle = title,
         title = stringResource(R.string.call_microphone_blocked_title),
         description = stringResource(

@@ -6,14 +6,12 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import com.project.speakmate.data.audio.AssessmentAudioFileProvider
 import com.project.speakmate.data.audio.AudioSessionManager
-import com.project.speakmate.data.audio.PlaybackProgress
 import com.project.speakmate.data.audio.PronunciationPlayer
 import com.project.speakmate.data.remote.ai.GeminiLiveClient
 import com.project.speakmate.data.remote.ai.GeminiLiveEvent
 import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallFailure
 import com.project.speakmate.domain.model.CallOutcome
-import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.utils.AppConstant
 import com.project.speakmate.utils.extension.default
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -42,19 +40,19 @@ class CallSessionMediaAdapter @Inject constructor(
 
     override fun finishAssessmentRecording(outcome: CallOutcome) = assessmentRecording.finishAssessmentRecording(outcome)
 
-    override fun isMicrophoneSilenced(): Boolean = audio?.isMicrophoneBlocked != false
+    override fun isMicrophoneSilenced(): Boolean = audio?.isMicrophoneSilenced != false
 
     override fun hasMicrophonePermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    override fun connect(scenario: Scenario, onEvent: (GeminiLiveEvent) -> Unit, onFailure: (CallFailure) -> Unit) {
+    override fun connect(systemPrompt: String, onEvent: (GeminiLiveEvent) -> Unit, onFailure: (CallFailure) -> Unit) {
         val client = GeminiLiveClient(httpClient, apiKey, onEvent, onFailure)
         transport = client
-        client.connect(scenario)
+        client.connect(systemPrompt)
     }
 
     override fun reconnect(
-        scenario: Scenario,
+        systemPrompt: String,
         resumptionHandle: String,
         onEvent: (GeminiLiveEvent) -> Unit,
         onFailure: (CallFailure) -> Unit
@@ -62,7 +60,7 @@ class CallSessionMediaAdapter @Inject constructor(
         transport?.close()
         val client = GeminiLiveClient(httpClient, apiKey, onEvent, onFailure)
         transport = client
-        client.connect(scenario, resumptionHandle)
+        client.connect(systemPrompt, resumptionHandle)
     }
 
     override fun getConnectionFailure(): CallFailure? {
@@ -112,7 +110,7 @@ class CallSessionMediaAdapter @Inject constructor(
         pronunciation?.stop()
     }
 
-    override fun clearPlayback(): PlaybackProgress = audio?.clearPlayback().default(PlaybackProgress(0L, 0L))
+    override fun clearPlayback(): Float = audio?.clearPlayback().default(0f)
 
     override fun enableUplink(scope: CoroutineScope, isMediaCurrent: () -> Boolean) {
         if (!isMediaCurrent()) return

@@ -20,7 +20,7 @@ fun UnitCallRoute(
     unitId: String,
     isRetry: Boolean,
     onBack: () -> Unit,
-    onCompleted: (String, Boolean, String, String) -> Unit,
+    onCompleted: (String, Boolean) -> Unit,
     onCallCancelled: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: UnitPreparationViewModel = hiltViewModel()
@@ -48,15 +48,8 @@ fun UnitCallRoute(
         )
     } else {
         val isReplay = state.activeCallIsReplay
-        val onPracticeCompleted = remember(onCompleted, isReplay, callActivity.scenario) {
-            { attemptId: String ->
-                onCompleted(
-                    attemptId,
-                    isReplay,
-                    callActivity.scenario.name,
-                    callActivity.scenario.description
-                )
-            }
+        val onPracticeCompleted = remember(onCompleted, isReplay) {
+            { attemptId: String -> onCompleted(attemptId, isReplay) }
         }
         CallRoute(
             activityContext =

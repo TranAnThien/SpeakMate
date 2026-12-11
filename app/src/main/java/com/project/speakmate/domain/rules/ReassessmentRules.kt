@@ -11,11 +11,19 @@ import com.project.speakmate.domain.model.ReassessmentTransition.EligibilityReas
 import com.project.speakmate.domain.model.ReassessmentTransition.StopReason
 import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.domain.model.User
+import com.project.speakmate.utils.AppConstant
 import kotlin.random.Random
 
 object ReassessmentRules {
     fun getEvidenceExpiryMillis(startedAtMillis: Long): Long =
-        startedAtMillis + PracticeCompletionRules.AUDIO_RETENTION_MILLIS
+        startedAtMillis + AppConstant.ASSESSMENT_RETENTION_MILLIS
+
+    fun isExpired(startedAtMillis: Long, nowMillis: Long): Boolean =
+        PracticeCompletionRules.isEvidenceExpired(createdAtMillis = startedAtMillis, nowMillis = nowMillis)
+
+    fun getResultDelayMillis(startedAtMillis: Long, nowMillis: Long): Long =
+        if (isExpired(startedAtMillis, nowMillis)) 0L
+        else (getEvidenceExpiryMillis(startedAtMillis) - nowMillis).coerceAtLeast(0L)
 
     fun canSaveResult(
         profile: User,
@@ -27,12 +35,10 @@ object ReassessmentRules {
             level = result.newLevel,
             assessedAtMillis = result.lastAssessedAtMillis,
             criteria = result.latestAssessmentCriteria
-        ) || (profile.level == currentLevel && canStart(profile))
-
-    fun canStart(user: User): Boolean = user.canStartReassessment()
+        ) || (profile.level == currentLevel && profile.canStartReassessment())
 
     fun start(user: User, tasks: List<AssessmentTask>, random: Random): ReassessmentTransition {
-        if (!canStart(user)) {
+        if (!user.canStartReassessment()) {
             val reason = when (user.level) {
                 SpeakingLevel.NOT_ASSESSED -> EligibilityReason.LEVEL_NOT_ASSESSED
                 SpeakingLevel.B2 -> EligibilityReason.HIGHEST_LEVEL
@@ -83,11 +89,10 @@ object ReassessmentRules {
         state.currentLevel.getNextLevel() == state.nextLevel &&
             (state.nextProbe == null || state.currentConfirmation != null)
 
-    private fun isTaskForStep(state: ReassessmentState, task: AssessmentTask): Boolean = when (state.step) {
-        ReassessmentStep.CURRENT_CONFIRMATION -> task.targetLevel == state.currentLevel
-        ReassessmentStep.NEXT_PROBE -> task.targetLevel == state.nextLevel
-        ReassessmentStep.NEXT_CONFIRMATION ->
-            task.targetLevel == state.nextLevel && task.scenarioId != state.nextProbe?.scenarioId
+    private fun isTaskForStep(state: ReassessmentState, task: AssessmentTask): Boolean {
+        val expectedLevel = if (state.step.isNextLevel) state.nextLevel else state.currentLevel
+        return task.targetLevel == expectedLevel &&
+            (state.step != ReassessmentStep.NEXT_CONFIRMATION || task.scenarioId != state.nextProbe?.scenarioId)
     }
 
     private fun retry(state: ReassessmentState, reason: InsufficientEvidenceReason): ReassessmentTransition {

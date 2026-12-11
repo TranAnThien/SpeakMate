@@ -15,6 +15,7 @@ import com.project.speakmate.test.FakeTrainingRepository
 import com.project.speakmate.test.FakeUserRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.test.SavedStateHandleRule
+import com.project.speakmate.ui.training.state.UnitResultNextStep
 import com.project.speakmate.ui.training.state.UnitResultPresentation
 import com.project.speakmate.ui.training.state.UnitResultUiState
 import kotlinx.coroutines.CancellationException
@@ -25,6 +26,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -79,8 +81,6 @@ class UnitResultReplayViewModelTest(private val stage: TrainingStage) {
         assertTrue(state.isReplay)
         assertTrue(state.isSaved)
         assertExpectedCurrentActivity(state)
-        assertTrue(state.openedUnitTitle.isEmpty())
-        assertTrue(state.openedGoalAssessmentTitle.isEmpty())
         assertEquals(listOf(true), training.serverRequests)
         assertEquals(listOf(true), users.getUserServerRequests)
         assertEquals(0, users.saveCalls)
@@ -109,8 +109,7 @@ class UnitResultReplayViewModelTest(private val stage: TrainingStage) {
         completion.state.value = PracticeCompletionState.Saved(graded)
         val viewModel = createViewModel()
         assertTrue(viewModel.uiState.value.isSaved)
-        assertEquals(0, viewModel.uiState.value.currentUnitNumber)
-        assertTrue(currentTitle(viewModel.uiState.value).isEmpty())
+        assertNull(viewModel.uiState.value.nextStep)
         profileGate.complete(Unit)
         runCurrent()
         assertExpectedCurrentActivity(viewModel.uiState.value)
@@ -161,10 +160,16 @@ class UnitResultReplayViewModelTest(private val stage: TrainingStage) {
             val state = createViewModel().uiState.value
             assertTrue(state.isSaved)
             assertTrue(currentTitle(state).isEmpty())
-            assertTrue(state.openedGoalAssessmentTitle.isEmpty())
-            if (stage == TrainingStage.UNIT) assertEquals(0, state.currentUnitNumber)
+            assertFalse(state.nextStep is UnitResultNextStep.GoalAssessmentOpened)
+            if (stage == TrainingStage.UNIT) assertFalse(state.nextStep is UnitResultNextStep.ReplayCurrentUnit)
             if (stage == TrainingStage.GOAL_ASSESSMENT && otherStage == TrainingStage.UNIT) {
-                assertEquals(training.path.goals[0].units.last().title, state.currentUnitTitle)
+                assertEquals(
+                    UnitResultNextStep.ReplayCurrentUnit(
+                        unitNumber = UnitResultTestFixtures.LAST_UNIT_INDEX + 1,
+                        unitTitle = training.path.goals[0].units.last().title
+                    ),
+                    state.nextStep
+                )
             }
         }
     }
@@ -183,8 +188,7 @@ class UnitResultReplayViewModelTest(private val stage: TrainingStage) {
             val state = createViewModel().uiState.value
             assertTrue(state.isSaved)
             assertFalse(state.isUnavailable)
-            assertEquals(0, state.currentUnitNumber)
-            assertTrue(currentTitle(state).isEmpty())
+            assertNull(state.nextStep)
         }
     }
 
@@ -195,21 +199,26 @@ class UnitResultReplayViewModelTest(private val stage: TrainingStage) {
             users.setUser(UnitResultTestFixtures.user(progress.copy(currentUnitOrder = 0)))
             val sameUnitState = createViewModel().uiState.value
             assertTrue(sameUnitState.isSaved)
-            assertEquals(0, sameUnitState.currentUnitNumber)
-            assertTrue(sameUnitState.currentUnitTitle.isEmpty())
+            assertNull(sameUnitState.nextStep)
 
             users.setUser(
                 UnitResultTestFixtures.user(progress.copy(currentUnitOrder = UnitResultTestFixtures.LAST_UNIT_INDEX))
             )
             val laterUnitState = createViewModel().uiState.value
-            assertEquals(UnitResultTestFixtures.LAST_UNIT_INDEX + 1, laterUnitState.currentUnitNumber)
-            assertEquals(training.path.goals[0].units.last().title, laterUnitState.currentUnitTitle)
+            assertEquals(
+                UnitResultNextStep.ReplayCurrentUnit(
+                    unitNumber = UnitResultTestFixtures.LAST_UNIT_INDEX + 1,
+                    unitTitle = training.path.goals[0].units.last().title
+                ),
+                laterUnitState.nextStep
+            )
         } else {
             users.setUser(UnitResultTestFixtures.user(progress.copy(currentGoalOrder = 1, currentUnitOrder = 0)))
             val state = createViewModel().uiState.value
-            assertEquals(training.path.goals[1].title, state.currentGoalAssessmentTitle)
-            assertTrue(state.currentUnitTitle.isEmpty())
-            assertTrue(state.openedGoalAssessmentTitle.isEmpty())
+            assertEquals(
+                UnitResultNextStep.ReplayCurrentGoalAssessment(training.path.goals[1].title),
+                state.nextStep
+            )
         }
     }
 
@@ -256,8 +265,7 @@ class UnitResultReplayViewModelTest(private val stage: TrainingStage) {
         completion.state.value = PracticeCompletionState.Grading
         runCurrent()
         assertEquals(UnitResultPresentation.PROCESSING, viewModel.uiState.value.presentation)
-        assertEquals(0, viewModel.uiState.value.currentUnitNumber)
-        assertTrue(currentTitle(viewModel.uiState.value).isEmpty())
+        assertNull(viewModel.uiState.value.nextStep)
         assertTrue(viewModel.uiState.value.isReplay)
 
         completion.state.value = PracticeCompletionState.Saved(graded)
@@ -350,17 +358,26 @@ class UnitResultReplayViewModelTest(private val stage: TrainingStage) {
     }
 
     private fun currentTitle(state: UnitResultUiState): String =
-        if (stage == TrainingStage.UNIT) state.currentUnitTitle else state.currentGoalAssessmentTitle
+        if (stage == TrainingStage.UNIT) {
+            (state.nextStep as? UnitResultNextStep.ReplayCurrentUnit)?.unitTitle.orEmpty()
+        } else {
+            (state.nextStep as? UnitResultNextStep.ReplayCurrentGoalAssessment)?.goalTitle.orEmpty()
+        }
 
     private fun assertExpectedCurrentActivity(state: UnitResultUiState) {
         if (stage == TrainingStage.UNIT) {
-            assertEquals(CURRENT_UNIT_NUMBER, state.currentUnitNumber)
-            assertEquals(training.path.goals[0].units[CURRENT_UNIT_INDEX].title, state.currentUnitTitle)
-            assertTrue(state.currentGoalAssessmentTitle.isEmpty())
+            assertEquals(
+                UnitResultNextStep.ReplayCurrentUnit(
+                    unitNumber = CURRENT_UNIT_NUMBER,
+                    unitTitle = training.path.goals[0].units[CURRENT_UNIT_INDEX].title
+                ),
+                state.nextStep
+            )
         } else {
-            assertEquals(training.path.goals[0].title, state.currentGoalAssessmentTitle)
-            assertEquals(0, state.currentUnitNumber)
-            assertTrue(state.currentUnitTitle.isEmpty())
+            assertEquals(
+                UnitResultNextStep.ReplayCurrentGoalAssessment(training.path.goals[0].title),
+                state.nextStep
+            )
         }
     }
 

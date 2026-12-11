@@ -20,7 +20,7 @@ import org.junit.After
 
 class GeminiAssessmentClientTest {
     companion object {
-        private const val MAX_REQUEST_BYTES = 20_000_000
+        private const val MAX_REQUEST_BYTES = 100_000_000
         private const val WAIT_SECONDS = 5L
         private const val MAX_SINGLE_KEY_ATTEMPTS = 5
         private val NO_RETRY_DELAYS_MILLIS = listOf(0L)
@@ -116,27 +116,13 @@ class GeminiAssessmentClientTest {
     }
 
     @Test
-    fun audioTooLargeForInlineRequestIsUploadedThenDeleted() = runBlocking {
+    fun audioTooLargeForInlineRequestIsRejectedBeforeAnyCall() {
         val fake = FakeAssessmentInterceptor()
-        createClient(fake).evaluate(AssessmentTestFixtures.getEvidence(), ByteArray(MAX_REQUEST_BYTES))
-        val audio = JSONObject(checkNotNull(fake.requestJson)).getJSONArray("input").getJSONObject(1)
-        assertEquals(1, fake.calls.get())
-        assertEquals(1, fake.fileUploads.get())
-        assertEquals(MAX_REQUEST_BYTES.toLong(), fake.uploadedFileBytes)
-        assertEquals(1, fake.fileDeletes.get())
-        assertTrue(audio.has("uri"))
-        assertFalse(audio.has("data"))
-    }
-
-    @Test
-    fun uploadedAudioIsReusedAcrossRetriesAndDeletedAfterFailure() {
-        val fake = FakeAssessmentInterceptor().also { it.statusCodes = listOf(503) }
-        assertThrows(IOException::class.java) {
-            runBlocking { createClient(fake).evaluate(AssessmentTestFixtures.getEvidence(), ByteArray(MAX_REQUEST_BYTES)) }
+        val oversizedAudio = ByteArray(MAX_REQUEST_BYTES / 4 * 3 + 1)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { createClient(fake).evaluate(AssessmentTestFixtures.getEvidence(), oversizedAudio) }
         }
-        assertEquals(MAX_SINGLE_KEY_ATTEMPTS, fake.calls.get())
-        assertEquals(1, fake.fileUploads.get())
-        assertEquals(1, fake.fileDeletes.get())
+        assertEquals(0, fake.calls.get())
     }
 
     @Test

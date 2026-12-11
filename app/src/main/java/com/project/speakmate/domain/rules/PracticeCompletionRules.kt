@@ -16,7 +16,6 @@ import com.project.speakmate.utils.extension.default
 import java.util.Date
 
 object PracticeCompletionRules {
-    const val AUDIO_RETENTION_MILLIS = AppConstant.ASSESSMENT_RETENTION_MILLIS
     const val MESSAGE_ID_PREFIX = "message_"
     private const val AUDIO_UNAVAILABLE_FEEDBACK = "Audio evidence is unavailable or expired."
     private const val UNASSESSED_FEEDBACK = "Session saved without an assessment."
@@ -29,7 +28,8 @@ object PracticeCompletionRules {
         reason == InsufficientEvidenceReason.EVALUATION_FAILED || reason == InsufficientEvidenceReason.EVALUATION_INVALID
 
     fun isEvidenceExpired(createdAtMillis: Long, nowMillis: Long): Boolean =
-        nowMillis < createdAtMillis || nowMillis.toULong() - createdAtMillis.toULong() >= AUDIO_RETENTION_MILLIS.toULong()
+        nowMillis < createdAtMillis ||
+            nowMillis.toULong() - createdAtMillis.toULong() >= AppConstant.ASSESSMENT_RETENTION_MILLIS.toULong()
 
     fun canComplete(practice: CompletedPractice): Boolean {
         val session = practice.session

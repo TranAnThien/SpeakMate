@@ -49,16 +49,18 @@ class CallUiMapperTest {
                 pronunciationText = WORD
             )
             val dictionary = requireNotNull(
-                CallUiMapper.applySession(state = state, session = session, isCallOpen = true).dictionary
+                CallUiMapper.applySession(state = state, session = session).dictionary
             )
             assertEquals(pronunciation, dictionary.pronunciation)
 
             val other = session.copy(pronunciationText = OTHER_WORD)
             val otherDictionary = requireNotNull(
-                CallUiMapper.applySession(state = state, session = other, isCallOpen = true).dictionary
+                CallUiMapper.applySession(state = state, session = other).dictionary
             )
             assertEquals(PronunciationState.IDLE, otherDictionary.pronunciation)
-            assertNull(CallUiMapper.applySession(state = state, session = session, isCallOpen = false).dictionary)
+            assertNull(
+                CallUiMapper.applySession(state = state, session = session.copy(state = CallState.ENDED)).dictionary
+            )
         }
     }
 
@@ -71,7 +73,7 @@ class CallUiMapperTest {
             activeDialog = CallDialog.EndConfirmation
         )
         val closed = CallSessionState(state = CallState.ENDED, isClosed = true)
-        val result = CallUiMapper.applySession(state = state, session = closed, isCallOpen = false)
+        val result = CallUiMapper.applySession(state = state, session = closed)
 
         assertFalse(result.isTranscriptVisible)
         assertNull(result.dictionary)
@@ -80,8 +82,7 @@ class CallUiMapperTest {
         assertFalse(
             CallUiMapper.applySession(
                 state = state.copy(hasConsumedExit = true),
-                session = closed,
-                isCallOpen = false
+                session = closed
             ).isExitReady
         )
     }
@@ -96,7 +97,7 @@ class CallUiMapperTest {
             activeDialog = CallDialog.Title
         )
         val latest = previous.copy(isClosed = true)
-        val result = CallUiMapper.applySession(state = state, session = latest, isCallOpen = false)
+        val result = CallUiMapper.applySession(state = state, session = latest)
 
         assertEquals(CallPresentation.FAILED, result.presentation)
         assertFalse(result.isFinishedSessionReady)

@@ -22,10 +22,10 @@ import com.project.speakmate.domain.model.PracticeSaveFailure
 import com.project.speakmate.ui.components.assessment.practiceSaveFailureText
 import com.project.speakmate.ui.components.lottie.AnimatedMascot
 import com.project.speakmate.ui.components.lottie.MascotAnimation
+import com.project.speakmate.ui.components.state.ProcessingStatusRow
 import com.project.speakmate.ui.components.state.SpeakMateLoadingIndicator
 import com.project.speakmate.ui.components.state.StatusContent
 import com.project.speakmate.ui.components.text.CaptionText
-import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.practice.state.PracticeSummaryPresentation
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.theme.DesignTypography
@@ -107,18 +107,12 @@ fun PracticeSummaryStatus(
                 marker = if (isSaving) AppConstant.CALL_MASCOT_IDLE_MARKER else null
             )
             if (isFinalizing || isSaving) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SpeakMateLoadingIndicator(size = 16.dp, strokeWidth = 1.dp)
-                    DetailText(
-                        text = stringResource(
-                            if (isFinalizing) R.string.practice_summary_finalizing_status
-                            else R.string.practice_summary_saving_status
-                        )
+                ProcessingStatusRow(
+                    text = stringResource(
+                        if (isFinalizing) R.string.practice_summary_finalizing_status
+                        else R.string.practice_summary_saving_status
                     )
-                }
+                )
             }
             if (isAccessDenied) PracticeSummaryAccessDeniedStatus()
         }

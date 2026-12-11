@@ -26,7 +26,7 @@ class CallRepositoryImplTest {
             manager.setForeground(true)
             CallRepositoryImpl(manager).startCall(CallActivityContext.Assessment(scenario, CallActivityType.INITIAL_PLACEMENT, "Ask for a medium latte"))
             runCurrent()
-            val prompt = checkNotNull(media.connectedScenario).promptTemplate
+            val prompt = checkNotNull(media.connectedPrompt)
             assertTrue(prompt.startsWith("${scenario.name}\n${scenario.description}\nActivity: Initial Placement.\n${scenario.promptTemplate}\n"))
             assertTrue(prompt.contains("Ask for a medium latte"))
             assertTrue(prompt.contains("Do not correct the learner"))
@@ -45,7 +45,7 @@ class CallRepositoryImplTest {
             manager.setForeground(true)
             CallRepositoryImpl(manager).startCall(CallActivityContext.FreePractice(scenario))
             runCurrent()
-            val prompt = checkNotNull(media.connectedScenario).promptTemplate
+            val prompt = checkNotNull(media.connectedPrompt)
             assertEquals(
                 "${scenario.name}\n${scenario.description}\nActivity: Free Practice.\n${scenario.promptTemplate}",
                 prompt

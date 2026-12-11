@@ -22,7 +22,6 @@ import com.project.speakmate.domain.repository.PlacementCheckpointRepository
 import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.domain.repository.UserRepository
 import com.project.speakmate.domain.rules.PlacementRules
-import com.project.speakmate.ui.placement.state.PlacementNavigation
 import com.project.speakmate.ui.placement.state.PlacementDialog
 import com.project.speakmate.ui.placement.state.PlacementPhase
 import com.project.speakmate.ui.placement.state.PlacementUiState
@@ -117,24 +116,30 @@ constructor(
     private suspend fun loadAssessment(uid: String) {
         ensureOwner(uid)
         val saved = checkpointRepository.getCheckpoint(uid)
-        val restored = PlacementRestoreMapper.restore(saved, clock.millis())
-        if (restored.shouldClearCheckpoint) {
+        val isExpired = saved != null && PlacementRules.isExpired(saved, clock.millis())
+        val restored = saved.takeUnless { isExpired }
+        val phase =
+            when {
+                restored == null -> PlacementPhase.INTRODUCTION
+                restored.pendingResult != null -> PlacementPhase.RESULT
+                else -> PlacementPhase.RESUME_PROMPT
+            }
+        if (isExpired) {
             checkpointRepository.clearCheckpoint(uid)
         }
         if (!requireStartableProfile(uid = uid, shouldClearCheckpoint = true)) return
-        checkpoint = restored.checkpoint
+        checkpoint = restored
         _uiState.update {
             it.copy(
-                phase = restored.phase,
-                result = restored.checkpoint?.pendingResult,
-                activeDialog = restored.checkpoint?.takeIf {
-                    restored.phase == PlacementPhase.RESUME_PROMPT
+                phase = phase,
+                result = restored?.pendingResult,
+                activeDialog = restored?.takeIf {
+                    phase == PlacementPhase.RESUME_PROMPT
                 }?.let { PlacementDialog.Resume(it.step) },
-                recoveryProblem =
-                    if (restored.shouldClearCheckpoint) PracticeRecoveryReason.ASSESSMENT_EXPIRED else null
+                recoveryProblem = if (isExpired) PracticeRecoveryReason.ASSESSMENT_EXPIRED else null
             )
         }
-        if (restored.phase == PlacementPhase.RESULT) saveResult()
+        if (phase == PlacementPhase.RESULT) saveResult()
     }
 
     fun start() {
@@ -246,10 +251,11 @@ constructor(
         val state = _uiState.value
         val task = state.currentTask ?: return
         val saved = checkpoint ?: return
-        if ((!isRetry &&
+        if (isLeaving) return
+        if (!isRetry &&
             (state.phase != PlacementPhase.CALLING ||
                 session?.outcome == null ||
-                session.state !in listOf(CallState.ENDED, CallState.FAILED))) || isLeaving)
+                session.state !in listOf(CallState.ENDED, CallState.FAILED)))
             return
         val previousOperation = operationJob
         _uiState.update {
@@ -274,12 +280,14 @@ constructor(
         saved: PlacementCheckpoint
     ) {
         ensureOwner(saved.userId)
-        val assessment = getAssessmentOutcome(
-            session = session,
-            isRetry = isRetry,
-            task = task,
-            saved = saved
-        )
+        val assessment =
+            if (isRetry) assessmentRepository.retry()
+            else assessmentRepository.gradeCallResult(
+                task = task,
+                session = checkNotNull(session),
+                userId = saved.userId,
+                expiresAtMillis = saved.expiresAtMillis
+            )
         if (assessmentRepository.gradingState.value.isExpired) return
         ensureOwner(saved.userId)
         if (PlacementRules.isExpired(saved, clock.millis())) {
@@ -299,24 +307,6 @@ constructor(
             transition is PlacementTransition.RetryTask && assessmentRepository.gradingState.value.canRetry
         if (!canRetryGrading) assessmentRepository.clear()
         applyGradingTransition(saved = saved, transition = transition, canRetryGrading = canRetryGrading)
-    }
-
-    private suspend fun getAssessmentOutcome(
-        session: CallSessionState?,
-        isRetry: Boolean,
-        task: AssessmentTask,
-        saved: PlacementCheckpoint
-    ): AssessmentOutcome {
-        return if (isRetry) assessmentRepository.retry()
-        else {
-            val completed = checkNotNull(session)
-            assessmentRepository.gradeCallResult(
-                task = task,
-                session = completed,
-                userId = saved.userId,
-                expiresAtMillis = saved.expiresAtMillis
-            )
-        }
     }
 
     private suspend fun applyGradingTransition(
@@ -364,10 +354,6 @@ constructor(
     }
 
     fun retry() {
-        if (_uiState.value.pendingGradingReason != null) {
-            retryGrading()
-            return
-        }
         if (_uiState.value.phase != PlacementPhase.INSUFFICIENT_EVIDENCE) return
         launchOperation { openCurrentTask() }
     }
@@ -455,13 +441,7 @@ constructor(
     private suspend fun expireResult(saved: PlacementCheckpoint) {
         ensureOwner(saved.userId)
         checkpoint = null
-        try {
-            checkpointRepository.clearCheckpoint(saved.userId)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            Unit
-        }
+        clearCheckpointIgnoringFailure(saved.userId)
         ensureOwner(saved.userId)
         _uiState.update {
             PlacementUiState(
@@ -610,13 +590,7 @@ constructor(
         checkpoint = null
         if (uid != null) {
             ensureOwner(uid)
-            try {
-                checkpointRepository.clearCheckpoint(uid)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                Unit
-            }
+            clearCheckpointIgnoringFailure(uid)
             ensureOwner(uid)
         }
         _uiState.update {
@@ -627,6 +601,15 @@ constructor(
                 canRetryLoad = false,
                 activeDialog = null
             )
+        }
+    }
+
+    private suspend fun clearCheckpointIgnoringFailure(uid: String) {
+        try {
+            checkpointRepository.clearCheckpoint(uid)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
         }
     }
 
@@ -642,20 +625,16 @@ constructor(
         }
     }
 
-    fun consumePendingNavigation(): PlacementNavigation? {
-        while (true) {
-            val current = _uiState.value
-            val destination = current.pendingNavigation ?: return null
-            if (_uiState.compareAndSet(current, current.copy(pendingNavigation = null))) {
-                return destination
-            }
-        }
+    fun consumeNavigateHome(): Boolean {
+        val current = _uiState.value
+        if (!current.shouldNavigateHome) return false
+        return _uiState.compareAndSet(current, current.copy(shouldNavigateHome = false))
     }
 
     private fun leave() {
         if (isLeaving) {
-            if (leaveJob?.isActive != true && _uiState.value.pendingNavigation == null) {
-                _uiState.update { it.copy(pendingNavigation = PlacementNavigation.HOME) }
+            if (leaveJob?.isActive != true && !_uiState.value.shouldNavigateHome) {
+                _uiState.update { it.copy(shouldNavigateHome = true) }
             }
             return
         }
@@ -676,13 +655,13 @@ constructor(
             it.copy(
                 phase = PlacementPhase.ALREADY_ASSESSED,
                 activeDialog = null,
-                pendingNavigation = PlacementNavigation.HOME
+                shouldNavigateHome = true
             )
         }
     }
 
     private fun navigateHome() {
         isLeaving = true
-        _uiState.update { it.copy(pendingNavigation = PlacementNavigation.HOME) }
+        _uiState.update { it.copy(shouldNavigateHome = true) }
     }
 }

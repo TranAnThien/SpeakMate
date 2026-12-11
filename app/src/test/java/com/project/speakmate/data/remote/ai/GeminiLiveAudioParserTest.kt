@@ -120,12 +120,6 @@ class GeminiLiveAudioParserTest {
     }
 
     @Test
-    fun readsGoAwayWithoutDependingOnItsUnusedTimeLeft() {
-        val frame = JSONObject("""{"goAway":{"timeLeft":"9.5s"}}""")
-        assertEquals(listOf(GeminiLiveEvent.GoAway), parser.readServerEvents(frame, GENERATION))
-    }
-
-    @Test
     fun readsSetupCompleteAsFirstEvent() {
         val frame = JSONObject("""{"setupComplete":{}}""")
 

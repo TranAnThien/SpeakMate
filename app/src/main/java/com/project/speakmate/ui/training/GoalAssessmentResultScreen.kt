@@ -17,11 +17,13 @@ import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
 import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.button.SecondaryButton
+import com.project.speakmate.ui.components.card.HighlightTextCard
 import com.project.speakmate.ui.components.header.BackAppBar
+import com.project.speakmate.ui.components.state.AssessmentPendingContent
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.training.components.GoalAssessmentOutcome
 import com.project.speakmate.ui.training.components.GoalAssessmentResultDetails
-import com.project.speakmate.ui.training.components.GoalAssessmentTextCard
+import com.project.speakmate.ui.training.components.GoalAssessmentStatusContent
 import com.project.speakmate.ui.training.state.GoalAssessmentPresentation
 import com.project.speakmate.ui.training.state.GoalAssessmentResultUiState
 
@@ -36,8 +38,57 @@ fun GoalAssessmentResultScreen(
     onReturnToPath: () -> Unit,
     onRetrySave: () -> Unit,
     onRetryProgress: () -> Unit,
-    modifier: Modifier = Modifier
+    onRetryGrading: () -> Unit,
+    onSaveUnassessed: () -> Unit,
+    modifier: Modifier = Modifier,
+    onViewSession: (() -> Unit)? = null
 ) {
+    if (state.isAwaitingGrading) {
+        AssessmentPendingContent(
+            onBack = onBack,
+            onRetryGrading = onRetryGrading,
+            onSaveUnassessed = onSaveUnassessed,
+            title = stringResource(R.string.goal_assessment_header),
+            modifier = modifier
+        )
+        return
+    }
+    if (state.isUnavailable || state.hasLoadError && !state.isSaved) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(DesignColor.Background)
+        ) {
+            BackAppBar(
+                title = stringResource(R.string.goal_assessment_result_header),
+                onBack = onBack,
+                isClose = true
+            )
+            GoalAssessmentStatusContent(
+                title = stringResource(R.string.goal_assessment_unavailable_title),
+                description = stringResource(R.string.goal_assessment_unavailable_description),
+                modifier = Modifier.weight(1f)
+            )
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (onViewSession != null) {
+                    PrimaryButton(
+                        text = stringResource(R.string.goal_assessment_view_session),
+                        onClick = onViewSession
+                    )
+                } else if (state.hasLoadError) {
+                    PrimaryButton(text = stringResource(R.string.content_retry), onClick = onRetryProgress)
+                }
+                SecondaryButton(
+                    text = stringResource(R.string.goal_assessment_return_to_path),
+                    onClick = onReturnToPath
+                )
+            }
+        }
+        return
+    }
     val scrollState = rememberScrollState()
     val title = rememberGoalAssessmentResultTitle(state)
     val description = rememberGoalAssessmentResultDescription(state)
@@ -83,10 +134,10 @@ fun GoalAssessmentResultScreen(
             ) {
                 GoalAssessmentOutcome(presentation = state.presentation, title = title, description = description)
                 val (feedbackTitle, feedbackText) = rememberGoalAssessmentResultFeedback(state)
-                GoalAssessmentTextCard(
+                HighlightTextCard(
                     title = feedbackTitle,
                     text = feedbackText,
-                    isHighlighted = true
+                    backgroundColor = DesignColor.SurfaceContainer
                 )
                 GoalAssessmentResultDetails(
                     actions = state.resultActions,
@@ -96,7 +147,7 @@ fun GoalAssessmentResultScreen(
             }
             val isSaveBlocked = state.isSaveFailed && !state.canRetrySave
             val isPendingSave = !state.isSaved
-            val returnsToPath = isSaveBlocked || state.presentation == GoalAssessmentPresentation.REPLAY_COMPLETED
+            val returnsToPath = isSaveBlocked || state.presentation == GoalAssessmentPresentation.PASSED
             val (primaryText, onPrimaryAction, isPrimaryEnabled) =
                 when {
                     isSaveBlocked -> Triple(R.string.goal_assessment_return_to_path, onReturnToPath, true)
@@ -104,12 +155,12 @@ fun GoalAssessmentResultScreen(
                         Triple(R.string.goal_assessment_confirming_save_action, onRetrySave, state.canContinue)
                     isPendingSave -> Triple(R.string.unit_result_retry_save, onRetrySave, state.canContinue)
                     state.isReadingProgress ->
-                        Triple(R.string.goal_assessment_updating_progress, onRetryAssessment, state.canContinue)
+                        Triple(R.string.goal_assessment_updating_progress, {}, false)
                     state.hasLoadError ->
                         Triple(
                             R.string.goal_assessment_reload_progress,
                             onRetryProgress,
-                            state.canContinue || state.isSaved
+                            state.isSaved
                         )
                     state.presentation == GoalAssessmentPresentation.NEXT_GOAL ->
                         Triple(R.string.goal_assessment_open_next_goal, onOpenNextGoal, state.canContinue)
@@ -123,7 +174,7 @@ fun GoalAssessmentResultScreen(
                     state.presentation == GoalAssessmentPresentation.NEXT_GOAL ||
                     state.presentation == GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE)
             val hasSavingBadge = state.isSaving && !state.isSaveFailed &&
-                (state.isReplay || state.presentation != GoalAssessmentPresentation.REPLAY_COMPLETED)
+                (state.isReplay || state.presentation != GoalAssessmentPresentation.PASSED)
             if (!hasSavingBadge) {
                 Column(
                     modifier = Modifier.padding(16.dp),

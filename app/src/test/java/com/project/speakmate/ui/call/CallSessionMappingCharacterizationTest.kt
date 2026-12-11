@@ -79,7 +79,7 @@ class CallSessionMappingCharacterizationTest {
         runCurrent()
 
         assertEquals(CallDialog.EndConfirmation, viewModel.uiState.value.activeDialog)
-        assertTrue(viewModel.uiState.value.isMuted)
+        assertTrue(viewModel.uiState.value.session.isMuted)
     }
 
     @Test
@@ -149,8 +149,8 @@ class CallSessionMappingCharacterizationTest {
         runCurrent()
         assertTrue(viewModel.uiState.value.isFinishedSessionReady)
         assertEquals(finished, viewModel.uiState.value.finishedSession)
-        assertTrue(viewModel.consumeFinishedSession(hasCallResultConsumer = true))
-        assertFalse(viewModel.consumeFinishedSession(hasCallResultConsumer = true))
+        assertEquals(finished, viewModel.consumeFinishedSession())
+        assertNull(viewModel.consumeFinishedSession())
 
         val updated = finished.copy(isClosed = true)
         sessions.value = updated
@@ -202,7 +202,8 @@ class CallSessionMappingCharacterizationTest {
     @Test
     fun readyAndCallingIgnoreAnOutcomeUntilAnActiveSessionArrives() = runTest {
         runCurrent()
-        viewModel.startCall(context)
+        viewModel.bindActivity(context)
+        viewModel.startCall()
         sessions.value = CallSessionState(state = CallState.READY, outcome = CallOutcome.CANCELLED)
         runCurrent()
         sessions.value = sessions.value.copy(state = CallState.CALLING)
@@ -222,7 +223,8 @@ class CallSessionMappingCharacterizationTest {
         runCurrent()
         verify(exactly = 1) { completion.completePractice(any()) }
 
-        viewModel.startCall(context)
+        viewModel.bindActivity(context)
+        viewModel.startCall()
         sessions.value = CallSessionState(state = CallState.FAILED)
         runCurrent()
 
@@ -233,7 +235,8 @@ class CallSessionMappingCharacterizationTest {
 
     private fun TestScope.startSession() {
         runCurrent()
-        viewModel.startCall(context)
+        viewModel.bindActivity(context)
+        viewModel.startCall()
         sessions.value = CallSessionState(state = CallState.ACTIVE)
         runCurrent()
     }

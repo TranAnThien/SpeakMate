@@ -52,12 +52,11 @@ class AudioCapture {
     }
 
     private suspend fun readChunks(recorder: AudioRecord, onChunk: (ByteArray) -> Unit) {
-        val samples = ShortArray(CHUNK_SAMPLES)
         val chunk = ByteArray(CHUNK_BYTES)
         var offset = 0
         var lastReadAtMillis = SystemClock.elapsedRealtime()
         while (currentCoroutineContext().isActive) {
-            val count = recorder.read(samples, offset, samples.size - offset, AudioRecord.READ_NON_BLOCKING)
+            val count = recorder.read(chunk, offset, chunk.size - offset, AudioRecord.READ_NON_BLOCKING)
             check(count >= 0)
             if (count == 0) {
                 check(SystemClock.elapsedRealtime() - lastReadAtMillis < MAX_READ_STALL_MILLIS)
@@ -66,13 +65,7 @@ class AudioCapture {
             }
             lastReadAtMillis = SystemClock.elapsedRealtime()
             offset += count
-            if (offset == samples.size) {
-                for (index in samples.indices) {
-                    val sample = samples[index].toInt()
-                    val byteIndex = index * AppConstant.PCM16_BYTES_PER_SAMPLE
-                    chunk[byteIndex] = sample.toByte()
-                    chunk[byteIndex + 1] = (sample shr AppConstant.BITS_PER_BYTE).toByte()
-                }
+            if (offset == chunk.size) {
                 onChunk(chunk)
                 offset = 0
             }

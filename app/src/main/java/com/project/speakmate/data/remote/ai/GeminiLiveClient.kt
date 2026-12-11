@@ -1,7 +1,6 @@
 package com.project.speakmate.data.remote.ai
 
 import com.project.speakmate.domain.model.CallFailure
-import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.utils.AppConstant
 import com.project.speakmate.utils.extension.default
 import java.util.Base64
@@ -46,12 +45,12 @@ class GeminiLiveClient(
     private var hasInputDuringModelTurn = false
     private var consecutiveBacklogDrops = 0
 
-    fun connect(scenario: Scenario, resumptionHandle: String? = null) {
+    fun connect(systemPrompt: String, resumptionHandle: String? = null) {
         if (apiKey.isBlank()) {
             reportFailure(CallFailure.CONFIGURATION)
             return
         }
-        val setup = GeminiLiveSetupRequest.buildSetup(scenario, resumptionHandle)
+        val setup = GeminiLiveSetupRequest.buildSetup(systemPrompt, resumptionHandle)
         val url =
             GeminiConfig.LIVE_ENDPOINT
                 .toHttpUrl()
@@ -116,9 +115,8 @@ class GeminiLiveClient(
 
     fun suspendMedia() {
         synchronized(socketLock) {
-            audioGeneration = null
+            suspendAudio()
             playbackGeneration = null
-            consecutiveBacklogDrops = 0
         }
     }
 

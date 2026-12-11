@@ -81,7 +81,7 @@ object AssessmentRules {
         val endMillis = evaluation.fluency.audioEndMillis
         val durationMillis = evidence.audioDurationMillis
         if (startMillis != null && endMillis != null) {
-            if (startMillis < 0L || startMillis >= endMillis || (durationMillis != null && endMillis > durationMillis)) {
+            if (startMillis < 0L || startMillis >= endMillis || (durationMillis != null && startMillis >= durationMillis)) {
                 return EvaluationRejection.FLUENCY_INTERVAL_INVALID
             }
         } else if (startMillis != null || endMillis != null) {
@@ -116,8 +116,14 @@ object AssessmentRules {
             result = calculateResult(criteria, evidence.requiredActions, requiredActionResults),
             criteria = criteria,
             requiredActionResults = requiredActionResults,
-            evaluation = evaluation
+            evaluation = clampFluencyEnd(evaluation, evidence.audioDurationMillis)
         )
+    }
+
+    private fun clampFluencyEnd(evaluation: SpeakingEvaluation, durationMillis: Long?): SpeakingEvaluation {
+        val endMillis = evaluation.fluency.audioEndMillis
+        if (durationMillis == null || endMillis == null || endMillis <= durationMillis) return evaluation
+        return evaluation.copy(fluency = evaluation.fluency.copy(audioEndMillis = durationMillis))
     }
 
     private fun getFinalUserTurns(evidence: AssessmentEvidence): List<String> = evidence.transcript

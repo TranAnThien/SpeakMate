@@ -72,12 +72,12 @@ class PracticeSummaryViewModelTest {
         }
         val viewModel = createViewModel()
         assertEquals(PracticeSummaryPresentation.RESTORING, viewModel.uiState.value.presentation)
-        assertNull(viewModel.getSavedAttemptId())
+        assertNull(viewModel.openTranscript())
         assertTrue(viewModel.uiState.value.messages.isEmpty())
         gate.complete(attempt())
         runCurrent()
         assertEquals(PracticeSummaryPresentation.SAVED, viewModel.uiState.value.presentation)
-        assertEquals(ATTEMPT_ID, viewModel.getSavedAttemptId())
+        assertEquals(ATTEMPT_ID, viewModel.openTranscript())
         assertEquals(SCENARIO_TITLE, viewModel.uiState.value.scenarioTitle)
         assertEquals(MESSAGE_CONTENT, viewModel.uiState.value.messages.single().text)
         coVerify(exactly = 1) { history.getSessionDetail(attemptId = ATTEMPT_ID) }
@@ -178,7 +178,7 @@ class PracticeSummaryViewModelTest {
     fun deniedRestorationClearsTemporaryTranscriptAndSessionDetails() = runTest {
         completionState.value = PracticeCompletionState.Saving(PracticeCompletion(attempt()))
         val viewModel = createViewModel()
-        viewModel.showTranscript()
+        assertNull(viewModel.openTranscript())
         assertTrue(viewModel.uiState.value.isTranscriptVisible)
         coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID) } returns
             Result.failure(HistoryReadException(HistoryReadFailure.ACCESS_DENIED))
@@ -231,7 +231,7 @@ class PracticeSummaryViewModelTest {
         val viewModel = createViewModel()
         assertEquals(PracticeSummaryPresentation.UNAVAILABLE, viewModel.uiState.value.presentation)
         assertTrue(viewModel.uiState.value.messages.isEmpty())
-        assertNull(viewModel.getSavedAttemptId())
+        assertNull(viewModel.openTranscript())
     }
 
     @Test

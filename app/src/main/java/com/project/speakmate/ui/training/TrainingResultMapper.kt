@@ -5,14 +5,12 @@ import com.project.speakmate.domain.model.AssessmentResult
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.PracticeAttempt
 import com.project.speakmate.domain.model.PracticeCompletion
-import com.project.speakmate.domain.model.PracticeCompletionState
 import com.project.speakmate.ui.components.assessment.AssessmentCriterionType
 import com.project.speakmate.ui.training.state.GoalAssessmentPresentation
 import com.project.speakmate.ui.training.state.UnitResultActionUiState
 import com.project.speakmate.ui.training.state.UnitResultCriterionUiState
 import com.project.speakmate.ui.training.state.UnitResultEvaluation
 import com.project.speakmate.ui.training.state.UnitResultPresentation
-import com.project.speakmate.utils.extension.canRetrySave
 import com.project.speakmate.utils.extension.defaultEmpty
 
 object TrainingResultMapper {
@@ -28,7 +26,7 @@ object TrainingResultMapper {
 
     fun toGoalPresentation(attempt: PracticeAttempt): GoalAssessmentPresentation =
         when (attempt.result) {
-            AssessmentResult.PASS -> GoalAssessmentPresentation.REPLAY_COMPLETED
+            AssessmentResult.PASS -> GoalAssessmentPresentation.PASSED
             AssessmentResult.PARTIAL -> GoalAssessmentPresentation.PARTIAL
             AssessmentResult.FAIL ->
                 if (attempt.requiredActionResults.containsValue(false)) GoalAssessmentPresentation.FAIL_REQUIRED_ACTION
@@ -51,34 +49,6 @@ object TrainingResultMapper {
 
     fun toInsufficientReason(completion: PracticeCompletion): InsufficientEvidenceReason? =
         (completion.outcome as? AssessmentOutcome.InsufficientEvidence)?.reason
-
-    fun isExpiredDuringAwaiting(
-        previousState: PracticeCompletionState?,
-        currentState: PracticeCompletionState,
-        wasExpired: Boolean,
-        hasAcknowledgedExpired: Boolean
-    ): Boolean {
-        if (hasAcknowledgedExpired || (!wasExpired && previousState !is PracticeCompletionState.AwaitingGrading)) {
-            return false
-        }
-        val completion =
-            when (currentState) {
-                is PracticeCompletionState.Saving -> currentState.completion
-                is PracticeCompletionState.Saved -> currentState.completion
-                else -> return false
-            }
-        return completion.outcome ==
-            AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
-    }
-
-    fun getRemainingExpiryMillis(state: PracticeCompletionState.AwaitingGrading, nowMillis: Long): Long =
-        state.expiresAtMillis - nowMillis
-
-    fun shouldStartRetryCountdown(state: PracticeCompletionState.SaveFailed): Boolean =
-        !state.isSaving && state.nextRetryAtEpochMillis != null && state.reason.canRetrySave()
-
-    fun getRetryCountdownSeconds(targetEpochMillis: Long, nowMillis: Long): Int? =
-        ((targetEpochMillis - nowMillis + 999L) / 1000L).toInt().takeIf { it > 0 }
 
     fun toCriteria(outcome: AssessmentOutcome.Evaluated?): List<UnitResultCriterionUiState> =
         AssessmentCriterionType.entries.map { type ->
@@ -103,7 +73,7 @@ object TrainingResultMapper {
             )
         }
 
-    fun evaluation(isMet: Boolean?): UnitResultEvaluation =
+    private fun evaluation(isMet: Boolean?): UnitResultEvaluation =
         when (isMet) {
             true -> UnitResultEvaluation.PASSED
             false -> UnitResultEvaluation.NOT_PASSED

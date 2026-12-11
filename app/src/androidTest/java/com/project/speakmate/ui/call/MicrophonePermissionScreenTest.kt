@@ -5,7 +5,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import com.project.speakmate.R
-import com.project.speakmate.ui.call.state.MicrophonePermissionPresentation
 import com.project.speakmate.ui.call.state.MicrophonePermissionUiState
 import com.project.speakmate.ui.theme.SpeakMateTheme
 import org.junit.Assert.assertEquals
@@ -26,7 +25,7 @@ class MicrophonePermissionScreenTest {
 
     @Test
     fun rationaleShowsExplanationAndAllowButtonRequestsPermission() {
-        showScreen(MicrophonePermissionPresentation.RATIONALE)
+        showScreen(isDenied = false)
 
         composeRule.onNodeWithText(text(R.string.call_permission_rationale_title)).assertExists()
         composeRule.onNodeWithText(text(R.string.call_allow_microphone)).performClick()
@@ -36,7 +35,7 @@ class MicrophonePermissionScreenTest {
 
     @Test
     fun rationaleLaterButtonInvokesBack() {
-        showScreen(MicrophonePermissionPresentation.RATIONALE)
+        showScreen(isDenied = false)
 
         composeRule.onNodeWithText(text(R.string.call_permission_later)).performClick()
 
@@ -45,7 +44,7 @@ class MicrophonePermissionScreenTest {
 
     @Test
     fun deniedShowsOpenSettingsAndRecheckActions() {
-        showScreen(MicrophonePermissionPresentation.DENIED)
+        showScreen(isDenied = true)
 
         composeRule.onNodeWithText(text(R.string.call_permission_denied_title)).assertExists()
         composeRule.onNodeWithText(text(R.string.call_open_settings)).performClick()
@@ -57,16 +56,16 @@ class MicrophonePermissionScreenTest {
 
     @Test
     fun deniedDoesNotShowAllowMicrophoneButton() {
-        showScreen(MicrophonePermissionPresentation.DENIED)
+        showScreen(isDenied = true)
 
         composeRule.onNodeWithText(text(R.string.call_allow_microphone)).assertDoesNotExist()
     }
 
-    private fun showScreen(presentation: MicrophonePermissionPresentation) {
+    private fun showScreen(isDenied: Boolean) {
         composeRule.setContent {
             SpeakMateTheme {
                 MicrophonePermissionScreen(
-                    state = MicrophonePermissionUiState(presentation),
+                    state = MicrophonePermissionUiState(isDenied = isDenied),
                     onRequestPermission = { requestCount++ },
                     onOpenSettings = { settingsCount++ },
                     onRecheckPermission = { recheckCount++ },

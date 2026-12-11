@@ -22,13 +22,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
-import com.project.speakmate.ui.call.state.CallTranscriptMessageUiState
 import com.project.speakmate.ui.components.text.DetailText
+import com.project.speakmate.ui.components.transcript.TranscriptMessageUiState
 import com.project.speakmate.ui.theme.DesignColor
 
 @Composable
 fun CallTranscriptPeekBar(
-    latestMessage: CallTranscriptMessageUiState?,
+    latestMessage: TranscriptMessageUiState?,
     onOpenTranscript: () -> Unit,
     modifier: Modifier = Modifier
 ) {

@@ -12,8 +12,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.project.speakmate.domain.model.CallActivityContext
 import com.project.speakmate.domain.model.CallActivityType
-import com.project.speakmate.domain.model.PlacementRole
-import com.project.speakmate.domain.model.ReassessmentStep
 import com.project.speakmate.ui.call.CallRoute
 import com.project.speakmate.ui.placement.state.ReassessmentNavigation
 import com.project.speakmate.ui.placement.state.ReassessmentPhase
@@ -35,7 +33,7 @@ fun ReassessmentRoute(
     PlacementCallDestination(
         shouldShowCall = shouldShowCall,
         isCallDestination = isCallDestination,
-        pendingNavigation = state.pendingNavigation,
+        hasPendingNavigation = state.pendingNavigation != null,
         onChangeCallDestination = onChangeCallDestination
     )
     val openHome by rememberUpdatedState(onHome)
@@ -55,8 +53,7 @@ fun ReassessmentRoute(
             }
         }
     }
-    val exitAssessment = viewModel::exit
-    BackHandler(enabled = !shouldShowCall || !isCallDestination, onBack = exitAssessment)
+    BackHandler(enabled = !shouldShowCall || !isCallDestination, onBack = viewModel::exit)
     ReassessmentScreen(
         state = state,
         isCallDestination = isCallDestination,
@@ -72,20 +69,19 @@ fun ReassessmentRoute(
         onDiscardAssessment = viewModel::discardAssessment,
         modifier = modifier,
         callContent = {
-            val task = state.assessment?.currentTask
+            val assessment = state.assessment
+            val task = assessment?.currentTask
             val scenario = state.scenario
-            if (task != null && scenario != null) {
+            if (assessment != null && task != null && scenario != null) {
                 CallRoute(
                     activityContext =
                         CallActivityContext.Assessment(
                             scenario = scenario,
                             activityType = CallActivityType.REASSESSMENT,
                             communicativeGoal = task.communicativeGoal,
-                            step = state.assessment?.step?.ordinal?.plus(1),
+                            step = assessment.step.ordinal + 1,
                             targetLevel = task.targetLevel,
-                            role =
-                                if (state.assessment?.step == ReassessmentStep.NEXT_PROBE) PlacementRole.PROBE
-                                else PlacementRole.CONFIRMATION
+                            role = assessment.step.role
                         ),
                     onExit = viewModel::exit,
                     modifier = modifier,

@@ -1,5 +1,6 @@
 package com.project.speakmate.data.session
 
+import android.util.Log
 import com.project.speakmate.data.audio.AssessmentAudioFileProvider
 import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.AssessmentResult
@@ -13,14 +14,18 @@ import com.project.speakmate.domain.model.PracticeType
 import com.project.speakmate.domain.model.SpeakingCriteriaResult
 import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
+import com.project.speakmate.domain.repository.HistoryRepository
 import com.project.speakmate.domain.repository.SpeakingAssessmentRepository
 import com.project.speakmate.domain.rules.PracticeCompletionRules
 import com.project.speakmate.test.FakeAuthRepository
 import com.project.speakmate.test.FakeSpeakingAssessmentRepository
 import com.project.speakmate.test.TrainingTestFixtures
+import com.project.speakmate.utils.AppConstant
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import java.time.Clock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -984,7 +989,7 @@ class PracticeCompletionManagerTest {
             )
         val id = requireNotNull(manager.completePractice(PracticeCompletionTestFixtures.practice()))
         runCurrent()
-        advanceTimeBy(PracticeCompletionRules.AUDIO_RETENTION_MILLIS - 1)
+        advanceTimeBy(AppConstant.ASSESSMENT_RETENTION_MILLIS - 1)
         runCurrent()
         assertTrue(history.attempts.isEmpty())
         advanceTimeBy(1)
@@ -1291,7 +1296,7 @@ class PracticeCompletionManagerTest {
             )
         val id = requireNotNull(manager.completePractice(PracticeCompletionTestFixtures.practice()))
         runCurrent()
-        advanceTimeBy(8 * PracticeCompletionRules.AUDIO_RETENTION_MILLIS)
+        advanceTimeBy(8 * AppConstant.ASSESSMENT_RETENTION_MILLIS)
         runCurrent()
         assertTrue(manager.observeCompletion(id).first() is PracticeCompletionState.SaveFailed)
         history.failure = null
@@ -1323,7 +1328,7 @@ class PracticeCompletionManagerTest {
         runCurrent()
         val original =
             (manager.observeCompletion(id).first() as PracticeCompletionState.AwaitingGrading).expiresAtMillis
-        advanceTimeBy(PracticeCompletionRules.AUDIO_RETENTION_MILLIS - 1)
+        advanceTimeBy(AppConstant.ASSESSMENT_RETENTION_MILLIS - 1)
         manager.retryGrading(id)
         runCurrent()
         assertEquals(
@@ -1386,5 +1391,92 @@ class PracticeCompletionManagerTest {
         )
         history.gate?.complete(Unit)
         runCurrent()
+    }
+
+    @Test
+    fun evaluateExceptionBeforeExpiryAwaitsGradingAndRetainsAudio() = runTest {
+        val history = FakeHistoryRepository()
+        val assessment = FakeSpeakingAssessmentRepository().also { it.failure = IllegalStateException("boom") }
+        val manager =
+            PracticeCompletionManager(
+                applicationScope = backgroundScope,
+                authRepository = FakeAuthRepository(),
+                historyRepository = history,
+                assessmentRepository = assessment,
+                clock = clock
+            )
+        val id = requireNotNull(manager.completePractice(PracticeCompletionTestFixtures.practice()))
+        runCurrent()
+
+        val awaiting = manager.observeCompletion(id).first() as PracticeCompletionState.AwaitingGrading
+        assertEquals(InsufficientEvidenceReason.EVALUATION_FAILED, awaiting.reason)
+        assertTrue(history.attempts.isEmpty())
+        assertTrue(assessment.clearedAudioIds.isEmpty())
+    }
+
+    @Test
+    fun evaluateExceptionAfterExpirySavesAudioUnavailableAndLogsFinalOutcome() = runTest {
+        val warnings = mutableListOf<String>()
+        mockkStatic(Log::class)
+        every { Log.d(any(), any()) } returns 0
+        every { Log.w(any(), any<String>()) } answers {
+            warnings += secondArg<String>()
+            0
+        }
+        try {
+            val testClock = mockk<Clock>()
+            every { testClock.millis() } answers { testScheduler.currentTime }
+            val history = FakeHistoryRepository()
+            val assessment =
+                FakeSpeakingAssessmentRepository().also {
+                    it.gate = CompletableDeferred()
+                    it.failure = IllegalStateException("boom")
+                }
+            val manager =
+                PracticeCompletionManager(
+                    applicationScope = backgroundScope,
+                    authRepository = FakeAuthRepository(),
+                    historyRepository = history,
+                    assessmentRepository = assessment,
+                    clock = testClock
+                )
+            val id = requireNotNull(manager.completePractice(PracticeCompletionTestFixtures.practice()))
+            runCurrent()
+            advanceTimeBy(AppConstant.ASSESSMENT_RETENTION_MILLIS)
+            assessment.gate?.complete(Unit)
+            runCurrent()
+
+            val saved = manager.observeCompletion(id).first() as PracticeCompletionState.Saved
+            assertEquals(
+                AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE),
+                saved.completion.outcome
+            )
+            assertEquals(listOf(PracticeCompletionTestFixtures.AUDIO_ID), assessment.clearedAudioIds)
+            assertTrue(warnings.any { it.contains("AUDIO_UNAVAILABLE") })
+            assertTrue(warnings.none { it.contains("finalOutcome=EVALUATION_FAILED") })
+        } finally {
+            unmockkStatic(Log::class)
+        }
+    }
+
+    @Test
+    fun directSaveExceptionTransitionsToSaveFailedAndClearsAudio() = runTest {
+        val history = mockk<HistoryRepository>()
+        coEvery { history.saveCompletedPractice(any(), any()) } throws IllegalStateException("write boom")
+        val assessment = FakeSpeakingAssessmentRepository()
+        val manager =
+            PracticeCompletionManager(
+                applicationScope = backgroundScope,
+                authRepository = FakeAuthRepository(),
+                historyRepository = history,
+                assessmentRepository = assessment,
+                clock = clock
+            )
+        val id = requireNotNull(manager.completePractice(PracticeCompletionTestFixtures.practice()))
+        runCurrent()
+
+        val failed = manager.observeCompletion(id).first() as PracticeCompletionState.SaveFailed
+        assertEquals(PracticeSaveFailure.UNKNOWN, failed.reason)
+        assertEquals(listOf(PracticeCompletionTestFixtures.AUDIO_ID), assessment.clearedAudioIds)
     }
 }

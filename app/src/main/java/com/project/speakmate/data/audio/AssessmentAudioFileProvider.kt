@@ -1,6 +1,7 @@
 package com.project.speakmate.data.audio
 
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 class AssessmentAudioFileProvider(private val directory: File, private val legacyDirectory: File? = null) {
@@ -26,6 +27,16 @@ class AssessmentAudioFileProvider(private val directory: File, private val legac
         if (!isValidId(audioId)) return null
         val file = getOwnedFile(audioId)
         return file.takeIf { it.isFile && it.length() > 0L }
+    }
+
+    @Synchronized
+    fun getAudioBytes(audioId: String): ByteArray? {
+        val file = getAudioFile(audioId) ?: return null
+        return try {
+            AssessmentAudioRecorder.getAudioBytes(file)
+        } catch (_: IOException) {
+            null
+        }
     }
 
     @Synchronized

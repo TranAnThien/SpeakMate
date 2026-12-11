@@ -12,8 +12,8 @@ import com.project.speakmate.domain.repository.DictionaryRepository
 import com.project.speakmate.domain.repository.SavedVocabularyRepository
 import com.project.speakmate.ui.call.state.CallDictionaryStatus
 import com.project.speakmate.ui.call.state.CallDictionaryUiState
-import com.project.speakmate.ui.call.state.CallTranscriptMessageUiState
 import com.project.speakmate.ui.call.state.CallVocabularySaveStatus
+import com.project.speakmate.ui.components.transcript.TranscriptMessageUiState
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +41,7 @@ class CallDictionaryManager @Inject constructor(
 
     fun selectWord(
         scope: CoroutineScope,
-        message: CallTranscriptMessageUiState,
+        message: TranscriptMessageUiState,
         selectionStart: Int,
         word: String,
         updateDictionary: ((CallDictionaryUiState?) -> CallDictionaryUiState?) -> Unit

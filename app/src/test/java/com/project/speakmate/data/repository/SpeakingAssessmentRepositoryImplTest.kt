@@ -19,7 +19,6 @@ import com.project.speakmate.test.FakeAuthRepository
 import com.project.speakmate.test.TestFixtures
 import io.mockk.coEvery
 import io.mockk.mockk
-import java.time.Clock
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
@@ -216,8 +215,7 @@ class SpeakingAssessmentRepositoryImplTest {
             SpeakingAssessmentRepositoryImpl(
                 audioFiles = files,
                 client = client,
-                authRepository = FakeAuthRepository(),
-                clock = Clock.systemUTC()
+                authRepository = FakeAuthRepository()
             )
         var failure: Throwable? = null
         try {
@@ -254,7 +252,6 @@ class SpeakingAssessmentRepositoryImplTest {
                         .also { httpClients += it },
                     TestFixtures.SYNTHETIC_API_KEY
                 ),
-            authRepository = FakeAuthRepository(),
-            clock = Clock.systemUTC()
+            authRepository = FakeAuthRepository()
         )
 }

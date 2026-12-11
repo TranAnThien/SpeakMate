@@ -62,15 +62,15 @@ class LiveTranscriptAssembler {
         openAi = null
     }
 
-    fun interruptAiTurn(playedRatio: Float? = null) {
+    fun interruptAiTurn(playedRatio: Float) {
         isAiOutputSuppressed = true
         val entry = openAi ?: return
         entry.isInterrupted = true
-        if (playedRatio != null) keepPlayedText(entry, playedRatio)
+        keepPlayedText(entry, playedRatio)
         closeAiTurn()
     }
 
-    fun interruptOpenTurns(playedRatio: Float? = null) {
+    fun interruptOpenTurns(playedRatio: Float) {
         interruptAiTurn(playedRatio)
         closeUserTurn()
     }

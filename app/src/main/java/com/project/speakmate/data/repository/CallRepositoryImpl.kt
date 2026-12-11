@@ -49,7 +49,7 @@ class CallRepositoryImpl @Inject constructor(private val session: CallSessionMan
                 if (activityType != CallActivityType.TRAINING_UNIT) appendLine().append(ASSESSMENT_RESTRICTION)
             }
         }
-        session.startCall(scenario.copy(promptTemplate = prompt), activityType)
+        session.startCall(prompt, activityType)
     }
 
     override fun toggleMute() = session.toggleMute()

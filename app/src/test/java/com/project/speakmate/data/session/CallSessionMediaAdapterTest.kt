@@ -3,11 +3,9 @@ package com.project.speakmate.data.session
 import android.content.Context
 import com.project.speakmate.data.audio.AssessmentAudioFileProvider
 import com.project.speakmate.data.audio.AudioSessionManager
-import com.project.speakmate.data.audio.PlaybackProgress
 import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallFailure
 import com.project.speakmate.domain.model.CallOutcome
-import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.test.TestFixtures
 import com.project.speakmate.utils.AppConstant
 import io.mockk.every
@@ -55,7 +53,7 @@ class CallSessionMediaAdapterTest {
     private val request = slot<Request>()
     private val capture = slot<(ByteArray, Boolean) -> Boolean>()
     private val failures = mutableListOf<CallFailure>()
-    private val scenario = Scenario("scenario", "Cafe", "Order a drink", "Act as a barista")
+    private val systemPrompt = "Act as a barista"
     private var adapter: CallSessionMediaAdapter? = null
 
     @After
@@ -69,7 +67,7 @@ class CallSessionMediaAdapterTest {
         assertEquals(CallFailure.NETWORK, media.getConnectionFailure())
         assertEquals(CallFailure.NETWORK, media.enableDownlink(1L, false))
         assertFalse(media.enqueuePlayback(byteArrayOf(0, 0)))
-        assertEquals(PlaybackProgress(0L, 0L), media.clearPlayback())
+        assertEquals(0f, media.clearPlayback(), 0.0001f)
         media.close()
         media.close()
     }
@@ -78,7 +76,7 @@ class CallSessionMediaAdapterTest {
     fun reconnectClosesOldSocketAndSendsResumptionToNewSocket() {
         val media = connect()
         val previous = listener.captured
-        media.reconnect(scenario, "resume-handle", {}, failures::add)
+        media.reconnect(systemPrompt, "resume-handle", {}, failures::add)
         verify(exactly = 1) { socket.cancel() }
         var setup = ""
         every { socket.send(any<String>()) } answers { setup = firstArg(); true }
@@ -199,7 +197,7 @@ class CallSessionMediaAdapterTest {
         every { audio.startCapture(any(), any(), capture(capture)) } just Runs
         val media = createAdapter()
         CallSessionMediaAdapter::class.java.getDeclaredField(AUDIO_FIELD).apply { isAccessible = true }.set(media, audio)
-        media.connect(scenario, {}, failures::add)
+        media.connect(systemPrompt, {}, failures::add)
         listener.captured.onOpen(socket, mockk<Response>())
         return media
     }

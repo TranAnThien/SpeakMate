@@ -24,12 +24,10 @@ fun NavGraphBuilder.practiceNavigation(
     composable<AppRoute.ScenarioPreparation> { backStackEntry ->
         val route = backStackEntry.toRoute<AppRoute.ScenarioPreparation>()
         val preparationRoute = route.copy(isCalling = false)
+        val matchesPreparation: (AppRoute.ScenarioPreparation) -> Boolean = { it == preparationRoute }
         val preparationEntry =
             remember(backStackEntry) {
-                if (!route.isCalling) null
-                else navController.previousBackStackEntry?.takeIf {
-                    it.isPreparationEntry<AppRoute.ScenarioPreparation> { prev -> prev == preparationRoute }
-                }
+                navController.findPreparationEntry(route.isCalling, matchesPreparation)
             }
         ScenarioPreparationRoute(
             isCalling = route.isCalling,
@@ -46,18 +44,14 @@ fun NavGraphBuilder.practiceNavigation(
             },
             viewModel = hiltViewModel(preparationEntry ?: backStackEntry),
             onCallCancelled = {
-                navController.ifCurrent(backStackEntry) {
-                    if (route.isCalling && actions.isSessionReady) {
-                        actions.returnToPreparation(
-                            destination = preparationRoute,
-                            shouldPop =
-                                navController.previousBackStackEntry.isPreparationEntry<AppRoute.ScenarioPreparation> {
-                                    it == preparationRoute
-                                },
-                            popUpToRoute = AppRoute.ScenarioPreparation::class
-                        )
-                    }
-                }
+                navController.cancelCallToPreparation(
+                    entry = backStackEntry,
+                    actions = actions,
+                    destination = preparationRoute,
+                    popUpToRoute = AppRoute.ScenarioPreparation::class,
+                    enabled = route.isCalling,
+                    matches = matchesPreparation
+                )
             },
             noticeContent = {
                 if (!route.isCalling && notice.entryId == backStackEntry.id)

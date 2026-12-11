@@ -36,10 +36,10 @@ import com.project.speakmate.domain.rules.PracticeCompletionRules
 import com.project.speakmate.test.FakeAuthRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.test.TestFixtures
+import com.project.speakmate.ui.call.state.CallDialog
 import com.project.speakmate.ui.call.state.CallPresentation
 import com.project.speakmate.ui.call.state.CallDictionaryStatus
 import com.project.speakmate.ui.call.state.CallVocabularySaveStatus
-import com.project.speakmate.ui.call.state.MicrophonePermissionPresentation
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -141,7 +141,7 @@ class CallViewModelTest {
 
     @Test
     fun settingsNoticeSurvivesSessionUpdatesAndIsConsumedOnce() = runTest {
-        viewModel.showMicrophonePermission(MicrophonePermissionPresentation.DENIED)
+        viewModel.showMicrophonePermission(isDenied = true)
         viewModel.showSettingsUnavailableNotice()
         sessionStateFlow.value = CallSessionState(state = CallState.CALLING)
         runCurrent()
@@ -155,7 +155,7 @@ class CallViewModelTest {
     fun failedPermissionRecheckKeepsDeniedFeedbackWithoutStartingACall() {
         viewModel.showMicrophoneRecheckFailed()
         val permission = viewModel.uiState.value.microphonePermission
-        assertEquals(MicrophonePermissionPresentation.DENIED, permission?.presentation)
+        assertTrue(permission?.isDenied == true)
         assertTrue(permission?.hasRecheckFailed == true)
         Assert.assertFalse(viewModel.consumeStartReady())
         verify(exactly = 0) { callRepository.startCall(any()) }
@@ -167,11 +167,11 @@ class CallViewModelTest {
     fun newCallClearsPermissionFeedbackAndPendingNotice() {
         viewModel.showMicrophoneRecheckFailed()
         viewModel.showSettingsUnavailableNotice()
-        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        startCall(CallActivityContext.FreePractice(testScenario))
         assertNull(viewModel.uiState.value.microphonePermission)
         Assert.assertFalse(viewModel.uiState.value.isSettingsUnavailableNoticeReady)
-        Assert.assertFalse(viewModel.uiState.value.hasMicrophoneRecoveryFailed)
-        Assert.assertFalse(viewModel.uiState.value.hasMicrophoneRecoveryExpired)
+        Assert.assertFalse(viewModel.uiState.value.session.hasMicrophoneRecoveryFailed)
+        Assert.assertFalse(viewModel.uiState.value.session.hasMicrophoneRecoveryExpired)
     }
 
     @Test
@@ -192,14 +192,14 @@ class CallViewModelTest {
         )
         runCurrent()
         assertEquals(CallPresentation.MICROPHONE_BLOCKED, viewModel.uiState.value.presentation)
-        assertTrue(viewModel.uiState.value.hasMicrophoneRecoveryFailed)
+        assertTrue(viewModel.uiState.value.session.hasMicrophoneRecoveryFailed)
         viewModel.resumeCall()
         verify(exactly = 1) { callRepository.resumeCall() }
         verify(exactly = 0) { callRepository.startCall(any()) }
         sessionStateFlow.value = CallSessionState(state = CallState.ACTIVE, isMuted = true)
         runCurrent()
-        Assert.assertFalse(viewModel.uiState.value.hasMicrophoneRecoveryFailed)
-        assertTrue(viewModel.uiState.value.isMuted)
+        Assert.assertFalse(viewModel.uiState.value.session.hasMicrophoneRecoveryFailed)
+        assertTrue(viewModel.uiState.value.session.isMuted)
     }
 
     @Test
@@ -212,7 +212,7 @@ class CallViewModelTest {
         runCurrent()
         viewModel.setForeground(isForeground = true)
         assertEquals(CallPresentation.FAILED, viewModel.uiState.value.presentation)
-        assertTrue(viewModel.uiState.value.hasMicrophoneRecoveryExpired)
+        assertTrue(viewModel.uiState.value.session.hasMicrophoneRecoveryExpired)
         verify(exactly = 0) { callRepository.startCall(any()) }
     }
 
@@ -226,14 +226,14 @@ class CallViewModelTest {
         viewModel.requestEndCall()
         sessionStateFlow.value = sessionStateFlow.value.copy(hasMicrophoneRecoveryFailed = true)
         runCurrent()
-        assertTrue(viewModel.uiState.value.isEndConfirmationVisible)
+        assertEquals(CallDialog.EndConfirmation, viewModel.uiState.value.activeDialog)
         viewModel.dismissEndConfirmation()
-        Assert.assertFalse(viewModel.uiState.value.isEndConfirmationVisible)
+        assertNull(viewModel.uiState.value.activeDialog)
     }
 
     @Test
     fun callEndedCanceledWhenUserDidNotSpeakDoesNotSaveHistory() = runTest {
-        viewModel.startCall(trainingContext())
+        startCall(trainingContext())
 
         sessionStateFlow.value = CallSessionState(
             state = CallState.ACTIVE,
@@ -253,7 +253,7 @@ class CallViewModelTest {
 
     @Test
     fun callEndedFailedDueToNetworkErrorDoesNotSaveHistory() = runTest {
-        viewModel.startCall(trainingContext())
+        startCall(trainingContext())
 
         sessionStateFlow.value = CallSessionState(
             state = CallState.ACTIVE,
@@ -273,7 +273,7 @@ class CallViewModelTest {
 
     @Test
     fun callEndedWhenAiServiceThrowsKeepsTheCompletedAttemptPending() = runTest {
-        viewModel.startCall(trainingContext())
+        startCall(trainingContext())
 
         sessionStateFlow.value = CallSessionState(
             state = CallState.ACTIVE,
@@ -297,7 +297,7 @@ class CallViewModelTest {
 
     @Test
     fun callEndedNullResultWhenAiReturnsInsufficientEvidenceSavesAttemptWithNullResult() = runTest {
-        viewModel.startCall(trainingContext())
+        startCall(trainingContext())
 
         sessionStateFlow.value = CallSessionState(
             state = CallState.ACTIVE,
@@ -328,7 +328,7 @@ class CallViewModelTest {
 
     @Test
     fun callEndedHappyPathSavesAttemptWithPassResult() = runTest {
-        viewModel.startCall(trainingContext())
+        startCall(trainingContext())
 
         sessionStateFlow.value = CallSessionState(
             state = CallState.ACTIVE,
@@ -365,7 +365,7 @@ class CallViewModelTest {
 
     @Test
     fun callEndedFreePracticeDoesNotCallAiAssessmentAndSavesWithNullResult() = runTest {
-        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        startCall(CallActivityContext.FreePractice(testScenario))
 
         sessionStateFlow.value = CallSessionState(
             state = CallState.ACTIVE,
@@ -394,7 +394,7 @@ class CallViewModelTest {
 
     @Test
     fun callEndedPlacementOrReassessmentDoesNotSavePracticeAttempt() = runTest {
-        viewModel.startCall(CallActivityContext.Assessment(testScenario, CallActivityType.INITIAL_PLACEMENT, ""))
+        startCall(CallActivityContext.Assessment(testScenario, CallActivityType.INITIAL_PLACEMENT, ""))
 
         sessionStateFlow.value = CallSessionState(
             state = CallState.ACTIVE,
@@ -455,7 +455,7 @@ class CallViewModelTest {
 
     @Test
     fun lateVocabularySaveDoesNotChangeTheNewEntry() = runTest {
-        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        startCall(CallActivityContext.FreePractice(testScenario))
         val earlierSave = CompletableDeferred<Result<VocabularySaveResult>>()
         val currentSave = CompletableDeferred<Result<VocabularySaveResult>>()
         coEvery { dictionaryRepository.lookUp(any(), any()) } coAnswers {
@@ -499,7 +499,7 @@ class CallViewModelTest {
 
     @Test
     fun startCallDoesNotStickInConnectingWhenSessionRemainsReady() = runTest {
-        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        startCall(CallActivityContext.FreePractice(testScenario))
         advanceUntilIdle()
 
         assertEquals(CallPresentation.READY, viewModel.uiState.value.presentation)
@@ -512,7 +512,7 @@ class CallViewModelTest {
 
     @Test
     fun requestEndCallWhileReadyCancelsStartAndExits() = runTest {
-        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        startCall(CallActivityContext.FreePractice(testScenario))
         advanceUntilIdle()
 
         viewModel.requestEndCall()
@@ -521,6 +521,26 @@ class CallViewModelTest {
         verify(exactly = 1) { callRepository.endCall() }
         verify(exactly = 1) { callRepository.close() }
         assertTrue(viewModel.uiState.value.isExiting)
+    }
+
+    @Test
+    fun retryRearmsStartOnFailedCallAndRequestEndExitsFailedCall() = runTest {
+        startCall(CallActivityContext.FreePractice(testScenario))
+        sessionStateFlow.value = CallSessionState(
+            state = CallState.FAILED,
+            failure = CallFailure.NETWORK,
+            outcome = CallOutcome.FAILED
+        )
+        runCurrent()
+
+        viewModel.retry()
+        assertTrue(viewModel.uiState.value.isStartReady)
+        assertTrue(viewModel.consumeStartReady())
+        Assert.assertFalse(viewModel.consumeStartReady())
+
+        viewModel.requestEndCall()
+        assertTrue(viewModel.uiState.value.isExiting)
+        verify(exactly = 1) { callRepository.close() }
     }
     @After
     fun tearDown() {
@@ -640,21 +660,23 @@ class CallViewModelTest {
                 scenario = testScenario,
                 activity = TrainingActivity.UnitActivity(goalIndex = 1, unitIndex = 2)
             )
-        viewModel.startCall(CallActivityContext.Training(activityScenario = unitScenario, isReplay = false))
+        startCall(CallActivityContext.Training(activityScenario = unitScenario, isReplay = false))
 
         var state = viewModel.uiState.value
-        assertEquals(CallActivityType.TRAINING_UNIT, state.activityType)
-        assertEquals(3, state.activityIndex)
-        assertEquals(2, state.goalNumber)
-        assertEquals("", state.goalTitle)
-        assertEquals(false, state.isReplay)
+        assertEquals(CallActivityType.TRAINING_UNIT, state.activity.type)
+        assertEquals(testScenario.name, state.activity.title)
+        assertEquals(3, state.activity.index)
+        assertEquals(2, state.activity.goalNumber)
+        assertEquals("", state.activity.goalTitle)
+        assertEquals(false, state.activity.isReplay)
+        assertTrue(state.activity.shouldSavePractice)
 
         val goalScenario =
             PracticeCompletionTestFixtures.training.copy(
                 scenario = testScenario,
                 activity = TrainingActivity.GoalAssessmentActivity(goalIndex = 0)
             )
-        viewModel.startCall(
+        startCall(
             CallActivityContext.Training(
                 activityScenario = goalScenario,
                 isReplay = true,
@@ -663,25 +685,28 @@ class CallViewModelTest {
         )
 
         state = viewModel.uiState.value
-        assertEquals(CallActivityType.GOAL_ASSESSMENT, state.activityType)
-        assertNull(state.activityIndex)
-        assertEquals(1, state.goalNumber)
-        assertEquals("Order at a cafe", state.goalTitle)
-        assertTrue(state.isReplay)
+        assertEquals(CallActivityType.GOAL_ASSESSMENT, state.activity.type)
+        assertEquals(testScenario.name, state.activity.title)
+        assertNull(state.activity.index)
+        assertEquals(1, state.activity.goalNumber)
+        assertEquals("Order at a cafe", state.activity.goalTitle)
+        assertTrue(state.activity.isReplay)
 
-        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        startCall(CallActivityContext.FreePractice(testScenario), shouldSavePractice = false)
 
         state = viewModel.uiState.value
-        assertEquals(CallActivityType.FREE_PRACTICE, state.activityType)
-        assertNull(state.activityIndex)
-        assertNull(state.goalNumber)
-        assertEquals("", state.goalTitle)
-        assertEquals(false, state.isReplay)
+        assertEquals(CallActivityType.FREE_PRACTICE, state.activity.type)
+        assertEquals(testScenario.name, state.activity.title)
+        assertNull(state.activity.index)
+        assertNull(state.activity.goalNumber)
+        assertEquals("", state.activity.goalTitle)
+        assertEquals(false, state.activity.isReplay)
+        Assert.assertFalse(state.activity.shouldSavePractice)
     }
 
     @Test
     fun networkRecoveryStaysPausedAndAllowsReadingTranscript() = runTest {
-        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        startCall(CallActivityContext.FreePractice(testScenario))
         sessionStateFlow.value = CallSessionState(
             state = CallState.PAUSED,
             startedAtMillis = 0L,
@@ -699,8 +724,8 @@ class CallViewModelTest {
 
         val state = viewModel.uiState.value
         assertEquals(CallPresentation.PAUSED, state.presentation)
-        assertTrue(state.hasNetworkRecoveredWhilePaused)
-        assertTrue(state.hasCallStarted)
+        assertTrue(state.session.hasNetworkRecoveredWhilePaused)
+        assertTrue(state.session.hasCallStarted)
         assertTrue(state.isTranscriptVisible)
         verify(exactly = 0) { callRepository.resumeCall() }
         viewModel.resumeCall()
@@ -709,33 +734,33 @@ class CallViewModelTest {
 
     @Test
     fun retryClearsThePreviousCallStartAndNetworkRecoveryNotice() = runTest {
-        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        startCall(CallActivityContext.FreePractice(testScenario))
         sessionStateFlow.value = CallSessionState(
             state = CallState.PAUSED,
             startedAtMillis = 0L,
             hasNetworkRecoveredWhilePaused = true
         )
         runCurrent()
-        assertTrue(viewModel.uiState.value.hasNetworkRecoveredWhilePaused)
+        assertTrue(viewModel.uiState.value.session.hasNetworkRecoveredWhilePaused)
         sessionStateFlow.value = sessionStateFlow.value.copy(
             state = CallState.FAILED,
             failure = CallFailure.NETWORK,
             outcome = CallOutcome.FAILED
         )
         runCurrent()
-        assertTrue(viewModel.uiState.value.hasCallStarted)
+        assertTrue(viewModel.uiState.value.session.hasCallStarted)
 
-        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        startCall(CallActivityContext.FreePractice(testScenario))
 
-        Assert.assertFalse(viewModel.uiState.value.hasCallStarted)
-        Assert.assertFalse(viewModel.uiState.value.hasNetworkRecoveredWhilePaused)
+        Assert.assertFalse(viewModel.uiState.value.session.hasCallStarted)
+        Assert.assertFalse(viewModel.uiState.value.session.hasNetworkRecoveredWhilePaused)
         verify(exactly = 2) { callRepository.startCall(any()) }
     }
 
     @Test
     fun timeoutFailuresKeepTheirDistinctCausesAndCallStartContext() = runTest {
         for (failure in listOf(CallFailure.TIMEOUT, CallFailure.RESPONSE_TIMEOUT, CallFailure.RESUME_TIMEOUT)) {
-            viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+            startCall(CallActivityContext.FreePractice(testScenario))
             sessionStateFlow.value = CallSessionState(state = CallState.CALLING)
             runCurrent()
             sessionStateFlow.value = CallSessionState(
@@ -748,8 +773,8 @@ class CallViewModelTest {
 
             val state = viewModel.uiState.value
             assertEquals(CallPresentation.FAILED, state.presentation)
-            assertEquals(failure, state.failure)
-            assertEquals(failure != CallFailure.TIMEOUT, state.hasCallStarted)
+            assertEquals(failure, state.session.failure)
+            assertEquals(failure != CallFailure.TIMEOUT, state.session.hasCallStarted)
             assertNull(state.activeDialog)
             assertNull(state.completionAttemptId)
         }
@@ -791,16 +816,16 @@ class CallViewModelTest {
         sessionStateFlow.value = sessionStateFlow.value.copy(hasReachedTranscriptLimit = true)
         runCurrent()
 
-        assertTrue(viewModel.uiState.value.hasReachedTranscriptLimit)
+        assertTrue(viewModel.uiState.value.session.hasReachedTranscriptLimit)
         assertEquals(messages, viewModel.uiState.value.messages)
         viewModel.showTranscriptWordHint("")
         assertEquals("", viewModel.uiState.value.transcriptHintWord)
         sessionStateFlow.value = sessionStateFlow.value.copy(state = CallState.FAILED, failure = CallFailure.NETWORK)
         runCurrent()
 
-        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        startCall(CallActivityContext.FreePractice(testScenario))
 
-        Assert.assertFalse(viewModel.uiState.value.hasReachedTranscriptLimit)
+        Assert.assertFalse(viewModel.uiState.value.session.hasReachedTranscriptLimit)
         assertNull(viewModel.uiState.value.transcriptHintWord)
         Assert.assertFalse(viewModel.uiState.value.isTranscriptVisible)
     }
@@ -816,18 +841,18 @@ class CallViewModelTest {
         runCurrent()
         viewModel.requestEndCall()
 
-        assertTrue(viewModel.uiState.value.isEndConfirmationVisible)
-        assertTrue(viewModel.uiState.value.hasInterimOnlySpeech)
+        assertEquals(CallDialog.EndConfirmation, viewModel.uiState.value.activeDialog)
+        assertTrue(viewModel.uiState.value.session.hasInterimOnlySpeech)
         sessionStateFlow.value = sessionStateFlow.value.copy(hasInterimOnlySpeech = false)
         runCurrent()
-        assertTrue(viewModel.uiState.value.isEndConfirmationVisible)
-        Assert.assertFalse(viewModel.uiState.value.hasInterimOnlySpeech)
+        assertEquals(CallDialog.EndConfirmation, viewModel.uiState.value.activeDialog)
+        Assert.assertFalse(viewModel.uiState.value.session.hasInterimOnlySpeech)
 
         sessionStateFlow.value = sessionStateFlow.value.copy(hasInterimOnlySpeech = true, isFinalizing = true)
         runCurrent()
         assertEquals(CallPresentation.FINALIZING, viewModel.uiState.value.presentation)
-        assertTrue(viewModel.uiState.value.hasInterimOnlySpeech)
-        Assert.assertFalse(viewModel.uiState.value.isEndConfirmationVisible)
+        assertTrue(viewModel.uiState.value.session.hasInterimOnlySpeech)
+        assertNull(viewModel.uiState.value.activeDialog)
     }
 
     @Test
@@ -839,12 +864,12 @@ class CallViewModelTest {
             hasInterimOnlySpeech = true
         )
         runCurrent()
-        assertTrue(viewModel.uiState.value.hasInterimOnlySpeech)
+        assertTrue(viewModel.uiState.value.session.hasInterimOnlySpeech)
 
-        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        startCall(CallActivityContext.FreePractice(testScenario))
 
-        Assert.assertFalse(viewModel.uiState.value.hasUserSpeech)
-        Assert.assertFalse(viewModel.uiState.value.hasInterimOnlySpeech)
+        Assert.assertFalse(viewModel.uiState.value.session.hasUserSpeech)
+        Assert.assertFalse(viewModel.uiState.value.session.hasInterimOnlySpeech)
     }
 
     @Test
@@ -856,7 +881,7 @@ class CallViewModelTest {
     }
 
     private suspend fun openDictionarySession() {
-        viewModel.startCall(CallActivityContext.FreePractice(testScenario))
+        startCall(CallActivityContext.FreePractice(testScenario))
         sessionStateFlow.value = CallSessionState(
             state = CallState.ACTIVE,
             transcript = listOf(TranscriptMessage(
@@ -870,6 +895,11 @@ class CallViewModelTest {
         )
         kotlinx.coroutines.yield()
         viewModel.openTranscript()
+    }
+
+    private fun startCall(context: CallActivityContext, shouldSavePractice: Boolean = true) {
+        viewModel.bindActivity(context = context, shouldSavePractice = shouldSavePractice)
+        viewModel.startCall()
     }
 
     private fun trainingContext() = CallActivityContext.Training(

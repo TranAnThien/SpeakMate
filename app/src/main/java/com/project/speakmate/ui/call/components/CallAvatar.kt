@@ -21,9 +21,7 @@ fun CallAvatar(
             isMuted && (presentation == CallPresentation.LISTENING || presentation == CallPresentation.USER_SPEAKING) ->
                 AppConstant.CALL_MASCOT_MUTED_MARKER
             presentation == CallPresentation.SPEAKING -> AppConstant.CALL_MASCOT_SPEAKING_MARKER
-            presentation == CallPresentation.LISTENING ||
-                presentation == CallPresentation.USER_SPEAKING ||
-                presentation == CallPresentation.BARGE_IN -> AppConstant.CALL_MASCOT_LISTENING_MARKER
+            presentation.isListening -> AppConstant.CALL_MASCOT_LISTENING_MARKER
             presentation == CallPresentation.PROCESSING -> AppConstant.CALL_MASCOT_THINKING_MARKER
             presentation == CallPresentation.MICROPHONE_BLOCKED -> AppConstant.CALL_MASCOT_ERROR_MARKER
             else -> AppConstant.CALL_MASCOT_IDLE_MARKER

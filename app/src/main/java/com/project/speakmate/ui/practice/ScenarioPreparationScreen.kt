@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -24,13 +25,14 @@ import com.project.speakmate.R
 import com.project.speakmate.ui.components.assessment.rememberSpeakingLevelLabel
 import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.button.SecondaryButton
+import com.project.speakmate.ui.components.card.HighlightTextCard
 import com.project.speakmate.ui.components.header.BackAppBar
 import com.project.speakmate.ui.components.image.ScenarioImage
 import com.project.speakmate.ui.components.state.SpeakMateLoadingIndicator
 import com.project.speakmate.ui.components.text.BodyText
 import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.components.text.HeadingText
-import com.project.speakmate.ui.practice.components.PracticeTextCard
+import com.project.speakmate.ui.practice.components.parseMarkdownBold
 import com.project.speakmate.ui.practice.state.ScenarioPreparationLoadError
 import com.project.speakmate.ui.practice.state.ScenarioPreparationPresentation
 import com.project.speakmate.ui.practice.state.ScenarioPreparationUiState
@@ -131,22 +133,21 @@ fun ScenarioPreparationScreen(
                 )
                 SecondaryButton(stringResource(R.string.content_reload), onRetry)
             }
-            PracticeTextCard(
+            HighlightTextCard(
                 title = stringResource(R.string.practice_context_heading),
-                text = state.context,
-                isHighlighted = false
+                text = remember(state.context) { state.context.parseMarkdownBold() }
             )
             if (state.aiRole.isNotBlank())
-                PracticeTextCard(
+                HighlightTextCard(
                     title = stringResource(R.string.practice_ai_role_heading),
-                    text = state.aiRole,
-                    isHighlighted = false
+                    text = remember(state.aiRole) { state.aiRole.parseMarkdownBold() }
                 )
             if (state.preCallHint.isNotBlank())
-                PracticeTextCard(
+                HighlightTextCard(
                     title = stringResource(R.string.practice_hint_heading),
-                    text = state.preCallHint,
-                    isHighlighted = true
+                    text = remember(state.preCallHint) { state.preCallHint.parseMarkdownBold() },
+                    backgroundColor = DesignColor.SecondaryButton,
+                    textColor = DesignColor.Primary
                 )
         }
         noticeContent()

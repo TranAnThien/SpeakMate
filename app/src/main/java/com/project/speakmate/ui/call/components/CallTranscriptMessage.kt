@@ -32,8 +32,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
+import com.project.speakmate.domain.rules.CallTranscriptRules
 import com.project.speakmate.ui.call.state.CallDictionaryUiState
-import com.project.speakmate.ui.call.state.CallTranscriptMessageUiState
+import com.project.speakmate.ui.components.transcript.TranscriptMessageUiState
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.theme.DesignTypography
 import com.project.speakmate.utils.AppConstant
@@ -44,7 +45,7 @@ import java.util.Locale
 
 @Composable
 fun CallTranscriptMessage(
-    message: CallTranscriptMessageUiState,
+    message: TranscriptMessageUiState,
     dictionary: CallDictionaryUiState?,
     onSelectWord: (String, Int, String, Rect) -> Unit,
     modifier: Modifier = Modifier,
@@ -131,9 +132,9 @@ fun CallTranscriptMessage(
                     textCoordinates = coordinates
                     val selection = dictionary
                     val layout = textLayout
-                    if (selection != null && selection.messageId == message.id && layout != null &&
-                        layout.layoutInput.text.text == message.text &&
-                        isValidTranscriptSelection(message.text, selection.selectionStart, selection.word)) {
+                    if (layout != null &&
+                        selection != null &&
+                        isSelectionDrawable(layout = layout, text = message.text, selection = selection)) {
                         onSelectionBoundsChanged(
                             message.id,
                             selection.selectionStart,
@@ -143,9 +144,9 @@ fun CallTranscriptMessage(
                 }.drawBehind {
                     val layout = textLayout
                     val selection = dictionary
-                    if (layout != null && layout.layoutInput.text.text == message.text && selection != null &&
-                        selection.messageId == message.id &&
-                        isValidTranscriptSelection(message.text, selection.selectionStart, selection.word)) {
+                    if (layout != null &&
+                        selection != null &&
+                        isSelectionDrawable(layout = layout, text = message.text, selection = selection)) {
                         val start = selection.selectionStart
                         val end = start + selection.word.length
                         val first = layout.getBoundingBox(start)
@@ -201,11 +202,13 @@ fun CallTranscriptMessage(
     }
 }
 
-fun isValidTranscriptSelection(text: String, start: Int, word: String): Boolean =
-    word.isNotBlank() &&
-        start in text.indices &&
-        word.length <= text.length - start &&
-        text.regionMatches(start, word, 0, word.length)
+private fun isSelectionDrawable(
+    layout: TextLayoutResult,
+    text: String,
+    selection: CallDictionaryUiState
+): Boolean =
+    layout.layoutInput.text.text == text &&
+        CallTranscriptRules.isValidSelection(text, selection.selectionStart, selection.word)
 
 private fun wordBoundsInWindow(layout: TextLayoutResult, coordinates: LayoutCoordinates, start: Int): Rect {
     val bounds = layout.getBoundingBox(start)
@@ -214,7 +217,7 @@ private fun wordBoundsInWindow(layout: TextLayoutResult, coordinates: LayoutCoor
 }
 
 private fun selectTranscriptWord(
-    message: CallTranscriptMessageUiState,
+    message: TranscriptMessageUiState,
     start: Int,
     word: String,
     layout: TextLayoutResult?,
@@ -223,7 +226,7 @@ private fun selectTranscriptWord(
 ): Boolean {
     if (layout == null || coordinates == null || !coordinates.isAttached ||
         layout.layoutInput.text.text != message.text || word.none { it.isLetterOrDigit() } ||
-        !isValidTranscriptSelection(message.text, start, word)) return false
+        !CallTranscriptRules.isValidSelection(message.text, start, word)) return false
     onSelectWord(message.id, start, word, wordBoundsInWindow(layout, coordinates, start))
     return true
 }

@@ -13,6 +13,7 @@ import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.repository.AuthRepository
 import com.project.speakmate.domain.repository.SpeakingAssessmentRepository
 import com.project.speakmate.domain.rules.PracticeCompletionRules
+import com.project.speakmate.utils.AppConstant
 import dagger.hilt.android.scopes.ViewModelScoped
 import java.time.Clock
 import java.util.concurrent.atomic.AtomicInteger
@@ -56,8 +57,8 @@ class AssessmentGradingManager @Inject constructor(
             }
             created.expiryJob = applicationScope.launch(start = CoroutineStart.LAZY) {
                 val deadline = evidence.expiresAtMillis
-                val remaining = if (deadline == null) PracticeCompletionRules.AUDIO_RETENTION_MILLIS
-                    else (deadline - created.createdAtMillis).coerceIn(0L, PracticeCompletionRules.AUDIO_RETENTION_MILLIS)
+                val remaining = if (deadline == null) AppConstant.ASSESSMENT_RETENTION_MILLIS
+                    else (deadline - created.createdAtMillis).coerceIn(0L, AppConstant.ASSESSMENT_RETENTION_MILLIS)
                 delay(remaining)
                 synchronized(lock) {
                     if (entry === created) expire()
@@ -83,12 +84,9 @@ class AssessmentGradingManager @Inject constructor(
 
     private suspend fun evaluate(current: GradingEntry): AssessmentOutcome {
         val input = current.evidence
-        if (BuildConfig.DEBUG) {
-            Log.d(
-                GeminiConfig.GRADING_LOG_TAG,
-                "AssessmentGradingManager start flow=$FLOW_TYPE targetLevel=${input.targetLevel} " +
-                    "transcriptTurns=${input.transcript.size}"
-            )
+        logGrading {
+            "AssessmentGradingManager start flow=$FLOW_TYPE targetLevel=${input.targetLevel} " +
+                "transcriptTurns=${input.transcript.size}"
         }
         val job = synchronized(lock) {
             if (_gradingState.value.isGrading || !isStillCurrent(current)) return unavailable()
@@ -97,20 +95,21 @@ class AssessmentGradingManager @Inject constructor(
                 try {
                     current.evaluateCallCount.incrementAndGet()
                     assessmentRepository.evaluate(input)
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (stale: AssessmentOwnershipException) { throw stale }
-                catch (_: Exception) { AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.EVALUATION_FAILED) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (stale: AssessmentOwnershipException) {
+                    throw stale
+                } catch (_: Exception) {
+                    AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.EVALUATION_FAILED)
+                }
             }.also { current.gradingJob = it }
         }
         job.start()
         try {
             val outcome = job.await()
-            if (BuildConfig.DEBUG) {
-                Log.d(
-                    GeminiConfig.GRADING_LOG_TAG,
-                    "AssessmentGradingManager finished flow=$FLOW_TYPE " +
-                        "evaluateCalls=${current.evaluateCallCount.get()} finalOutcome=$outcome"
-                )
+            logGrading {
+                "AssessmentGradingManager finished flow=$FLOW_TYPE " +
+                    "evaluateCalls=${current.evaluateCallCount.get()} finalOutcome=$outcome"
             }
             var canRetry = false
             var cleanupJob: Job? = null
@@ -189,6 +188,10 @@ class AssessmentGradingManager @Inject constructor(
     }
 
     private fun unavailable() = AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
+
+    private inline fun logGrading(message: () -> String) {
+        if (BuildConfig.DEBUG) Log.d(GeminiConfig.GRADING_LOG_TAG, message())
+    }
 
     private fun clearAudio(audioId: String): Job =
         applicationScope.launch {

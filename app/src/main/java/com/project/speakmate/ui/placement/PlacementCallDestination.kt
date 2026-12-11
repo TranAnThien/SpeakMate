@@ -9,16 +9,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 
 @Composable
-fun <T> PlacementCallDestination(
+fun PlacementCallDestination(
     shouldShowCall: Boolean,
     isCallDestination: Boolean,
-    pendingNavigation: T?,
+    hasPendingNavigation: Boolean,
     onChangeCallDestination: (Boolean) -> Unit
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val changeCallDestination by rememberUpdatedState(onChangeCallDestination)
-    LaunchedEffect(shouldShowCall, isCallDestination, pendingNavigation, lifecycleOwner) {
-        if (pendingNavigation == null && shouldShowCall != isCallDestination) {
+    LaunchedEffect(shouldShowCall, isCallDestination, hasPendingNavigation, lifecycleOwner) {
+        if (!hasPendingNavigation && shouldShowCall != isCallDestination) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 changeCallDestination(shouldShowCall)
             }

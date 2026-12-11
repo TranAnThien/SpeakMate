@@ -63,9 +63,8 @@ class AudioSessionManager(
     private var captureJob: Job? = null
     private var playbackJob: Job? = null
     @Volatile private var isPlaying = false
-    @Volatile private var isMicrophoneSilenced = false
-    val isMicrophoneBlocked: Boolean
-        get() = isMicrophoneSilenced
+    @Volatile var isMicrophoneSilenced = false
+        private set
 
     private var isRecordingCallbackRegistered = false
     private var originalAudioMode = AudioManager.MODE_NORMAL
@@ -84,7 +83,6 @@ class AudioSessionManager(
     }
 
     fun startCapture(scope: CoroutineScope, isMediaCurrent: () -> Boolean, sendAudio: (ByteArray, Boolean) -> Boolean) {
-        if (!isMediaCurrent()) return
         val previousJob = captureJob
         captureJob =
             scope.launch(Dispatchers.IO) {
@@ -93,7 +91,7 @@ class AudioSessionManager(
                 runAudio(isMediaCurrent) {
                     try {
                         AudioCapture().record { chunk ->
-                            sendMicrophoneChunk(chunk = chunk, isMediaCurrent = isMediaCurrent, sendAudio = sendAudio)
+                            sendMicrophoneChunk(chunk = chunk, sendAudio = sendAudio)
                         }
                     } finally {
                         clearMicrophoneLevel()
@@ -125,7 +123,7 @@ class AudioSessionManager(
         playback.markTurn()
     }
 
-    fun clearPlayback(): PlaybackProgress = playback.clear()
+    fun clearPlayback(): Float = playback.clear()
 
     fun setPlaybackPaused(isPaused: Boolean) {
         playback.setPaused(isPaused)
@@ -197,12 +195,7 @@ class AudioSessionManager(
         }
     }
 
-    private fun sendMicrophoneChunk(
-        chunk: ByteArray,
-        isMediaCurrent: () -> Boolean,
-        sendAudio: (ByteArray, Boolean) -> Boolean
-    ) {
-        if (!isMediaCurrent()) return
+    private fun sendMicrophoneChunk(chunk: ByteArray, sendAudio: (ByteArray, Boolean) -> Boolean) {
         val level = getLevel(chunk)
         val isUserAudible = !isPlaying && level >= MIN_AUDIBLE_INPUT_LEVEL
         if (sendAudio(chunk, isUserAudible) && !isPlaying) mutableAudioLevel.value = level

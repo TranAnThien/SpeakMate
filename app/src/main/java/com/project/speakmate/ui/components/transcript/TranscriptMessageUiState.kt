@@ -9,5 +9,6 @@ data class TranscriptMessageUiState(
     val text: String = "",
     val isUser: Boolean = false,
     val sender: SenderType? = null,
-    val isInterrupted: Boolean = false
+    val isInterrupted: Boolean = false,
+    val isPartial: Boolean = false
 )

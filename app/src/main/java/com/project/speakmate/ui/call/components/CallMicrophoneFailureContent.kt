@@ -16,7 +16,7 @@ fun CallMicrophoneFailureContent(
     onExit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    CallPermissionContent(
+    CallStatusLayout(
         screenTitle = title,
         title = stringResource(
             if (hasRecoveryExpired) R.string.call_permission_expired_title

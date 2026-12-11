@@ -17,11 +17,6 @@ import okio.Buffer
 class FakeAssessmentInterceptor : Interceptor {
     companion object {
         private const val WAIT_SECONDS = 5L
-        private const val UPLOAD_SESSION_URL = "https://upload.invalid/session"
-        private const val UPLOADED_FILE_NAME = "files/fake-audio"
-        private const val UPLOADED_FILE_URI = "https://generativelanguage.googleapis.com/v1beta/files/fake-audio"
-        private const val UPLOAD_PATH = "/upload/v1beta/files"
-        private const val FILES_PATH_PREFIX = "/v1beta/files/"
     }
 
     val calls = AtomicInteger()
@@ -32,9 +27,6 @@ class FakeAssessmentInterceptor : Interceptor {
     var requestJson: String? = null
     var shouldWaitForCancellation = false
     var callTimeoutNanos = 0L
-    val fileUploads = AtomicInteger()
-    val fileDeletes = AtomicInteger()
-    var uploadedFileBytes = 0L
     val started = CountDownLatch(1)
     val cancelled = CountDownLatch(1)
     private val cancelRequested = CountDownLatch(1)
@@ -46,7 +38,6 @@ class FakeAssessmentInterceptor : Interceptor {
         }
 
     override fun intercept(chain: Interceptor.Chain): Response {
-        respondToFileRequest(chain)?.let { return it }
         val index = calls.getAndIncrement()
         lastRequest = chain.request()
         callTimeoutNanos = chain.call().timeout().timeoutNanos()
@@ -66,25 +57,5 @@ class FakeAssessmentInterceptor : Interceptor {
         return Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(statusCode).message("")
             .header("Location", "https://redirect.invalid/")
             .body(responseBody.toResponseBody("application/json".toMediaType())).build()
-    }
-
-    private fun respondToFileRequest(chain: Interceptor.Chain): Response? {
-        val request = chain.request()
-        val body = when {
-            request.url.encodedPath == UPLOAD_PATH -> "{}"
-            request.url.host == "upload.invalid" -> {
-                fileUploads.incrementAndGet()
-                uploadedFileBytes = request.body?.contentLength() ?: 0L
-                """{"file":{"name":"$UPLOADED_FILE_NAME","uri":"$UPLOADED_FILE_URI","state":"ACTIVE"}}"""
-            }
-            request.url.encodedPath.startsWith(FILES_PATH_PREFIX) && request.method == "DELETE" -> {
-                fileDeletes.incrementAndGet()
-                "{}"
-            }
-            else -> return null
-        }
-        return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("")
-            .header("X-Goog-Upload-URL", UPLOAD_SESSION_URL)
-            .body(body.toResponseBody("application/json".toMediaType())).build()
     }
 }

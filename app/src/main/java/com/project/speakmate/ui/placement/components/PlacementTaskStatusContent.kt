@@ -14,7 +14,6 @@ import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.button.SecondaryButton
 import com.project.speakmate.ui.components.lottie.AnimatedMascot
 import com.project.speakmate.ui.components.lottie.MascotAnimation
-import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.placement.state.PlacementStatus
 import com.project.speakmate.ui.placement.state.PlacementStatusUiState
 import com.project.speakmate.utils.AppConstant
@@ -49,6 +48,7 @@ fun PlacementTaskStatusContent(
             )
         } else null,
         isProcessing = isProcessing,
+        isTimeLimitReached = state.isTimeLimitReached,
         onBack = onExit,
         modifier = modifier,
         illustration = {
@@ -61,12 +61,6 @@ fun PlacementTaskStatusContent(
             )
         },
         actions = {
-            if (state.isTimeLimitReached) {
-                val maxAudioMinutes =
-                    AppConstant.MAX_ASSESSMENT_AUDIO_MILLIS /
-                        (AppConstant.MILLIS_PER_SECOND * AppConstant.SECONDS_PER_MINUTE)
-                DetailText(text = stringResource(R.string.placement_time_limit_notice, maxAudioMinutes))
-            }
             if (!isProcessing) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrimaryButton(

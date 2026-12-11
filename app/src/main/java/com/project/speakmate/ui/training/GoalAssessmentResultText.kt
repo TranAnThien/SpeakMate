@@ -15,7 +15,7 @@ fun rememberGoalAssessmentResultTitle(state: GoalAssessmentResultUiState): Strin
         GoalAssessmentPresentation.PROCESSING -> stringResource(R.string.goal_assessment_grading_title)
         GoalAssessmentPresentation.PATH_COMPLETED ->
             stringResource(R.string.goal_assessment_completed_level_title, state.level.name)
-        GoalAssessmentPresentation.REPLAY_COMPLETED ->
+        GoalAssessmentPresentation.PASSED ->
             stringResource(
                 if (state.isReplay) R.string.goal_assessment_replay_title
                 else R.string.goal_assessment_pass_title
@@ -60,7 +60,7 @@ fun rememberGoalAssessmentResultDescription(state: GoalAssessmentResultUiState):
                     isSavedUnassessed = state.isSaved
                 )
             )
-        GoalAssessmentPresentation.REPLAY_COMPLETED ->
+        GoalAssessmentPresentation.PASSED ->
             if (state.isReplay) {
                 stringResource(
                     when {
@@ -114,7 +114,7 @@ fun rememberGoalAssessmentResultFeedback(state: GoalAssessmentResultUiState): Pa
                 if (state.isSaved) R.string.goal_assessment_insufficient_feedback_title
                 else R.string.goal_assessment_saving_history_title
             ) to stringResource(R.string.goal_assessment_insufficient_feedback)
-        !state.isSaved && state.presentation == GoalAssessmentPresentation.REPLAY_COMPLETED ->
+        !state.isSaved && state.presentation == GoalAssessmentPresentation.PASSED ->
             stringResource(R.string.goal_assessment_awaiting_save_title) to
                 stringResource(R.string.goal_assessment_awaiting_save_description)
         state.presentation == GoalAssessmentPresentation.NEXT_GOAL ->

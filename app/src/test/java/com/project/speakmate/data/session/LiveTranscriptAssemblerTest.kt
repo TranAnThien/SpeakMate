@@ -136,7 +136,7 @@ class LiveTranscriptAssemblerTest {
     fun interruptedAnswerIsFinalAndMarked() {
         assembler.startAiTurn()
         assembler.appendAiText("Our special today is", false)
-        assembler.interruptAiTurn()
+        assembler.interruptAiTurn(1f)
         assembler.startAiTurn()
         assembler.appendAiText("New answer", false)
 
@@ -213,7 +213,7 @@ class LiveTranscriptAssemblerTest {
         assembler.appendUserText("Hello", false)
         assembler.startAiTurn()
         assembler.appendAiText("Hi", false)
-        assembler.interruptOpenTurns()
+        assembler.interruptOpenTurns(1f)
 
         val messages = assembler.snapshot()
 
@@ -258,7 +258,7 @@ class LiveTranscriptAssemblerTest {
 
         assertEquals(before, assembler.snapshot())
         assertTrue(assembler.hasReachedTranscriptLimit)
-        assembler.interruptOpenTurns()
+        assembler.interruptOpenTurns(1f)
         assertTrue(assembler.hasReachedTranscriptLimit)
         assertTrue(assembler.snapshot().single().isFinal)
         assertFalse(LiveTranscriptAssembler().hasReachedTranscriptLimit)

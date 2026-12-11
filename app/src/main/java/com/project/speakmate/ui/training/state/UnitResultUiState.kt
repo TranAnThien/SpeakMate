@@ -8,8 +8,6 @@ import com.project.speakmate.utils.extension.canRetrySave
 @Immutable
 data class UnitResultUiState(
     val presentation: UnitResultPresentation = UnitResultPresentation.PROCESSING,
-    val title: String = "",
-    val scenarioDescription: String = "",
     val feedback: String = "",
     val requiredActions: List<UnitResultActionUiState> = emptyList(),
     val criteria: List<UnitResultCriterionUiState> = emptyList(),
@@ -27,14 +25,7 @@ data class UnitResultUiState(
     val saveFailure: PracticeSaveFailure? = null,
     val insufficientReason: InsufficientEvidenceReason? = null,
     val isLastUnit: Boolean = false,
-    val openedGoalAssessmentTitle: String = "",
-    val completedUnitCount: Int = 0,
-    val openedUnitNumber: Int = 0,
-    val openedUnitTitle: String = "",
-    val openedUnitGoalTitle: String = "",
-    val currentUnitNumber: Int = 0,
-    val currentUnitTitle: String = "",
-    val currentGoalAssessmentTitle: String = ""
+    val nextStep: UnitResultNextStep? = null
 ) {
     val passedCriteriaCount: Int
         get() = criteria.count { it.evaluation == UnitResultEvaluation.PASSED }

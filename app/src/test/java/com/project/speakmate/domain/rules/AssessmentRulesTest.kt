@@ -247,9 +247,23 @@ class AssessmentRulesTest {
     }
 
     @Test
-    fun fluencyIntervalOutsideAudioIsInvalid() {
-        assertInvalid(evidence, evaluation.copy(fluency = evaluation.fluency.copy(audioEndMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS + 1)))
+    fun fluencyIntervalStartingOutsideAudioIsInvalid() {
         assertInvalid(evidence, evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = -1L)))
+    }
+
+    @Test
+    fun fluencyEndPastAudioIsClampedToAudioDuration() {
+        val overshoot = evaluation.copy(
+            fluency = evaluation.fluency.copy(
+                audioStartMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS - 1,
+                audioEndMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS + 2_710L
+            )
+        )
+
+        assertNull(AssessmentRules.findEvaluationRejection(evidence, overshoot))
+        val outcome = AssessmentRules.assess(evidence, overshoot) as AssessmentOutcome.Evaluated
+        assertEquals(AssessmentTestFixtures.AUDIO_DURATION_MILLIS - 1, outcome.evaluation.fluency.audioStartMillis)
+        assertEquals(AssessmentTestFixtures.AUDIO_DURATION_MILLIS, outcome.evaluation.fluency.audioEndMillis)
     }
 
     @Test

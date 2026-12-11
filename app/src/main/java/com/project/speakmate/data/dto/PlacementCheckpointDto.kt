@@ -111,11 +111,12 @@ class PlacementCheckpointDto(private val checkpointJson: String) {
             val retryCount = json.requireLong(TECHNICAL_RETRY_COUNT)
             require(retryCount in 0..Int.MAX_VALUE.toLong())
             val createdAtMillis = json.requireLong(CREATED_AT_MILLIS)
+            val parsedRecords = List(records.length()) { readRecord(records.getJSONObject(it)) }
             PlacementCheckpoint(
                 userId = json.requireString(USER_ID),
                 step = PlacementStep.valueOf(json.requireString(STEP)),
                 currentTaskId = readNullableString(json, CURRENT_TASK_ID),
-                records = List(records.length()) { readRecord(records.getJSONObject(it)) },
+                records = parsedRecords,
                 candidateLevel = SpeakingLevel.valueOf(json.requireString(CANDIDATE_LEVEL)),
                 usedScenarioIds =
                     List(scenarioIds.length()) {
@@ -132,11 +133,10 @@ class PlacementCheckpointDto(private val checkpointJson: String) {
                 pendingResult =
                     if (json.get(PENDING_RESULT) == JSONObject.NULL) null
                     else {
-                        val result = readResult(json.getJSONObject(PENDING_RESULT))
-                        val record =
-                            if (records.length() > 0) readRecord(records.getJSONObject(records.length() - 1)) else null
-                        if (json.getJSONObject(PENDING_RESULT).has(RESULT)) result
-                        else result.copy(taskResult = record?.result)
+                        val pendingJson = json.getJSONObject(PENDING_RESULT)
+                        val result = readResult(pendingJson)
+                        if (pendingJson.has(RESULT)) result
+                        else result.copy(taskResult = parsedRecords.lastOrNull()?.result)
                     }
             )
         } catch (_: JSONException) {

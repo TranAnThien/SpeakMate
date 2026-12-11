@@ -18,19 +18,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.project.speakmate.domain.model.CallActivityContext
+import com.project.speakmate.domain.model.CallOutcome
 import com.project.speakmate.domain.model.CallSessionState
 import com.project.speakmate.ui.call.components.CallAudioVisualizer
 import com.project.speakmate.ui.call.components.CallDurationLabel
 import com.project.speakmate.ui.call.state.CallPresentation
 import kotlinx.coroutines.flow.StateFlow
-
-private val AUDIO_METER_ACTIVE_PRESENTATIONS =
-    setOf(
-        CallPresentation.LISTENING,
-        CallPresentation.USER_SPEAKING,
-        CallPresentation.SPEAKING,
-        CallPresentation.BARGE_IN
-    )
 
 @Composable
 fun CallRoute(
@@ -43,7 +36,6 @@ fun CallRoute(
 ) {
     val scenario = activityContext.scenario
     val activityType = activityContext.activityType
-    val assessmentContext = activityContext as? CallActivityContext.Assessment
     val viewModel: CallViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val onExitRequested by rememberUpdatedState(onExit)
@@ -51,15 +43,15 @@ fun CallRoute(
     val onCompleted by rememberUpdatedState(onPracticeCompleted)
     val lifecycleOwner = LocalLifecycleOwner.current
     val finishedSession = state.finishedSession
-    val permissionController =
-        rememberCallPermissionController(
-            viewModel = viewModel,
-            activityContext = activityContext,
-            shouldSavePractice = shouldSavePractice
-        )
-    LaunchedEffect(viewModel, lifecycleOwner, scenario.scenarioId, activityType) {
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (viewModel.consumeStartReady()) permissionController.onRequestStart()
+    val permissionController = rememberCallPermissionController(viewModel = viewModel)
+    LaunchedEffect(activityContext, shouldSavePractice, viewModel) {
+        viewModel.bindActivity(activityContext, shouldSavePractice)
+    }
+    LaunchedEffect(state.isStartReady, viewModel, lifecycleOwner, scenario.scenarioId, activityType) {
+        if (state.isStartReady) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (viewModel.consumeStartReady()) permissionController.onRequestStart()
+            }
         }
     }
     if (state.isExitReady) {
@@ -69,15 +61,16 @@ fun CallRoute(
             }
         }
     }
-    if (finishedSession != null && !state.isExiting) {
+    val shouldDeliverFinishedSession =
+        finishedSession != null &&
+            (onCallFinished != null && onPracticeCompleted == null ||
+                finishedSession.outcome == CallOutcome.CANCELLED ||
+                onCallFinished == null && onPracticeCompleted == null && finishedSession.outcome == CallOutcome.COMPLETED)
+    if (shouldDeliverFinishedSession && !state.isExiting) {
         LaunchedEffect(finishedSession, lifecycleOwner) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                if (viewModel.consumeFinishedSession(
-                    hasCallResultConsumer = onFinished != null,
-                    hasPracticeResultConsumer = onCompleted != null
-                )) {
-                    if (onFinished != null) onFinished?.invoke(finishedSession) else onExitRequested()
-                }
+                val delivered = viewModel.consumeFinishedSession() ?: return@repeatOnLifecycle
+                if (onFinished != null) onFinished?.invoke(delivered) else onExitRequested()
             }
         }
     }
@@ -92,12 +85,9 @@ fun CallRoute(
     BackHandler {
         when {
             state.microphonePermission != null -> permissionController.onDismissPermission()
-            state.isTitleVisible -> viewModel.hideTitle()
-            state.isEndConfirmationVisible -> viewModel.dismissEndConfirmation()
+            state.activeDialog != null -> viewModel.dismissDialog()
             state.dictionary != null -> viewModel.closeDictionary()
             state.isTranscriptVisible -> viewModel.closeTranscript()
-            state.presentation == CallPresentation.READY || state.presentation == CallPresentation.FAILED ->
-                viewModel.exitCall()
             else -> viewModel.requestEndCall()
         }
     }
@@ -115,19 +105,15 @@ fun CallRoute(
                 title = scenario.name
             )
         } else {
-            val isAudioMeterActive = !state.isMuted && state.presentation in AUDIO_METER_ACTIVE_PRESENTATIONS
+            val isAudioMeterActive =
+                !state.session.isMuted && (state.presentation.isListening || state.presentation == CallPresentation.SPEAKING)
             CallScreen(
                 state = state,
-                title = scenario.name,
-                shouldSavePractice = shouldSavePractice,
-                activityLevel = assessmentContext?.targetLevel,
-                activityRole = assessmentContext?.role,
                 onToggleMute = viewModel::toggleMute,
                 onEndCall = viewModel::requestEndCall,
                 onConfirmEndCall = viewModel::confirmEndCall,
                 onContinueCall = viewModel::dismissEndConfirmation,
-                onRetry =
-                    if (state.hasCompletionError) viewModel::retryCompletion else permissionController.onRequestStart,
+                onRetry = viewModel::retry,
                 onExit = viewModel::exitCall,
                 onOpenTranscript = viewModel::openTranscript,
                 onCloseTranscript = viewModel::closeTranscript,

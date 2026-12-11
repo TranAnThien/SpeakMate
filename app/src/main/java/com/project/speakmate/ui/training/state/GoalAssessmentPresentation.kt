@@ -8,5 +8,5 @@ enum class GoalAssessmentPresentation {
     FAIL_CRITERIA,
     FAIL_REQUIRED_ACTION,
     INSUFFICIENT_EVIDENCE,
-    REPLAY_COMPLETED
+    PASSED
 }

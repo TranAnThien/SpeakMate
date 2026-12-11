@@ -10,6 +10,7 @@ import com.project.speakmate.domain.model.PracticeType
 import com.project.speakmate.domain.model.SenderType
 import com.project.speakmate.domain.model.TrainingActivity
 import com.project.speakmate.domain.model.TranscriptMessage
+import com.project.speakmate.utils.AppConstant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -107,8 +108,8 @@ class PracticeCompletionRulesTest {
     @Test
     fun evidenceExpiresAtTheOriginalDeadlineAndRejectsClockRollback() {
         val created = PracticeCompletionTestFixtures.EPOCH_START_MILLIS
-        assertFalse(PracticeCompletionRules.isEvidenceExpired(created, created + PracticeCompletionRules.AUDIO_RETENTION_MILLIS - 1))
-        assertTrue(PracticeCompletionRules.isEvidenceExpired(created, created + PracticeCompletionRules.AUDIO_RETENTION_MILLIS))
+        assertFalse(PracticeCompletionRules.isEvidenceExpired(created, created + AppConstant.ASSESSMENT_RETENTION_MILLIS - 1))
+        assertTrue(PracticeCompletionRules.isEvidenceExpired(created, created + AppConstant.ASSESSMENT_RETENTION_MILLIS))
         assertTrue(PracticeCompletionRules.isEvidenceExpired(created, created - 1))
         assertTrue(PracticeCompletionRules.isEvidenceExpired(Long.MIN_VALUE, Long.MAX_VALUE))
     }

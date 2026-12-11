@@ -7,9 +7,7 @@ import java.util.Locale
 
 object AppLocaleProvider {
     fun wrap(base: Context): Context {
-        val language =
-            (base.applicationContext as? SpeakMateApplication)?.getLanguageLocalDataSource()?.getSavedLanguage()
-                ?: AppLanguageLocalDataSource(base).readSavedLanguage()
+        val language = AppLanguageLocalDataSource(base).getLanguage()
         val locale = Locale.forLanguageTag(language.languageTag)
         Locale.setDefault(locale)
         val configuration = Configuration(base.resources.configuration)

@@ -16,12 +16,12 @@ import com.project.speakmate.R
 import com.project.speakmate.domain.model.SpeakingCriteriaResult
 import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.button.SecondaryButton
+import com.project.speakmate.ui.components.card.HighlightTextCard
 import com.project.speakmate.ui.components.header.BackAppBar
 import com.project.speakmate.ui.components.text.CaptionText
 import com.project.speakmate.ui.components.text.HeadingText
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.training.components.GoalAssessmentRequiredActions
-import com.project.speakmate.ui.training.components.GoalAssessmentTextCard
 import com.project.speakmate.ui.training.state.GoalAssessmentUiState
 
 @Composable
@@ -62,7 +62,7 @@ fun GoalAssessmentScreen(
                 }
             )
             HeadingText(text = state.title)
-            GoalAssessmentTextCard(
+            HighlightTextCard(
                 title = stringResource(
                     if (state.isReplay) R.string.goal_assessment_replay_introduction_title
                     else R.string.goal_assessment_introduction_title
@@ -71,10 +71,9 @@ fun GoalAssessmentScreen(
                     if (state.isReplay) R.string.goal_assessment_replay_introduction
                     else R.string.goal_assessment_runtime_introduction,
                     state.description
-                ),
-                isHighlighted = false
+                )
             )
-            GoalAssessmentTextCard(
+            HighlightTextCard(
                 title = stringResource(R.string.goal_assessment_calculation_title),
                 text =
                     stringResource(
@@ -85,7 +84,7 @@ fun GoalAssessmentScreen(
                         SpeakingCriteriaResult.PARTIAL_MET_COUNT,
                         SpeakingCriteriaResult.PARTIAL_MET_COUNT - 1
                     ),
-                isHighlighted = true
+                backgroundColor = DesignColor.SurfaceContainer
             )
             GoalAssessmentRequiredActions(actions = state.requiredActions)
         }

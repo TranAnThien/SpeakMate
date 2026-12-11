@@ -21,7 +21,7 @@ data class AssessmentEvidence(
             userId: String,
             expiresAtMillis: Long,
             requiredActions: List<RequiredAction> = emptyList(),
-            transcript: List<TranscriptMessage> = session.transcript.toList()
+            transcript: List<TranscriptMessage> = session.transcript
         ): AssessmentEvidence =
             AssessmentEvidence(
                 targetLevel = targetLevel,

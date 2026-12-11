@@ -102,16 +102,12 @@ constructor(
 
     fun prepareStart() {
         val state = _uiState.value
-        val activity = state.activity ?: return
         val uid = authRepository.getCurrentUserId() ?: return
-        if (uid != preparedUserId ||
+        if (state.activity == null ||
+            uid != preparedUserId ||
             state.status != TrainingContentStatus.CONTENT ||
             state.isLocked ||
-            state.isStarting ||
-            activity.targetLevel == SpeakingLevel.NOT_ASSESSED ||
-            activity.scenario.scenarioId.isBlank() ||
-            activity.scenario.name.isBlank() ||
-            activity.scenario.promptTemplate.isBlank())
+            state.isStarting)
             return
         _uiState.update { it.copy(isStarting = true, isStartReady = true) }
     }

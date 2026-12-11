@@ -9,6 +9,7 @@ import com.project.speakmate.domain.model.HistoryReadException
 import com.project.speakmate.domain.model.HistoryReadFailure
 import com.project.speakmate.domain.model.PracticeAttempt
 import com.project.speakmate.domain.model.PracticeCompletionState
+import com.project.speakmate.domain.model.PracticeSaveFailure
 import com.project.speakmate.domain.model.PracticeType
 import com.project.speakmate.domain.model.durationInSeconds
 import com.project.speakmate.domain.repository.AuthRepository
@@ -48,8 +49,9 @@ constructor(
             null
         }
     private val attemptId = route?.attemptId.defaultEmpty()
+    private val scenarioTitle = route?.scenarioTitle.defaultEmpty()
     private val isRouteValid = attemptId.isNotBlank() && '/' !in attemptId
-    private val _uiState = MutableStateFlow(PracticeSummaryUiState(scenarioTitle = route?.scenarioTitle.defaultEmpty()))
+    private val _uiState = MutableStateFlow(PracticeSummaryUiState(scenarioTitle = scenarioTitle))
     val uiState: StateFlow<PracticeSummaryUiState> = _uiState.asStateFlow()
     private var observationJob: Job? = null
 
@@ -67,7 +69,7 @@ constructor(
         _uiState.update {
             PracticeSummaryUiState(
                 presentation = PracticeSummaryPresentation.RESTORING,
-                scenarioTitle = route?.scenarioTitle.defaultEmpty()
+                scenarioTitle = scenarioTitle
             )
         }
         observeResult()
@@ -78,17 +80,11 @@ constructor(
             completionRepository.retrySave(attemptId)
     }
 
-    fun getSavedAttemptId(): String? =
-        attemptId.takeIf { isRouteValid && _uiState.value.presentation == PracticeSummaryPresentation.SAVED }
-
     fun openTranscript(): String? {
-        val savedAttemptId = getSavedAttemptId()
-        if (savedAttemptId == null) showTranscript()
+        val savedAttemptId =
+            attemptId.takeIf { isRouteValid && _uiState.value.presentation == PracticeSummaryPresentation.SAVED }
+        if (savedAttemptId == null) _uiState.update { it.copy(isTranscriptVisible = it.messages.isNotEmpty()) }
         return savedAttemptId
-    }
-
-    fun showTranscript() {
-        _uiState.update { it.copy(isTranscriptVisible = it.messages.isNotEmpty()) }
     }
 
     fun hideTranscript() {
@@ -112,19 +108,19 @@ constructor(
                                 showAttempt(state.completion.attempt, PracticeSummaryPresentation.SAVING)
                             is PracticeCompletionState.Saved ->
                                 showAttempt(state.completion.attempt, PracticeSummaryPresentation.SAVED)
-                            is PracticeCompletionState.SaveFailed -> {
+                            is PracticeCompletionState.SaveFailed ->
                                 showAttempt(
-                                    state.completion.attempt,
-                                    if (state.isSaving) PracticeSummaryPresentation.SAVING
-                                    else PracticeSummaryPresentation.SAVE_FAILED
+                                    attempt = state.completion.attempt,
+                                    presentation =
+                                        if (state.isSaving) PracticeSummaryPresentation.SAVING
+                                        else PracticeSummaryPresentation.SAVE_FAILED,
+                                    saveFailure = state.reason
                                 )
-                                _uiState.update { it.copy(saveFailure = state.reason) }
-                            }
                             PracticeCompletionState.Unavailable -> {
                                 _uiState.update {
                                     PracticeSummaryUiState(
                                         presentation = PracticeSummaryPresentation.RESTORING,
-                                        scenarioTitle = route?.scenarioTitle.defaultEmpty()
+                                        scenarioTitle = scenarioTitle
                                     )
                                 }
                                 val saved =
@@ -157,21 +153,25 @@ constructor(
                 presentation = PracticeSummaryPresentation.UNAVAILABLE,
                 scenarioTitle =
                     if (reason == HistoryReadFailure.ACCESS_DENIED) ""
-                    else route?.scenarioTitle.defaultEmpty(),
+                    else scenarioTitle,
                 loadFailure = reason
             )
         }
     }
 
-    private fun showAttempt(attempt: PracticeAttempt, presentation: PracticeSummaryPresentation) {
+    private fun showAttempt(
+        attempt: PracticeAttempt,
+        presentation: PracticeSummaryPresentation,
+        saveFailure: PracticeSaveFailure? = null
+    ) {
         check(attempt.attemptId == attemptId && attempt.practiceType == PracticeType.FREE_PRACTICE)
         _uiState.update {
             it.copy(
                 presentation = presentation,
-                scenarioTitle = route?.scenarioTitle.defaultEmpty(),
+                scenarioTitle = scenarioTitle,
                 sessionDescription = attempt.durationInSeconds.toDurationLabel(),
                 messages = TranscriptMessageUiMapper.toMessages(attempt.transcripts),
-                saveFailure = null,
+                saveFailure = saveFailure,
                 loadFailure = null
             )
         }

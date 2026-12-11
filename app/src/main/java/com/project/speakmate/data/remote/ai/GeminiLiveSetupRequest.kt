@@ -1,13 +1,12 @@
 package com.project.speakmate.data.remote.ai
 
-import com.project.speakmate.domain.model.Scenario
 import org.json.JSONArray
 import org.json.JSONObject
 
 object GeminiLiveSetupRequest {
-    fun buildSetup(scenario: Scenario, resumptionHandle: String?): String {
+    fun buildSetup(systemPrompt: String, resumptionHandle: String?): String {
         val generationConfig = JSONObject().put(GeminiWireField.RESPONSE_MODALITIES, JSONArray().put(GeminiWireField.AUDIO_MODALITY))
-        val systemInstruction = JSONObject().put(GeminiWireField.PARTS, JSONArray().put(JSONObject().put(GeminiWireField.TEXT, scenario.promptTemplate)))
+        val systemInstruction = JSONObject().put(GeminiWireField.PARTS, JSONArray().put(JSONObject().put(GeminiWireField.TEXT, systemPrompt)))
         val realtimeConfig = JSONObject().put(GeminiWireField.AUTOMATIC_ACTIVITY_DETECTION, JSONObject().put(GeminiWireField.DISABLED, false))
         val setup = JSONObject().put(GeminiWireField.MODEL, GeminiConfig.LIVE_MODEL)
             .put(GeminiWireField.GENERATION_CONFIG, generationConfig)

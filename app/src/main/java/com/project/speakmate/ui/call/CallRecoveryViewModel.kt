@@ -52,9 +52,7 @@ class CallRecoveryViewModel @Inject constructor(
                 _uiState.update {
                     CallRecoveryUiState(
                         userId = fallbackUserId,
-                        isLoading = false,
-                        wasInterrupted = false,
-                        isNoticeVisible = false
+                        isLoading = false
                     )
                 }
             }

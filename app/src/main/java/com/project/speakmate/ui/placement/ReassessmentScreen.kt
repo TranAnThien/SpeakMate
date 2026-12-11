@@ -2,10 +2,14 @@ package com.project.speakmate.ui.placement
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.project.speakmate.R
 import com.project.speakmate.ui.placement.components.PlacementExpiredContent
+import com.project.speakmate.ui.placement.components.PlacementGradingFailureContent
 import com.project.speakmate.ui.placement.components.ReassessmentDialogs
-import com.project.speakmate.ui.placement.components.ReassessmentStatusScreen
+import com.project.speakmate.ui.placement.components.ReassessmentStatusContent
 import com.project.speakmate.ui.placement.state.PromotionIntroductionUiState
+import com.project.speakmate.ui.placement.state.PromotionResultUiState
 import com.project.speakmate.ui.placement.state.ReassessmentPhase
 import com.project.speakmate.ui.placement.state.ReassessmentUiState
 import com.project.speakmate.utils.extension.default
@@ -33,11 +37,22 @@ fun ReassessmentScreen(
         onDiscard = onDiscardAssessment
     )
     val shouldShowCall = state.phase == ReassessmentPhase.CALLING
-    val isLoadingStatus =
-        shouldShowCall != isCallDestination ||
-            state.phase == ReassessmentPhase.LOADING ||
-            state.phase == ReassessmentPhase.CLOSED
-    if (!isLoadingStatus && state.recoveryProblem != null) {
+    if (shouldShowCall != isCallDestination ||
+        state.phase == ReassessmentPhase.LOADING ||
+        state.phase == ReassessmentPhase.CLOSED) {
+        ReassessmentStatusContent(
+            phase = ReassessmentPhase.LOADING,
+            step = null,
+            targetLevel = state.nextLevel,
+            hasReachedAudioLimit = false,
+            onExit = onExit,
+            onContinue = onContinueAssessment,
+            onRetryLoad = onRetryLoad,
+            modifier = modifier
+        )
+        return
+    }
+    if (state.recoveryProblem != null) {
         PlacementExpiredContent(
             onStartAgain = onRetryLoad,
             onBack = onExit,
@@ -45,26 +60,29 @@ fun ReassessmentScreen(
         )
         return
     }
-    val isPendingGrading = !isLoadingStatus && state.pendingGradingReason != null
-    val isPhaseStatus =
-        !isLoadingStatus &&
-            !isPendingGrading &&
-            (state.phase == ReassessmentPhase.GRADING ||
-                state.phase == ReassessmentPhase.NEXT_TASK ||
-                state.phase == ReassessmentPhase.ERROR)
-    if (isLoadingStatus || isPendingGrading || isPhaseStatus) {
-        ReassessmentStatusScreen(
-            phase = if (isLoadingStatus) ReassessmentPhase.LOADING else state.phase,
-            step = if (isLoadingStatus) null else state.assessment?.step,
-            targetLevel =
-                if (isPhaseStatus) state.assessment?.currentTask?.targetLevel.default(state.nextLevel)
-                else state.nextLevel,
-            hasPendingGrading = isPendingGrading,
-            hasReachedAudioLimit = !isLoadingStatus && state.hasReachedAudioLimit,
+    if (state.pendingGradingReason != null) {
+        PlacementGradingFailureContent(
+            headerTitle = stringResource(R.string.promotion_header),
+            title = stringResource(R.string.promotion_grading_failed_title),
+            description = stringResource(R.string.promotion_grading_failed_description),
+            onBack = onExit,
+            onRetryGrading = onRetryGrading,
+            modifier = modifier,
+            isTimeLimitReached = state.hasReachedAudioLimit
+        )
+        return
+    }
+    if (state.phase == ReassessmentPhase.GRADING ||
+        state.phase == ReassessmentPhase.NEXT_TASK ||
+        state.phase == ReassessmentPhase.ERROR) {
+        ReassessmentStatusContent(
+            phase = state.phase,
+            step = state.assessment?.step,
+            targetLevel = state.assessment?.currentTask?.targetLevel.default(state.nextLevel),
+            hasReachedAudioLimit = state.hasReachedAudioLimit,
             onExit = onExit,
             onContinue = onContinueAssessment,
             onRetryLoad = onRetryLoad,
-            onRetryGrading = onRetryGrading,
             modifier = modifier
         )
         return
@@ -81,13 +99,20 @@ fun ReassessmentScreen(
         ReassessmentPhase.CALLING -> callContent()
         ReassessmentPhase.RESULT ->
             PromotionResultScreen(
-                state = ReassessmentUiMapper.toResult(state),
+                state =
+                    PromotionResultUiState(
+                        transition = state.result,
+                        currentLevel = state.currentLevel,
+                        nextLevel = state.nextLevel,
+                        isSaving = state.isSaving,
+                        isSaveFailed = state.isSaveFailed,
+                        isResultSaved = state.isSaved
+                    ),
                 onExit = onExit,
                 onRetryAssessment = onRetryTask,
                 modifier = modifier,
                 onRetrySave = onRetrySave,
                 onOpenProfile = onOpenProfile
             )
-        else -> Unit
     }
 }

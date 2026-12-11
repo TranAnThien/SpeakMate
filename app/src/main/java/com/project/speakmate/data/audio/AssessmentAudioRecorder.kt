@@ -27,17 +27,9 @@ class AssessmentAudioRecorder(private val file: File) {
             val size = file.length()
             val payloadBytes = size - WAV_HEADER_BYTES
             if (payloadBytes <= 0L || payloadBytes > MAX_AUDIO_BYTES || payloadBytes % AppConstant.PCM16_BYTES_PER_SAMPLE != 0L) return null
-            return file.inputStream().use { stream ->
-                val bytes = ByteArray(size.toInt())
-                var offset = 0
-                while (offset < bytes.size) {
-                    val count = stream.read(bytes, offset, bytes.size - offset)
-                    if (count <= 0) return null
-                    offset += count
-                }
-                if (stream.read() != -1 || !createHeader(payloadBytes).contentEquals(bytes.copyOfRange(0, WAV_HEADER_BYTES))) return null
-                bytes
-            }
+            val bytes = file.readBytes()
+            if (bytes.size.toLong() != size || !createHeader(payloadBytes).contentEquals(bytes.copyOfRange(0, WAV_HEADER_BYTES))) return null
+            return bytes
         }
 
         private fun createHeader(audioBytes: Long): ByteArray = ByteBuffer.allocate(WAV_HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)

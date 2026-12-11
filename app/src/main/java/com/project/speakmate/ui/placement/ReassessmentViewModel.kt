@@ -20,7 +20,6 @@ import com.project.speakmate.domain.repository.AuthRepository
 import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.domain.repository.TrainingRepository
 import com.project.speakmate.domain.repository.UserRepository
-import com.project.speakmate.domain.rules.PracticeCompletionRules
 import com.project.speakmate.domain.rules.ReassessmentRules
 import com.project.speakmate.domain.rules.TrainingProgressRules
 import com.project.speakmate.ui.placement.state.ReassessmentNavigation
@@ -138,10 +137,6 @@ constructor(
     }
 
     fun retryTask() {
-        if (_uiState.value.pendingGradingReason != null) {
-            retryGrading()
-            return
-        }
         if (_uiState.value.phase != ReassessmentPhase.RESULT ||
             _uiState.value.result !is ReassessmentTransition.RetryTask)
             return
@@ -192,7 +187,14 @@ constructor(
         val token = ++generation
         showGrading(state, session)
         operationJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
+            runGuarded(
+                token = token,
+                onError = {
+                    _uiState.update {
+                        it.copy(phase = ReassessmentPhase.ERROR, pendingGradingReason = null, activeDialog = null)
+                    }
+                }
+            ) {
                 previousOperation?.join()
                 gradeCurrentTask(
                     session = session,
@@ -203,8 +205,6 @@ constructor(
                     token = token,
                     startedAt = startedAt
                 )
-            } catch (failure: Exception) {
-                handleGradingFailure(failure, token)
             }
         }
     }
@@ -220,17 +220,6 @@ constructor(
         }
     }
 
-    private fun handleGradingFailure(failure: Exception, token: Long) {
-        when (failure) {
-            is CancellationException -> throw failure
-            is AssessmentOwnershipException -> Unit
-            else -> if (generation == token)
-                _uiState.update {
-                    it.copy(phase = ReassessmentPhase.ERROR, pendingGradingReason = null, activeDialog = null)
-                }
-        }
-    }
-
     private suspend fun gradeCurrentTask(
         session: CallSessionState?,
         isRetry: Boolean,
@@ -241,13 +230,14 @@ constructor(
         startedAt: Long
     ) {
         ensureCurrent(uid, token)
-        val outcome = getAssessmentOutcome(
-            session = session,
-            isRetry = isRetry,
-            task = task,
-            uid = uid,
-            startedAt = startedAt
-        )
+        val outcome =
+            if (isRetry) assessmentRepository.retry()
+            else assessmentRepository.gradeCallResult(
+                task = task,
+                session = checkNotNull(session),
+                userId = uid,
+                expiresAtMillis = ReassessmentRules.getEvidenceExpiryMillis(startedAt)
+            )
         ensureCurrent(uid, token)
         if (expireGradingResult(startedAt)) return
         val transition =
@@ -267,25 +257,6 @@ constructor(
         )
     }
 
-    private suspend fun getAssessmentOutcome(
-        session: CallSessionState?,
-        isRetry: Boolean,
-        task: AssessmentTask,
-        uid: String,
-        startedAt: Long
-    ): AssessmentOutcome {
-        return if (isRetry) assessmentRepository.retry()
-        else {
-            val completed = checkNotNull(session)
-            assessmentRepository.gradeCallResult(
-                task = task,
-                session = completed,
-                userId = uid,
-                expiresAtMillis = ReassessmentRules.getEvidenceExpiryMillis(startedAt)
-            )
-        }
-    }
-
     private suspend fun applyGradingTransition(
         transition: ReassessmentTransition,
         outcome: AssessmentOutcome,
@@ -299,7 +270,15 @@ constructor(
         if (!canRetryGrading) assessmentRepository.clear()
         when (transition) {
             is ReassessmentTransition.NextStep ->
-                _uiState.update { ReassessmentUiMapper.toNextStep(it, transition) }
+                _uiState.update {
+                    it.copy(
+                        phase = ReassessmentPhase.NEXT_TASK,
+                        assessment = transition.state,
+                        result = null,
+                        activeDialog = null,
+                        hasReachedAudioLimit = false
+                    )
+                }
             is ReassessmentTransition.RetryTask -> {
                 _uiState.update {
                     it.copy(
@@ -320,7 +299,7 @@ constructor(
     }
 
     private fun expireGradingResult(startedAt: Long): Boolean {
-        if (PracticeCompletionRules.isEvidenceExpired(startedAt, clock.millis()) || clock.millis() < startedAt) {
+        if (ReassessmentRules.isExpired(startedAt, clock.millis())) {
             assessmentRepository.clear()
             expireResult()
             return true
@@ -401,17 +380,26 @@ constructor(
         if (shouldShowLoading) _uiState.update { it.copy(phase = ReassessmentPhase.LOADING) }
         operationJob =
             viewModelScope.launch {
-                try {
-                    operation(uid, token)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: AssessmentOwnershipException) {
-                    Unit
-                } catch (_: Exception) {
-                    if (generation == token)
-                        _uiState.update { it.copy(phase = ReassessmentPhase.ERROR, pendingGradingReason = null) }
-                }
+                runGuarded(token = token) { operation(uid, token) }
             }
+    }
+
+    private suspend fun runGuarded(
+        token: Long,
+        onError: () -> Unit = {
+            _uiState.update { it.copy(phase = ReassessmentPhase.ERROR, pendingGradingReason = null) }
+        },
+        block: suspend () -> Unit
+    ) {
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: AssessmentOwnershipException) {
+            Unit
+        } catch (_: Exception) {
+            if (generation == token) onError()
+        }
     }
 
     private suspend fun loadEligibility(uid: String, token: Long) {
@@ -434,7 +422,7 @@ constructor(
     }
 
     private suspend fun validateEligibility(profile: User, uid: String, token: Long): Boolean {
-        if (!ReassessmentRules.canStart(profile)) {
+        if (!profile.canStartReassessment()) {
             finish(ReassessmentRules.start(user = profile, tasks = emptyList(), random = Random.Default))
             return false
         }
@@ -448,7 +436,7 @@ constructor(
     private suspend fun openCurrentTask(uid: String, token: Long, hasFreshProfile: Boolean = false) {
         val startedAt = startedAtMillis ?: throw IllegalStateException()
         ensureCurrent(uid, token)
-        if (PracticeCompletionRules.isEvidenceExpired(startedAt, clock.millis())) {
+        if (ReassessmentRules.isExpired(startedAt, clock.millis())) {
             expireResult()
             return
         }
@@ -467,7 +455,7 @@ constructor(
             finish(ReassessmentTransition.Stopped(ReassessmentTransition.StopReason.NO_TASK_AVAILABLE))
             return
         }
-        if (PracticeCompletionRules.isEvidenceExpired(startedAt, clock.millis())) {
+        if (ReassessmentRules.isExpired(startedAt, clock.millis())) {
             expireResult()
             return
         }
@@ -494,65 +482,54 @@ constructor(
         val startedAt = startedAtMillis ?: return
         ensureCurrent(uid, token)
         if (expireGradingResult(startedAt)) return
-        scheduleResultExpiry(startedAt) {
-            if (_uiState.value.result === result && !_uiState.value.isSaved) {
-                try {
-                    ensureCurrent(uid, generation)
-                    generation++
-                    operationJob?.cancel()
-                    assessmentRepository.clear()
-                    expireResult()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: AssessmentOwnershipException) {
-                    return@scheduleResultExpiry
-                }
-            }
-        }
+        scheduleResultExpiry(startedAt = startedAt, uid = uid, result = result)
         _uiState.update { it.copy(isSaving = true, isSaveFailed = false, activeDialog = null) }
         try {
-            val profile = getProfile(uid, token)
-            check(
-                ReassessmentRules.canSaveResult(
-                    profile = profile,
-                    result = result,
-                    currentLevel = _uiState.value.currentLevel
+            runGuarded(
+                token = token,
+                onError = { _uiState.update { it.copy(isSaveFailed = true) } }
+            ) {
+                val profile = getProfile(uid, token)
+                check(
+                    ReassessmentRules.canSaveResult(
+                        profile = profile,
+                        result = result,
+                        currentLevel = _uiState.value.currentLevel
+                    )
                 )
-            )
-            if (expireGradingResult(startedAt)) return
-            userRepository
-                .saveAssessedLevel(
-                    level = result.newLevel,
-                    criteria = result.latestAssessmentCriteria,
-                    assessedAtMillis = result.lastAssessedAtMillis,
-                    trainingProgress = TrainingProgress(0, 0, TrainingStage.UNIT),
-                    isPromotion = true
-                )
-                .getOrThrow()
-            ensureCurrent(uid, token)
-            _uiState.update { it.copy(isSaved = true) }
-            cancelResultExpiry()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: AssessmentOwnershipException) {
-            Unit
-        } catch (_: Exception) {
-            if (generation == token) _uiState.update { it.copy(isSaveFailed = true) }
+                if (expireGradingResult(startedAt)) return@runGuarded
+                userRepository
+                    .saveAssessedLevel(
+                        level = result.newLevel,
+                        criteria = result.latestAssessmentCriteria,
+                        assessedAtMillis = result.lastAssessedAtMillis,
+                        trainingProgress = TrainingProgress(0, 0, TrainingStage.UNIT),
+                        isPromotion = true
+                    )
+                    .getOrThrow()
+                ensureCurrent(uid, token)
+                _uiState.update { it.copy(isSaved = true) }
+                cancelResultExpiry()
+            }
         } finally {
             if (generation == token) _uiState.update { it.copy(isSaving = false) }
         }
     }
 
-    private fun scheduleResultExpiry(startedAt: Long, onExpired: suspend () -> Unit) {
+    private fun scheduleResultExpiry(startedAt: Long, uid: String, result: ReassessmentTransition.Promoted) {
         cancelResultExpiry()
         resultExpiryJob =
             viewModelScope.launch {
-                val nowMillis = clock.millis()
-                val delayMillis =
-                    if (nowMillis < startedAt) 0L
-                    else (ReassessmentRules.getEvidenceExpiryMillis(startedAt) - nowMillis).coerceAtLeast(0L)
-                delay(delayMillis)
-                onExpired()
+                delay(ReassessmentRules.getResultDelayMillis(startedAt, clock.millis()))
+                if (_uiState.value.result === result && !_uiState.value.isSaved && isCurrentOwner(uid)) {
+                    generation++
+                    operationJob?.cancel()
+                    try {
+                        assessmentRepository.clear()
+                    } catch (_: Exception) {
+                    }
+                    expireResult()
+                }
             }
     }
 
@@ -578,9 +555,11 @@ constructor(
         }
     }
 
+    private fun isCurrentOwner(uid: String): Boolean =
+        userId == uid && authRepository.getCurrentUserId() == uid
+
     private suspend fun ensureCurrent(uid: String, token: Long) {
         currentCoroutineContext().ensureActive()
-        if (generation != token || userId != uid || authRepository.getCurrentUserId() != uid)
-            throw AssessmentOwnershipException()
+        if (generation != token || !isCurrentOwner(uid)) throw AssessmentOwnershipException()
     }
 }

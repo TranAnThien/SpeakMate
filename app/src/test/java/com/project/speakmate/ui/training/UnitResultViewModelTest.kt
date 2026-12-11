@@ -15,6 +15,7 @@ import com.project.speakmate.test.FakeTrainingRepository
 import com.project.speakmate.test.FakeUserRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.test.SavedStateHandleRule
+import com.project.speakmate.ui.training.state.UnitResultNextStep
 import com.project.speakmate.ui.training.state.UnitResultPresentation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -58,7 +59,13 @@ class UnitResultViewModelTest {
         val state = createViewModel().uiState.value
         assertTrue(state.isSaved)
         assertTrue(state.isLastUnit)
-        assertEquals(training.path.goals[0].title, state.openedGoalAssessmentTitle)
+        assertEquals(
+            UnitResultNextStep.GoalAssessmentOpened(
+                goalTitle = training.path.goals[0].title,
+                completedUnitCount = training.path.goals[0].units.size
+            ),
+            state.nextStep
+        )
         assertEquals(listOf(true), training.serverRequests)
         assertEquals(0, users.saveCalls)
     }
@@ -71,11 +78,17 @@ class UnitResultViewModelTest {
         assertTrue(viewModel.uiState.value.isSaving)
         assertTrue(viewModel.uiState.value.isLastUnit)
         assertFalse(viewModel.uiState.value.isSaved)
-        assertTrue(viewModel.uiState.value.openedGoalAssessmentTitle.isEmpty())
+        assertNull(viewModel.uiState.value.nextStep)
         completion.state.value = PracticeCompletionState.Saved(graded)
         runCurrent()
         assertEquals(listOf(false, true), training.serverRequests)
-        assertEquals(training.path.goals[0].title, viewModel.uiState.value.openedGoalAssessmentTitle)
+        assertEquals(
+            UnitResultNextStep.GoalAssessmentOpened(
+                goalTitle = training.path.goals[0].title,
+                completedUnitCount = training.path.goals[0].units.size
+            ),
+            viewModel.uiState.value.nextStep
+        )
     }
 
     @Test
@@ -84,10 +97,16 @@ class UnitResultViewModelTest {
         completion.state.value = PracticeCompletionState.Saved(UnitResultTestFixtures.completion())
         val viewModel = createViewModel()
         assertTrue(viewModel.uiState.value.isSaved)
-        assertTrue(viewModel.uiState.value.openedGoalAssessmentTitle.isEmpty())
+        assertNull(viewModel.uiState.value.nextStep)
         training.pathGate?.complete(Unit)
         runCurrent()
-        assertEquals(training.path.goals[0].title, viewModel.uiState.value.openedGoalAssessmentTitle)
+        assertEquals(
+            UnitResultNextStep.GoalAssessmentOpened(
+                goalTitle = training.path.goals[0].title,
+                completedUnitCount = training.path.goals[0].units.size
+            ),
+            viewModel.uiState.value.nextStep
+        )
     }
 
     @Test
@@ -96,7 +115,7 @@ class UnitResultViewModelTest {
         val state = createViewModel(UnitResultTestFixtures.arguments(unitIndex = 0)).uiState.value
         assertTrue(state.isSaved)
         assertFalse(state.isLastUnit)
-        assertTrue(state.openedGoalAssessmentTitle.isEmpty())
+        assertNull(state.nextStep)
     }
 
     @Test
@@ -109,7 +128,7 @@ class UnitResultViewModelTest {
             )
         ))
         completion.state.value = PracticeCompletionState.Saved(UnitResultTestFixtures.completion())
-        assertTrue(createViewModel().uiState.value.openedGoalAssessmentTitle.isEmpty())
+        assertNull(createViewModel().uiState.value.nextStep)
     }
 
     @Test
@@ -118,7 +137,7 @@ class UnitResultViewModelTest {
         val state = createViewModel(UnitResultTestFixtures.arguments(isReplay = true)).uiState.value
         assertTrue(state.isReplay)
         assertTrue(state.isSaved)
-        assertTrue(state.openedGoalAssessmentTitle.isEmpty())
+        assertFalse(state.nextStep is UnitResultNextStep.GoalAssessmentOpened)
         assertEquals(listOf(true), training.serverRequests)
     }
 
@@ -129,7 +148,7 @@ class UnitResultViewModelTest {
         ))
         val state = createViewModel().uiState.value
         assertEquals(UnitResultPresentation.INSUFFICIENT_EVIDENCE, state.presentation)
-        assertTrue(state.openedGoalAssessmentTitle.isEmpty())
+        assertNull(state.nextStep)
         assertTrue(training.serverRequests.isEmpty())
     }
 
@@ -140,11 +159,17 @@ class UnitResultViewModelTest {
         val viewModel = createViewModel()
         assertTrue(viewModel.uiState.value.isSaved)
         assertFalse(viewModel.uiState.value.isUnavailable)
-        assertTrue(viewModel.uiState.value.openedGoalAssessmentTitle.isEmpty())
+        assertNull(viewModel.uiState.value.nextStep)
         training.failure = null
         viewModel.retry()
         runCurrent()
-        assertEquals(training.path.goals[0].title, viewModel.uiState.value.openedGoalAssessmentTitle)
+        assertEquals(
+            UnitResultNextStep.GoalAssessmentOpened(
+                goalTitle = training.path.goals[0].title,
+                completedUnitCount = training.path.goals[0].units.size
+            ),
+            viewModel.uiState.value.nextStep
+        )
         assertTrue(completion.retriedIds.isEmpty())
     }
 
@@ -225,7 +250,7 @@ class UnitResultViewModelTest {
         assertEquals(0, training.activeRequests)
         assertEquals(UnitResultPresentation.PROCESSING, viewModel.uiState.value.presentation)
         assertFalse(viewModel.uiState.value.isSaved)
-        assertTrue(viewModel.uiState.value.openedGoalAssessmentTitle.isEmpty())
+        assertNull(viewModel.uiState.value.nextStep)
     }
 
     @Test
@@ -240,7 +265,7 @@ class UnitResultViewModelTest {
         assertEquals(0, training.activeRequests)
         assertTrue(viewModel.uiState.value.isUnavailable)
         assertFalse(viewModel.uiState.value.isSaved)
-        assertTrue(viewModel.uiState.value.openedGoalAssessmentTitle.isEmpty())
+        assertNull(viewModel.uiState.value.nextStep)
     }
 
     @Test
@@ -360,10 +385,14 @@ class UnitResultViewModelTest {
         val state = createViewModel(UnitResultTestFixtures.arguments(unitIndex = 0)).uiState.value
         assertTrue(state.isSaved)
         assertFalse(state.isLastUnit)
-        assertEquals(2, state.openedUnitNumber)
-        assertEquals(training.path.goals[0].units[1].title, state.openedUnitTitle)
-        assertEquals(training.path.goals[0].title, state.openedUnitGoalTitle)
-        assertTrue(state.openedGoalAssessmentTitle.isEmpty())
+        assertEquals(
+            UnitResultNextStep.UnitOpened(
+                unitNumber = 2,
+                unitTitle = training.path.goals[0].units[1].title,
+                goalTitle = training.path.goals[0].title
+            ),
+            state.nextStep
+        )
         assertEquals(listOf(true), training.serverRequests)
         assertEquals(0, users.saveCalls)
     }
@@ -376,15 +405,20 @@ class UnitResultViewModelTest {
         val graded = UnitResultTestFixtures.completion(unitIndex = 0)
         completion.state.value = PracticeCompletionState.Saving(graded)
         val viewModel = createViewModel(UnitResultTestFixtures.arguments(unitIndex = 0))
-        assertEquals(0, viewModel.uiState.value.openedUnitNumber)
-        assertTrue(viewModel.uiState.value.openedUnitTitle.isEmpty())
+        assertNull(viewModel.uiState.value.nextStep)
         completion.state.value = PracticeCompletionState.SaveFailed(graded, reason = PracticeSaveFailure.NETWORK)
         runCurrent()
-        assertEquals(0, viewModel.uiState.value.openedUnitNumber)
-        assertTrue(viewModel.uiState.value.openedUnitTitle.isEmpty())
+        assertNull(viewModel.uiState.value.nextStep)
         completion.state.value = PracticeCompletionState.Saved(graded)
         runCurrent()
-        assertEquals(2, viewModel.uiState.value.openedUnitNumber)
+        assertEquals(
+            UnitResultNextStep.UnitOpened(
+                unitNumber = 2,
+                unitTitle = training.path.goals[0].units[1].title,
+                goalTitle = training.path.goals[0].title
+            ),
+            viewModel.uiState.value.nextStep
+        )
         assertEquals(listOf(false, false, true), training.serverRequests)
     }
 
@@ -397,10 +431,17 @@ class UnitResultViewModelTest {
         completion.state.value = PracticeCompletionState.Saved(UnitResultTestFixtures.completion(unitIndex = 0))
         val viewModel = createViewModel(UnitResultTestFixtures.arguments(unitIndex = 0))
         assertTrue(viewModel.uiState.value.isSaved)
-        assertTrue(viewModel.uiState.value.openedUnitTitle.isEmpty())
+        assertNull(viewModel.uiState.value.nextStep)
         training.pathGate?.complete(Unit)
         runCurrent()
-        assertEquals(training.path.goals[0].units[1].title, viewModel.uiState.value.openedUnitTitle)
+        assertEquals(
+            UnitResultNextStep.UnitOpened(
+                unitNumber = 2,
+                unitTitle = training.path.goals[0].units[1].title,
+                goalTitle = training.path.goals[0].title
+            ),
+            viewModel.uiState.value.nextStep
+        )
     }
 
     @Test
@@ -417,9 +458,7 @@ class UnitResultViewModelTest {
             users.setUser(UnitResultTestFixtures.user(progress))
             val state = createViewModel(UnitResultTestFixtures.arguments(unitIndex = 0)).uiState.value
             assertTrue(state.isSaved)
-            assertEquals(0, state.openedUnitNumber)
-            assertTrue(state.openedUnitTitle.isEmpty())
-            assertTrue(state.openedUnitGoalTitle.isEmpty())
+            assertNull(state.nextStep)
         }
     }
 
@@ -430,7 +469,7 @@ class UnitResultViewModelTest {
         val state = createViewModel(UnitResultTestFixtures.arguments(unitIndex = 0)).uiState.value
         assertTrue(state.isSaved)
         assertFalse(state.isUnavailable)
-        assertTrue(state.openedUnitTitle.isEmpty())
+        assertNull(state.nextStep)
     }
 
     @Test
@@ -444,7 +483,7 @@ class UnitResultViewModelTest {
         ).uiState.value
         assertTrue(state.isReplay)
         assertTrue(state.isSaved)
-        assertTrue(state.openedUnitTitle.isEmpty())
+        assertFalse(state.nextStep is UnitResultNextStep.UnitOpened)
         assertEquals(listOf(true), training.serverRequests)
     }
 
@@ -458,11 +497,18 @@ class UnitResultViewModelTest {
         val viewModel = createViewModel(UnitResultTestFixtures.arguments(unitIndex = 0))
         assertTrue(viewModel.uiState.value.isSaved)
         assertFalse(viewModel.uiState.value.isUnavailable)
-        assertTrue(viewModel.uiState.value.openedUnitTitle.isEmpty())
+        assertNull(viewModel.uiState.value.nextStep)
         training.failure = null
         viewModel.retry()
         runCurrent()
-        assertEquals(training.path.goals[0].units[1].title, viewModel.uiState.value.openedUnitTitle)
+        assertEquals(
+            UnitResultNextStep.UnitOpened(
+                unitNumber = 2,
+                unitTitle = training.path.goals[0].units[1].title,
+                goalTitle = training.path.goals[0].title
+            ),
+            viewModel.uiState.value.nextStep
+        )
         assertTrue(completion.retriedIds.isEmpty())
     }
 
@@ -473,12 +519,17 @@ class UnitResultViewModelTest {
         ))
         completion.state.value = PracticeCompletionState.Saved(UnitResultTestFixtures.completion(unitIndex = 0))
         val viewModel = createViewModel(UnitResultTestFixtures.arguments(unitIndex = 0))
-        assertEquals(2, viewModel.uiState.value.openedUnitNumber)
+        assertEquals(
+            UnitResultNextStep.UnitOpened(
+                unitNumber = 2,
+                unitTitle = training.path.goals[0].units[1].title,
+                goalTitle = training.path.goals[0].title
+            ),
+            viewModel.uiState.value.nextStep
+        )
         completion.state.value = PracticeCompletionState.Grading
         runCurrent()
-        assertEquals(0, viewModel.uiState.value.openedUnitNumber)
-        assertTrue(viewModel.uiState.value.openedUnitTitle.isEmpty())
-        assertTrue(viewModel.uiState.value.openedUnitGoalTitle.isEmpty())
+        assertNull(viewModel.uiState.value.nextStep)
     }
 
     @Test
@@ -495,7 +546,7 @@ class UnitResultViewModelTest {
         runCurrent()
         assertEquals(0, training.activeRequests)
         assertTrue(viewModel.uiState.value.isUnavailable)
-        assertTrue(viewModel.uiState.value.openedUnitTitle.isEmpty())
+        assertNull(viewModel.uiState.value.nextStep)
     }
 
     @Test

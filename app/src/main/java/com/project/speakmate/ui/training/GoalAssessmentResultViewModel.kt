@@ -7,7 +7,6 @@ import androidx.navigation.toRoute
 import com.project.speakmate.app.AppRoute
 import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.AssessmentResult
-import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.PracticeCompletion
 import com.project.speakmate.domain.model.PracticeCompletionState
 import com.project.speakmate.domain.model.TrainingActivity
@@ -26,7 +25,6 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,7 +56,6 @@ constructor(
     private val _uiState = MutableStateFlow(GoalAssessmentResultUiState())
     val uiState: StateFlow<GoalAssessmentResultUiState> = _uiState.asStateFlow()
     private var observationJob: Job? = null
-    private var expiryJob: Job? = null
 
     init {
         observeResult()
@@ -90,42 +87,27 @@ constructor(
 
     private fun observeResult() {
         observationJob?.cancel()
-        expiryJob?.cancel()
         observationJob =
             viewModelScope.launch {
                 try {
                     authRepository.observeSignedInUserId().distinctUntilChanged().collectLatest { uid ->
-                        expiryJob?.cancel()
                         if (uid == null) {
                             _uiState.update { GoalAssessmentResultUiState(isUnavailable = true) }
                             return@collectLatest
                         }
                         completionRepository.observeCompletion(attemptId).collectLatest { state ->
-                            expiryJob?.cancel()
                             when (state) {
                                 PracticeCompletionState.Grading,
                                 PracticeCompletionState.RetryingGrading ->
                                     _uiState.update { GoalAssessmentResultUiState() }
-                                is PracticeCompletionState.AwaitingGrading -> {
-                                    val remainingMillis =
-                                        TrainingResultMapper.getRemainingExpiryMillis(state, System.currentTimeMillis())
-                                    if (remainingMillis <= 0L) {
-                                        handleExpiredEvidence()
-                                    } else {
-                                        _uiState.update {
-                                            GoalAssessmentResultUiState(
-                                                isReplay = isReplay,
-                                                isAwaitingGrading = true,
-                                                insufficientReason = state.reason
-                                            )
-                                        }
-                                        expiryJob =
-                                            this@launch.launch {
-                                                delay(remainingMillis)
-                                                handleExpiredEvidence()
-                                            }
+                                is PracticeCompletionState.AwaitingGrading ->
+                                    _uiState.update {
+                                        GoalAssessmentResultUiState(
+                                            isReplay = isReplay,
+                                            isAwaitingGrading = true,
+                                            insufficientReason = state.reason
+                                        )
                                     }
-                                }
                                 is PracticeCompletionState.Saving ->
                                     _uiState.update { mapCompletion(state.completion).copy(isSaving = true) }
                                 PracticeCompletionState.Unavailable ->
@@ -159,17 +141,6 @@ constructor(
             }
     }
 
-    private fun handleExpiredEvidence() {
-        _uiState.update {
-            GoalAssessmentResultUiState(
-                presentation = GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE,
-                isReplay = isReplay,
-                insufficientReason = InsufficientEvidenceReason.AUDIO_UNAVAILABLE
-            )
-        }
-        completionRepository.saveUnassessed(attemptId)
-    }
-
     private suspend fun readNextStep(
         completion: PracticeCompletion,
         uid: String,
@@ -189,30 +160,28 @@ constructor(
             currentCoroutineContext().ensureActive()
             check(authRepository.requireCurrentUserId() == uid)
             val progress = checkNotNull(user.trainingProgress)
-            if (user.level == training.targetLevel) {
-                check(TrainingProgressRules.validate(path, progress) == null)
-                _uiState.update { result }
-                when {
-                    progress.stage == TrainingStage.PATH_COMPLETED &&
-                        activity.goalIndex == path.goals.lastIndex ->
-                        _uiState.update {
+            val next =
+                if (user.level != training.targetLevel) {
+                    result
+                } else {
+                    check(TrainingProgressRules.validate(path, progress) == null)
+                    when {
+                        progress.stage == TrainingStage.PATH_COMPLETED &&
+                            activity.goalIndex == path.goals.lastIndex ->
                             result.copy(
                                 presentation = GoalAssessmentPresentation.PATH_COMPLETED,
                                 goalCount = path.goals.size
                             )
-                        }
-                    progress.currentGoalOrder > activity.goalIndex ->
-                        _uiState.update {
+                        progress.currentGoalOrder > activity.goalIndex ->
                             result.copy(
                                 presentation = GoalAssessmentPresentation.NEXT_GOAL,
                                 nextGoalId = path.goals.getOrNull(activity.goalIndex + 1)?.goalId,
                                 nextGoalTitle = path.goals.getOrNull(activity.goalIndex + 1)?.title.defaultEmpty()
                             )
-                        }
+                        else -> result
+                    }
                 }
-            } else {
-                _uiState.update { result }
-            }
+            _uiState.update { next }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

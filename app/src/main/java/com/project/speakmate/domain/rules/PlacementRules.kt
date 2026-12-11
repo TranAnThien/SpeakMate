@@ -114,12 +114,9 @@ object PlacementRules {
         }
     }
 
-    fun isExpired(checkpoint: PlacementCheckpoint, nowMillis: Long): Boolean {
-        if (nowMillis < checkpoint.createdAtMillis) return true
-        val elapsedMillis = nowMillis.toULong() - checkpoint.createdAtMillis.toULong()
-        if (elapsedMillis >= CHECKPOINT_TTL_MILLIS.toULong()) return true
-        return checkpoint.expiresAtMillis > 0L && nowMillis >= checkpoint.expiresAtMillis
-    }
+    fun isExpired(checkpoint: PlacementCheckpoint, nowMillis: Long): Boolean =
+        PracticeCompletionRules.isEvidenceExpired(checkpoint.createdAtMillis, nowMillis) ||
+            checkpoint.expiresAtMillis > 0L && nowMillis >= checkpoint.expiresAtMillis
 
     private fun applyInsufficientEvidence(
         checkpoint: PlacementCheckpoint,

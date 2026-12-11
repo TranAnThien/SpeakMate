@@ -74,9 +74,7 @@ fun CallControls(
                 borderColor = if (isMuted) null else DesignColor.Border,
                 iconColor = if (isMuted) DesignColor.OnPrimary else DesignColor.Text,
                 buttonSize = 56.dp,
-                iconSize = 24.dp,
                 onClick = onToggleMute,
-                modifier = Modifier.width(88.dp),
                 isToggled = isMuted,
                 toggleDescription = stringResource(R.string.call_mute)
             )
@@ -95,9 +93,7 @@ fun CallControls(
             borderColor = null,
             iconColor = DesignColor.OnPrimary,
             buttonSize = 72.dp,
-            iconSize = 24.dp,
-            onClick = onEndCall,
-            modifier = Modifier.width(88.dp)
+            onClick = onEndCall
         )
         if (!isSingleEndButton && isTranscriptAvailable) {
             CallControlItem(
@@ -107,9 +103,7 @@ fun CallControls(
                 borderColor = if (isTranscriptVisible) null else DesignColor.Border,
                 iconColor = if (isTranscriptVisible) DesignColor.OnSecondaryContainer else DesignColor.Text,
                 buttonSize = 56.dp,
-                iconSize = 24.dp,
                 onClick = onToggleTranscript,
-                modifier = Modifier.width(88.dp),
                 isToggled = isTranscriptVisible
             )
         }
@@ -124,23 +118,23 @@ private fun CallControlItem(
     borderColor: Color?,
     iconColor: Color,
     buttonSize: Dp,
-    iconSize: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isToggled: Boolean? = null,
     toggleDescription: String? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val sizedModifier = modifier.width(88.dp)
     val actionModifier =
         if (isToggled == null) {
-            modifier.clickable(
+            sizedModifier.clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick
             )
         } else {
-            modifier.toggleable(
+            sizedModifier.toggleable(
                 value = isToggled,
                 interactionSource = interactionSource,
                 indication = null,
@@ -152,26 +146,21 @@ private fun CallControlItem(
         if (toggleDescription == null) actionModifier
         else actionModifier.semantics { contentDescription = toggleDescription }
     val circleModifier =
-        if (borderColor == null) {
-            Modifier
-                .size(buttonSize)
-                .clip(CircleShape)
-                .background(background, CircleShape)
-                .indication(interactionSource, ripple())
-        } else {
-            Modifier
-                .size(buttonSize)
-                .clip(CircleShape)
-                .background(background, CircleShape)
-                .border(width = 1.dp, color = borderColor, shape = CircleShape)
-                .indication(interactionSource, ripple())
-        }
+        Modifier
+            .size(buttonSize)
+            .clip(CircleShape)
+            .background(background, CircleShape)
+            .then(
+                if (borderColor != null) Modifier.border(width = 1.dp, color = borderColor, shape = CircleShape)
+                else Modifier
+            )
+            .indication(interactionSource, ripple())
     Column(labeledModifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(modifier = circleModifier, contentAlignment = Alignment.Center) {
             Image(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                modifier = Modifier.size(iconSize),
+                modifier = Modifier.size(24.dp),
                 colorFilter = ColorFilter.tint(iconColor)
             )
         }

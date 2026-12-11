@@ -16,6 +16,7 @@ import com.project.speakmate.ui.training.TrainingPathRoute
 import com.project.speakmate.ui.training.UnitCallRoute
 import com.project.speakmate.ui.training.UnitPreparationRoute
 import com.project.speakmate.ui.training.UnitResultRoute
+import kotlin.reflect.KClass
 
 fun NavGraphBuilder.trainingNavigation(
     actions: AppNavigationActions,
@@ -54,25 +55,22 @@ fun NavGraphBuilder.trainingNavigation(
     }
     composable<AppRoute.UnitCall> { backStackEntry ->
         val route = backStackEntry.toRoute<AppRoute.UnitCall>()
+        val matchesPreparation: (AppRoute.UnitPreparation) -> Boolean = { it.unitId == route.unitId }
         val preparationEntry =
             remember(backStackEntry) {
-                navController.previousBackStackEntry?.takeIf {
-                    !route.isRetry && it.isPreparationEntry<AppRoute.UnitPreparation> { prev -> prev.unitId == route.unitId }
-                }
+                navController.findPreparationEntry(!route.isRetry, matchesPreparation)
             }
         UnitCallRoute(
             unitId = route.unitId,
             isRetry = route.isRetry,
             onBack = navController::popBackStack,
-            onCompleted = { attemptId, isReplay, scenarioTitle, scenarioDescription ->
+            onCompleted = { attemptId, isReplay ->
                 navController.ifCurrent(backStackEntry) {
                     navController.navigate(
                         AppRoute.UnitResult(
                             unitId = route.unitId,
                             attemptId = attemptId,
-                            isReplay = isReplay,
-                            scenarioTitle = scenarioTitle,
-                            scenarioDescription = scenarioDescription
+                            isReplay = isReplay
                         )
                     ) {
                         popUpTo<AppRoute.UnitCall> { inclusive = true }
@@ -81,18 +79,13 @@ fun NavGraphBuilder.trainingNavigation(
             },
             viewModel = hiltViewModel(preparationEntry ?: backStackEntry),
             onCallCancelled = {
-                navController.ifCurrent(backStackEntry) {
-                    if (actions.isSessionReady) {
-                        actions.returnToPreparation(
-                            destination = AppRoute.UnitPreparation(route.unitId),
-                            shouldPop =
-                                navController.previousBackStackEntry.isPreparationEntry<AppRoute.UnitPreparation> {
-                                    it.unitId == route.unitId
-                                },
-                            popUpToRoute = AppRoute.UnitCall::class
-                        )
-                    }
-                }
+                navController.cancelCallToPreparation(
+                    entry = backStackEntry,
+                    actions = actions,
+                    destination = AppRoute.UnitPreparation(route.unitId),
+                    popUpToRoute = AppRoute.UnitCall::class,
+                    matches = matchesPreparation
+                )
             }
         )
     }
@@ -125,14 +118,12 @@ fun NavGraphBuilder.trainingNavigation(
     composable<AppRoute.GoalAssessment> { backStackEntry ->
         val route = backStackEntry.toRoute<AppRoute.GoalAssessment>()
         if (route.isCalling) {
+            val matchesPreparation: (AppRoute.GoalAssessment) -> Boolean = {
+                it.goalId == route.goalId && !it.isCalling
+            }
             val preparationEntry =
                 remember(backStackEntry) {
-                    navController.previousBackStackEntry?.takeIf {
-                        !route.isRetry &&
-                            it.isPreparationEntry<AppRoute.GoalAssessment> { previous ->
-                                previous.goalId == route.goalId && !previous.isCalling
-                            }
-                    }
+                    navController.findPreparationEntry(!route.isRetry, matchesPreparation)
                 }
             GoalAssessmentCallRoute(
                 isRetry = route.isRetry,
@@ -153,18 +144,13 @@ fun NavGraphBuilder.trainingNavigation(
                 },
                 viewModel = hiltViewModel(preparationEntry ?: backStackEntry),
                 onCallCancelled = {
-                    navController.ifCurrent(backStackEntry) {
-                        if (actions.isSessionReady) {
-                            actions.returnToPreparation(
-                                destination = AppRoute.GoalAssessment(goalId = route.goalId),
-                                shouldPop =
-                                    navController.previousBackStackEntry.isPreparationEntry<AppRoute.GoalAssessment> {
-                                        it.goalId == route.goalId && !it.isCalling
-                                    },
-                                popUpToRoute = AppRoute.GoalAssessment::class
-                            )
-                        }
-                    }
+                    navController.cancelCallToPreparation(
+                        entry = backStackEntry,
+                        actions = actions,
+                        destination = AppRoute.GoalAssessment(goalId = route.goalId),
+                        popUpToRoute = AppRoute.GoalAssessment::class,
+                        matches = matchesPreparation
+                    )
                 }
             )
         } else {
@@ -237,3 +223,28 @@ inline fun NavHostController.ifCurrent(entry: NavBackStackEntry, action: () -> U
 
 inline fun <reified T : AppRoute> NavBackStackEntry?.isPreparationEntry(matches: (T) -> Boolean): Boolean =
     this != null && destination.hasRoute<T>() && matches(toRoute())
+
+inline fun <reified T : AppRoute> NavHostController.findPreparationEntry(
+    enabled: Boolean,
+    matches: (T) -> Boolean
+): NavBackStackEntry? =
+    if (!enabled) null else previousBackStackEntry?.takeIf { it.isPreparationEntry(matches) }
+
+inline fun <reified T : AppRoute> NavHostController.cancelCallToPreparation(
+    entry: NavBackStackEntry,
+    actions: AppNavigationActions,
+    destination: T,
+    popUpToRoute: KClass<out AppRoute>,
+    enabled: Boolean = true,
+    matches: (T) -> Boolean
+) {
+    ifCurrent(entry) {
+        if (enabled && actions.isSessionReady) {
+            actions.returnToPreparation(
+                destination = destination,
+                shouldPop = previousBackStackEntry.isPreparationEntry(matches),
+                popUpToRoute = popUpToRoute
+            )
+        }
+    }
+}

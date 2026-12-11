@@ -77,7 +77,7 @@ class GoalAssessmentResultViewModelTest {
         training.pathGate = CompletableDeferred()
         completion.state.value = PracticeCompletionState.Saved(GoalAssessmentTestFixtures.completion())
         runCurrent()
-        assertEquals(GoalAssessmentPresentation.REPLAY_COMPLETED, viewModel.uiState.value.presentation)
+        assertEquals(GoalAssessmentPresentation.PASSED, viewModel.uiState.value.presentation)
         assertTrue(viewModel.uiState.value.isReadingProgress)
         assertTrue(viewModel.uiState.value.isSaved)
         assertTrue(viewModel.uiState.value.criteria.isNotEmpty())
@@ -126,7 +126,7 @@ class GoalAssessmentResultViewModelTest {
         )
         completion.state.value = PracticeCompletionState.Saved(GoalAssessmentTestFixtures.completion())
         val state = createViewModel(GoalAssessmentTestFixtures.arguments(isReplay = true)).uiState.value
-        assertEquals(GoalAssessmentPresentation.REPLAY_COMPLETED, state.presentation)
+        assertEquals(GoalAssessmentPresentation.PASSED, state.presentation)
         assertNull(state.nextGoalId)
         assertEquals(0, users.saveCalls)
     }
@@ -317,21 +317,32 @@ class GoalAssessmentResultViewModelTest {
     }
 
     @Test
-    fun expiredAwaitingGradingMarksEvidenceExpiredAndSavesUnassessed() = runTest {
+    fun expiredEvidenceEmittedByManagerRendersAudioUnavailableWithoutViewModelSave() = runTest {
         completion.state.value =
             PracticeCompletionState.AwaitingGrading(
                 reason = InsufficientEvidenceReason.EVALUATION_FAILED,
                 expiresAtMillis = System.currentTimeMillis() - 1_000L
             )
-        val state = createViewModel().uiState.value
+        val viewModel = createViewModel()
+        assertTrue(viewModel.uiState.value.isAwaitingGrading)
+        assertTrue(completion.unassessedIds.isEmpty())
+
+        val expired =
+            GoalAssessmentTestFixtures.completion(
+                outcome = AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
+            )
+        completion.state.value = PracticeCompletionState.Saving(expired)
+        runCurrent()
+        val state = viewModel.uiState.value
         assertFalse(state.isAwaitingGrading)
+        assertTrue(state.isSaving)
         assertEquals(GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE, state.presentation)
         assertEquals(InsufficientEvidenceReason.AUDIO_UNAVAILABLE, state.insufficientReason)
-        assertEquals(listOf(GoalAssessmentTestFixtures.ATTEMPT_ID), completion.unassessedIds)
+        assertTrue(completion.unassessedIds.isEmpty())
     }
 
     @Test
-    fun awaitingGradingExpiresAfterDelayAndSignOutCancelsPendingExpiry() = runTest {
+    fun awaitingGradingFollowsManagerExpiryAndSignOutClearsState() = runTest {
         completion.state.value =
             PracticeCompletionState.AwaitingGrading(
                 reason = InsufficientEvidenceReason.EVALUATION_FAILED,
@@ -344,24 +355,21 @@ class GoalAssessmentResultViewModelTest {
 
         auth.signedInUserId.value = null
         runCurrent()
-        advanceTimeBy(10_000L)
-        runCurrent()
         assertTrue(viewModel.uiState.value.isUnavailable)
         assertFalse(viewModel.uiState.value.presentation == GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE)
         assertTrue(completion.unassessedIds.isEmpty())
 
         auth.signedInUserId.value = "user-2"
         completion.state.value =
-            PracticeCompletionState.AwaitingGrading(
-                reason = InsufficientEvidenceReason.EVALUATION_FAILED,
-                expiresAtMillis = System.currentTimeMillis() + 5_000L
+            PracticeCompletionState.Saved(
+                GoalAssessmentTestFixtures.completion(
+                    outcome = AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
+                )
             )
-        runCurrent()
-        advanceTimeBy(6_000L)
         runCurrent()
         assertEquals(GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE, viewModel.uiState.value.presentation)
         assertEquals(InsufficientEvidenceReason.AUDIO_UNAVAILABLE, viewModel.uiState.value.insufficientReason)
-        assertEquals(listOf(GoalAssessmentTestFixtures.ATTEMPT_ID), completion.unassessedIds)
+        assertTrue(viewModel.uiState.value.isSaved)
     }
 
     private fun createViewModel(

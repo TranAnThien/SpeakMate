@@ -1,14 +1,12 @@
 package com.project.speakmate.data.session
 
 import com.project.speakmate.data.audio.AssessmentAudioFileProvider
-import com.project.speakmate.data.audio.PlaybackProgress
 import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallFailure
 import com.project.speakmate.domain.model.CallInterruption
 import com.project.speakmate.domain.model.CallOutcome
 import com.project.speakmate.domain.model.CallState
 import com.project.speakmate.domain.model.PronunciationState
-import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.SenderType
 import com.project.speakmate.test.TestFixtures
 import com.project.speakmate.utils.AppConstant
@@ -45,13 +43,7 @@ class CallSessionManagerTest {
         private const val RESUMPTION_HANDLE = "handle-1"
         private const val TEST_AUDIO_BYTES = 32_000
         private const val MAX_TRANSCRIPT_CONTENT_LENGTH = 2_000
-        private val scenario =
-            Scenario(
-                scenarioId = "cafe",
-                name = "Cafe",
-                description = "Order a drink",
-                promptTemplate = "Act as a barista"
-            )
+        private const val SYSTEM_PROMPT = "Act as a barista"
     }
 
     @get:Rule val folder = TemporaryFolder()
@@ -98,7 +90,7 @@ class CallSessionManagerTest {
     fun recordsOnlyAssessmentActivities() = withManager { manager, attempts ->
         val files = AssessmentAudioFileProvider(folder.root)
         for (activityType in CallActivityType.entries) {
-            manager.startCall(scenario, activityType)
+            manager.startCall(SYSTEM_PROMPT, activityType)
             runCurrent()
             val media = attempts.last()
             media.audioFiles = files
@@ -289,7 +281,7 @@ class CallSessionManagerTest {
         manager: CallSessionManager,
         attempts: List<FakeCallSessionMedia>
     ): FakeCallSessionMedia {
-        manager.startCall(scenario, CallActivityType.INITIAL_PLACEMENT)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.INITIAL_PLACEMENT)
         runCurrent()
         val media = attempts.last()
         media.audioFiles = AssessmentAudioFileProvider(folder.root)
@@ -300,8 +292,8 @@ class CallSessionManagerTest {
 
     @Test
     fun startWaitsForSetupAndKeepsOneSession() = withManager { manager, attempts ->
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
 
         assertEquals(CallState.CALLING, manager.sessionState.value.state)
@@ -315,7 +307,7 @@ class CallSessionManagerTest {
 
     @Test
     fun endDuringSetupReleasesOnceAndIgnoresLateSignals() = withManager { manager, attempts ->
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         val media = attempts.single()
 
@@ -333,7 +325,7 @@ class CallSessionManagerTest {
 
     @Test
     fun backgroundDuringAudioOpenNeverActivatesMedia() = withManager { manager, attempts ->
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         val media = attempts.single()
         media.onOpenAudio = { manager.setForeground(isForeground = false) }
@@ -349,7 +341,7 @@ class CallSessionManagerTest {
 
     @Test
     fun endDuringDownlinkSetupPreventsPlaybackAndCapture() = withManager { manager, attempts ->
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         val media = attempts.single()
         media.onEnableDownlink = { manager.endCall() }
@@ -365,7 +357,7 @@ class CallSessionManagerTest {
 
     @Test
     fun endDuringCaptureStartNeverPublishesActive() = withManager { manager, attempts ->
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         val media = attempts.single()
         media.onStartCapture = {
@@ -399,7 +391,7 @@ class CallSessionManagerTest {
 
     @Test
     fun providerFailureDuringSetupKeepsOriginalCause() = withManager { manager, attempts ->
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         val media = attempts.single()
         media.onEnableDownlink = { media.disconnect(CallFailure.QUOTA) }
@@ -446,14 +438,14 @@ class CallSessionManagerTest {
 
     @Test
     fun timeoutAndLateFailureCannotTerminateRetry() = withManager { manager, attempts ->
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         val old = attempts.single()
         advanceTimeBy(SETUP_TIMEOUT_MILLIS)
         runCurrent()
         assertEquals(CallFailure.TIMEOUT, manager.sessionState.value.failure)
 
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         val current = attempts.last()
         old.emitFailure(CallFailure.NETWORK)
@@ -467,7 +459,7 @@ class CallSessionManagerTest {
 
     @Test
     fun partialAudioFailureClosesTransportAndAudio() = withManager { manager, attempts ->
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         val media = attempts.single()
         media.shouldFailAudioOpen = true
@@ -482,7 +474,7 @@ class CallSessionManagerTest {
     @Test
     fun deniedPermissionClosesAttemptBeforeConnecting() =
         withManager(hasPermission = false) { manager, attempts ->
-            manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+            manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
             runCurrent()
             val media = attempts.single()
 
@@ -494,7 +486,7 @@ class CallSessionManagerTest {
     @Test
     fun mediaConstructionFailurePublishesFailed() =
         withManager(shouldFailConstruction = true) { manager, attempts ->
-            manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+            manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
             runCurrent()
 
             assertEquals(CallState.FAILED, manager.sessionState.value.state)
@@ -687,7 +679,7 @@ class CallSessionManagerTest {
 
     @Test
     fun endBeforeActiveIsCancelled() = withManager { manager, attempts ->
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         attempts.single().emitInputTranscription("Hello")
         endAndSettle(manager)
@@ -697,7 +689,7 @@ class CallSessionManagerTest {
 
     @Test
     fun transcriptBeforeActiveIsNotSpeechEvidence() = withManager { manager, attempts ->
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         val media = attempts.single()
         media.emitInputTranscription("Hello")
@@ -820,7 +812,7 @@ class CallSessionManagerTest {
         val media = startActive(manager, attempts)
         speak(media, LONG_SPEECH_MILLIS)
         endAndSettle(manager)
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         attempts.last().acknowledgeSetup()
         runCurrent()
@@ -869,7 +861,7 @@ class CallSessionManagerTest {
         runCurrent()
         assertTrue(manager.sessionState.value.hasReachedTranscriptLimit)
 
-        manager.startCall(scenario = scenario, activityType = CallActivityType.FREE_PRACTICE)
+        manager.startCall(systemPrompt = SYSTEM_PROMPT, activityType = CallActivityType.FREE_PRACTICE)
         runCurrent()
 
         assertFalse(manager.sessionState.value.hasReachedTranscriptLimit)
@@ -890,7 +882,7 @@ class CallSessionManagerTest {
         val media = startActive(manager, attempts)
         media.emitAudio(media.playbackGeneration)
         media.emitOutputTranscription("Our special today")
-        media.playbackProgress = PlaybackProgress(playedFrames = 50L, enqueuedFrames = 100L)
+        media.playbackPlayedRatio = 0.5f
         media.emitInterrupted()
         runCurrent()
 
@@ -922,7 +914,7 @@ class CallSessionManagerTest {
         val media = startActive(manager, attempts)
         media.emitAudio(media.playbackGeneration)
         media.emitOutputTranscription("Welcome")
-        media.playbackProgress = PlaybackProgress(playedFrames = 100L, enqueuedFrames = 100L)
+        media.playbackPlayedRatio = 1f
         media.emitInterrupted()
         media.emitOutputTranscription(" to our cafe")
         media.emitAudio(media.playbackGeneration)
@@ -964,7 +956,7 @@ class CallSessionManagerTest {
         media.emitInputTranscription(text = "Hello", isFinished = true)
         media.emitAudio(media.playbackGeneration)
         media.emitOutputTranscription("Hi, welcome")
-        media.playbackProgress = PlaybackProgress(playedFrames = 100L, enqueuedFrames = 100L)
+        media.playbackPlayedRatio = 1f
         runCurrent()
         endAndSettle(manager)
 
@@ -979,13 +971,13 @@ class CallSessionManagerTest {
         val media = startActive(manager, attempts)
         media.emitAudio(media.playbackGeneration)
         media.emitOutputTranscription("Hello")
-        media.playbackProgress = PlaybackProgress(playedFrames = 100L, enqueuedFrames = 100L)
+        media.playbackPlayedRatio = 1f
         runCurrent()
         media.interruptAudio()
         runCurrent()
         assertTrue(manager.sessionState.value.transcript.single().isInterrupted)
         endAndSettle(manager)
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
 
         assertTrue(manager.sessionState.value.transcript.isEmpty())
@@ -1044,7 +1036,7 @@ class CallSessionManagerTest {
         endAndSettle(manager)
         assertTrue(manager.sessionState.value.hasInterimOnlySpeech)
 
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         attempts.last().acknowledgeSetup()
         runCurrent()
@@ -1492,7 +1484,7 @@ class CallSessionManagerTest {
     fun cancellingBeforeActiveNeverWritesAnActiveMarker() {
         val marker = FakeActiveCallMarker()
         withManager(marker = marker) { manager, _ ->
-            manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+            manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
             runCurrent()
             manager.endCall()
             runCurrent()
@@ -1790,7 +1782,7 @@ class CallSessionManagerTest {
     fun startCallIgnoredWhileBackgroundedLeavesSessionReadyWithoutOpeningMedia() = withManager { manager, attempts ->
         manager.setForeground(isForeground = false)
         runCurrent()
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
 
         assertEquals(CallState.READY, manager.sessionState.value.state)
@@ -1798,7 +1790,7 @@ class CallSessionManagerTest {
 
         manager.setForeground(isForeground = true)
         runCurrent()
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         manager.setForeground(isForeground = false)
         runCurrent()
 
@@ -1834,7 +1826,7 @@ class CallSessionManagerTest {
             assertNotNull(manager.sessionState.value.startedAtEpochMillis)
 
             nextHasPermission = false
-            manager.startCall(scenario, CallActivityType.INITIAL_PLACEMENT)
+            manager.startCall(SYSTEM_PROMPT, CallActivityType.INITIAL_PLACEMENT)
             runCurrent()
 
             val failed = manager.sessionState.value
@@ -1852,7 +1844,7 @@ class CallSessionManagerTest {
 
     @Test
     fun initialConnectionTimeoutFailsWithoutStartingTheCall() = withManager { manager, attempts ->
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         val media = attempts.single()
         advanceTimeBy(SETUP_TIMEOUT_MILLIS - 1)
@@ -1921,7 +1913,7 @@ class CallSessionManagerTest {
         manager.endCall()
         runCurrent()
         manager.setForeground(isForeground = true)
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         val current = attempts.last()
         old.acknowledgeSetup()
@@ -1956,7 +1948,7 @@ class CallSessionManagerTest {
         manager: CallSessionManager,
         attempts: List<FakeCallSessionMedia>
     ): FakeCallSessionMedia {
-        manager.startCall(scenario, CallActivityType.FREE_PRACTICE)
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
         runCurrent()
         val media = attempts.single()
         media.acknowledgeSetup()

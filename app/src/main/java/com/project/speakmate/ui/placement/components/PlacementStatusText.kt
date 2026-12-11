@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.project.speakmate.R
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
+import com.project.speakmate.domain.model.PlacementRole
 import com.project.speakmate.domain.model.PlacementStopReason
 import com.project.speakmate.domain.rules.PlacementRules
 import com.project.speakmate.ui.placement.state.PlacementNextTask
@@ -74,3 +75,12 @@ fun rememberPlacementStatusDescription(state: PlacementStatusUiState): String {
         else -> stringResource(R.string.placement_undetermined_result_description)
     }
 }
+
+@Composable
+private fun rememberPlacementRoleLabel(role: PlacementRole?): String = stringResource(
+    when (role) {
+        PlacementRole.INITIAL, null -> R.string.placement_role_initial
+        PlacementRole.PROBE -> R.string.placement_role_probe
+        PlacementRole.CONFIRMATION -> R.string.placement_role_confirmation
+    }
+)
