@@ -80,8 +80,9 @@ object PracticeCompletionRules {
         }
         val evaluated = normalizedOutcome as? AssessmentOutcome.Evaluated
         val feedback = evaluated?.evaluation?.let {
-            listOf(it.range.feedback, it.accuracy.feedback, it.fluency.feedback, it.interaction.feedback, it.coherence.feedback)
-                .filter(String::isNotBlank).distinct().joinToString("\n").takeIf(String::isNotBlank)
+            it.overallFeedback.takeIf(String::isNotBlank)
+                ?: listOf(it.range.feedback, it.accuracy.feedback, it.fluency.feedback, it.interaction.feedback, it.coherence.feedback)
+                    .filter(String::isNotBlank).distinct().joinToString("\n").takeIf(String::isNotBlank)
         }
         val type = getPracticeType(practice.context)
         val attempt = PracticeAttempt(

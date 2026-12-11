@@ -19,6 +19,7 @@ object AssessmentRules {
     private const val MIN_USER_TURNS = 3
     private val WHITESPACE = Regex("\\s+")
     private val PUNCTUATION = Regex("\\p{P}+")
+    private val FILLER_WORDS = setOf("uh", "um", "er", "erm", "ah", "hmm", "uhm")
 
     fun isResultAlreadySaved(
         profile: User,
@@ -77,17 +78,6 @@ object AssessmentRules {
             return EvaluationRejection.CRITERION_QUOTE_MISMATCH
         }
 
-        val startMillis = evaluation.fluency.audioStartMillis
-        val endMillis = evaluation.fluency.audioEndMillis
-        val durationMillis = evidence.audioDurationMillis
-        if (startMillis != null && endMillis != null) {
-            if (startMillis < 0L || startMillis >= endMillis || (durationMillis != null && startMillis >= durationMillis)) {
-                return EvaluationRejection.FLUENCY_INTERVAL_INVALID
-            }
-        } else if (startMillis != null || endMillis != null) {
-            return EvaluationRejection.FLUENCY_INTERVAL_PARTIAL
-        }
-
         if (evaluation.requiredActions.keys != evidence.requiredActions.map { it.requiredActionId }.toSet()) {
             return EvaluationRejection.REQUIRED_ACTIONS_MISMATCH
         }
@@ -116,14 +106,20 @@ object AssessmentRules {
             result = calculateResult(criteria, evidence.requiredActions, requiredActionResults),
             criteria = criteria,
             requiredActionResults = requiredActionResults,
-            evaluation = clampFluencyEnd(evaluation, evidence.audioDurationMillis)
+            evaluation = normalizeFluencyInterval(evaluation, evidence.audioDurationMillis)
         )
     }
 
-    private fun clampFluencyEnd(evaluation: SpeakingEvaluation, durationMillis: Long?): SpeakingEvaluation {
+    private fun normalizeFluencyInterval(evaluation: SpeakingEvaluation, durationMillis: Long?): SpeakingEvaluation {
+        val startMillis = evaluation.fluency.audioStartMillis
         val endMillis = evaluation.fluency.audioEndMillis
-        if (durationMillis == null || endMillis == null || endMillis <= durationMillis) return evaluation
-        return evaluation.copy(fluency = evaluation.fluency.copy(audioEndMillis = durationMillis))
+        if (startMillis == null && endMillis == null) return evaluation
+        val clampedEndMillis = if (durationMillis != null && endMillis != null) minOf(endMillis, durationMillis) else endMillis
+        val isValid = startMillis != null && clampedEndMillis != null && startMillis >= 0L && startMillis < clampedEndMillis
+        val fluency =
+            if (isValid) evaluation.fluency.copy(audioEndMillis = clampedEndMillis)
+            else evaluation.fluency.copy(audioStartMillis = null, audioEndMillis = null)
+        return evaluation.copy(fluency = fluency)
     }
 
     private fun getFinalUserTurns(evidence: AssessmentEvidence): List<String> = evidence.transcript
@@ -131,9 +127,16 @@ object AssessmentRules {
         .map { it.content }
 
     private fun hasUserQuote(quote: String, userTurns: List<String>): Boolean {
-        val normalizedQuote = normalize(quote)
-        return normalizedQuote.isNotEmpty() && userTurns.any { " $normalizedQuote " in " $it " }
+        val normalizedQuote = normalizeSpokenWords(quote)
+        return normalizedQuote.isNotEmpty() && userTurns.any { " $normalizedQuote " in " ${normalizeSpokenWords(it)} " }
     }
+
+    private fun normalizeSpokenWords(text: String): String =
+        normalize(text)
+            .split(" ")
+            .filter { it.isNotEmpty() && it !in FILLER_WORDS }
+            .fold(mutableListOf<String>()) { words, word -> words.apply { if (lastOrNull() != word) add(word) } }
+            .joinToString(" ")
 
     private fun normalize(text: String): String =
         text.lowercase(Locale.ROOT).replace(PUNCTUATION, "").trim().replace(WHITESPACE, " ")

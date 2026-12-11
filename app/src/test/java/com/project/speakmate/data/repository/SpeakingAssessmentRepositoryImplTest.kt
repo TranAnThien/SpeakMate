@@ -4,6 +4,7 @@ import com.project.speakmate.data.audio.AssessmentAudioFileProvider
 import com.project.speakmate.data.remote.ai.FakeAssessmentInterceptor
 import com.project.speakmate.data.remote.ai.GeminiAssessmentClient
 import com.project.speakmate.data.remote.ai.SpeakingEvaluationTestFixtures
+import com.project.speakmate.domain.model.AppLanguage
 import com.project.speakmate.domain.model.AssessmentEvidence
 import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.AssessmentOwnershipException
@@ -12,17 +13,20 @@ import com.project.speakmate.domain.model.CallOutcome
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.PlacementTransition
 import com.project.speakmate.domain.model.RequiredAction
+import com.project.speakmate.domain.repository.AppLanguageRepository
 import com.project.speakmate.domain.rules.AssessmentTestFixtures
 import com.project.speakmate.domain.rules.PlacementRules
 import com.project.speakmate.domain.rules.PlacementTestFixtures
 import com.project.speakmate.test.FakeAuthRepository
 import com.project.speakmate.test.TestFixtures
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -75,6 +79,14 @@ class SpeakingAssessmentRepositoryImplTest {
         val result = createRepository(files, FakeAssessmentInterceptor()).evaluate(evidence)
         assertEquals(AssessmentResult.PASS, (result as AssessmentOutcome.Evaluated).result)
         assertNotNull(files.getAudioFile(checkNotNull(evidence.assessmentAudioId)))
+    }
+
+    @Test
+    fun selectedAppLanguageIsSentAsFeedbackLanguage() = runBlocking {
+        val (files, evidence) = createEvidence()
+        val fake = FakeAssessmentInterceptor()
+        createRepository(files = files, fake = fake, language = AppLanguage.ENGLISH).evaluate(evidence)
+        assertTrue(checkNotNull(fake.requestJson).contains("\\\"feedbackLanguage\\\":\\\"English\\\""))
     }
 
     @Test
@@ -215,7 +227,8 @@ class SpeakingAssessmentRepositoryImplTest {
             SpeakingAssessmentRepositoryImpl(
                 audioFiles = files,
                 client = client,
-                authRepository = FakeAuthRepository()
+                authRepository = FakeAuthRepository(),
+                languageRepository = createLanguageRepository()
             )
         var failure: Throwable? = null
         try {
@@ -239,7 +252,8 @@ class SpeakingAssessmentRepositoryImplTest {
 
     private fun createRepository(
         files: AssessmentAudioFileProvider,
-        fake: FakeAssessmentInterceptor
+        fake: FakeAssessmentInterceptor,
+        language: AppLanguage = AppLanguage.VIETNAMESE
     ): SpeakingAssessmentRepositoryImpl =
         SpeakingAssessmentRepositoryImpl(
             audioFiles = files,
@@ -252,6 +266,10 @@ class SpeakingAssessmentRepositoryImplTest {
                         .also { httpClients += it },
                     TestFixtures.SYNTHETIC_API_KEY
                 ),
-            authRepository = FakeAuthRepository()
+            authRepository = FakeAuthRepository(),
+            languageRepository = createLanguageRepository(language)
         )
+
+    private fun createLanguageRepository(language: AppLanguage = AppLanguage.VIETNAMESE): AppLanguageRepository =
+        mockk { every { observeLanguage() } returns flowOf(language) }
 }

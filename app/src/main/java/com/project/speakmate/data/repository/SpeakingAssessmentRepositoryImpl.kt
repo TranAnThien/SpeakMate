@@ -9,12 +9,14 @@ import com.project.speakmate.domain.model.AssessmentEvidence
 import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.AssessmentOwnershipException
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
+import com.project.speakmate.domain.repository.AppLanguageRepository
 import com.project.speakmate.domain.repository.AuthRepository
 import com.project.speakmate.domain.repository.SpeakingAssessmentRepository
 import com.project.speakmate.domain.rules.AssessmentRules
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 class SpeakingAssessmentRepositoryImpl
@@ -22,7 +24,8 @@ class SpeakingAssessmentRepositoryImpl
 constructor(
     private val audioFiles: AssessmentAudioFileProvider,
     private val client: GeminiAssessmentClient,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val languageRepository: AppLanguageRepository
 ) : SpeakingAssessmentRepository {
     override suspend fun evaluate(evidence: AssessmentEvidence): AssessmentOutcome =
         withContext(Dispatchers.IO) {
@@ -62,7 +65,8 @@ constructor(
                 }
                 return unavailable()
             }
-        val evaluation = client.evaluate(evidence, wav)
+        val feedbackLanguage = languageRepository.observeLanguage().first()
+        val evaluation = client.evaluate(evidence.copy(feedbackLanguage = feedbackLanguage), wav)
         val outcome = AssessmentRules.assess(evidence, evaluation)
         logGrading(level = if (outcome is AssessmentOutcome.Evaluated) Log.DEBUG else Log.WARN) {
             when (outcome) {

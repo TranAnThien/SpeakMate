@@ -21,6 +21,7 @@ import org.junit.Test
 class PracticeCompletionRulesTest {
     companion object {
         private const val ATTEMPT_ID = "attempt"
+        private const val OVERALL_FEEDBACK = "You ordered clearly. Next, ask about the price."
     }
 
     @Test
@@ -50,6 +51,29 @@ class PracticeCompletionRulesTest {
             PracticeCompletionTestFixtures.training.requiredActions.associate { it.requiredActionId to it.description },
             completion.attempt.requiredActionDescriptions
         )
+    }
+
+    @Test
+    fun overallFeedbackIsSavedAsFeedbackSummary() {
+        val outcome = PracticeCompletionTestFixtures.evaluated()
+        val completion = PracticeCompletionRules.createCompletion(
+            attemptId = ATTEMPT_ID,
+            practice = PracticeCompletionTestFixtures.practice(),
+            outcome = outcome.copy(evaluation = outcome.evaluation.copy(overallFeedback = OVERALL_FEEDBACK))
+        )
+
+        assertEquals(OVERALL_FEEDBACK, completion.attempt.feedbackSummary)
+    }
+
+    @Test
+    fun blankOverallFeedbackFallsBackToCriterionFeedback() {
+        val completion = PracticeCompletionRules.createCompletion(
+            attemptId = ATTEMPT_ID,
+            practice = PracticeCompletionTestFixtures.practice(),
+            outcome = PracticeCompletionTestFixtures.evaluated()
+        )
+
+        assertEquals(PracticeCompletionTestFixtures.FEEDBACK, completion.attempt.feedbackSummary)
     }
 
     @Test

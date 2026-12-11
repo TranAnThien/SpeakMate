@@ -218,6 +218,20 @@ class AssessmentRulesTest {
     }
 
     @Test
+    fun quoteCleanedOfFillersAndRepeatedWordsMatchesSpokenTurn() {
+        val transcript = evidence.transcript + AssessmentTestFixtures.getMessage("I I went uh to Da Lat with my my family", orderIndex = 5)
+        val cleaned = evaluation.range.copy(userQuote = "I went to Da Lat with my family")
+        assertNull(AssessmentRules.findEvaluationProblem(evidence.copy(transcript = transcript), evaluation.copy(range = cleaned)))
+    }
+
+    @Test
+    fun quoteKeepingFillersAndRepeatedWordsMatchesSpokenTurn() {
+        val transcript = evidence.transcript + AssessmentTestFixtures.getMessage("I went to Da Lat with my family", orderIndex = 5)
+        val verbatim = evaluation.range.copy(userQuote = "I I went uh to Da Lat")
+        assertNull(AssessmentRules.findEvaluationProblem(evidence.copy(transcript = transcript), evaluation.copy(range = verbatim)))
+    }
+
+    @Test
     fun quoteWithCorrectWordsInWrongOrderIsInvalid() {
         assertInvalid(evidence, evaluation.copy(range = evaluation.range.copy(userQuote = "latte a please")))
     }
@@ -247,8 +261,8 @@ class AssessmentRulesTest {
     }
 
     @Test
-    fun fluencyIntervalStartingOutsideAudioIsInvalid() {
-        assertInvalid(evidence, evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = -1L)))
+    fun fluencyIntervalStartingBeforeAudioIsDroppedWithoutRejectingTheResult() {
+        assertIntervalDropped(evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = -1L)))
     }
 
     @Test
@@ -267,15 +281,29 @@ class AssessmentRulesTest {
     }
 
     @Test
-    fun invertedFluencyIntervalIsInvalid() {
-        assertInvalid(evidence, evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS)))
-        assertInvalid(evidence, evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS + 1)))
+    fun fluencyIntervalStartingAtOrAfterAudioEndIsDroppedWithoutRejectingTheResult() {
+        assertIntervalDropped(evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS)))
+        assertIntervalDropped(
+            evaluation.copy(
+                fluency = evaluation.fluency.copy(
+                    audioStartMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS + 1_640L,
+                    audioEndMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS + 3_110L
+                )
+            )
+        )
     }
 
     @Test
-    fun missingFluencyIntervalIsInvalid() {
-        assertInvalid(evidence, evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = null)))
-        assertInvalid(evidence, evaluation.copy(fluency = evaluation.fluency.copy(audioEndMillis = null)))
+    fun partialFluencyIntervalIsDroppedWithoutRejectingTheResult() {
+        assertIntervalDropped(evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = null)))
+        assertIntervalDropped(evaluation.copy(fluency = evaluation.fluency.copy(audioEndMillis = null)))
+    }
+
+    private fun assertIntervalDropped(candidate: SpeakingEvaluation) {
+        assertNull(AssessmentRules.findEvaluationRejection(evidence, candidate))
+        val outcome = AssessmentRules.assess(evidence, candidate) as AssessmentOutcome.Evaluated
+        assertNull(outcome.evaluation.fluency.audioStartMillis)
+        assertNull(outcome.evaluation.fluency.audioEndMillis)
     }
 
     @Test
@@ -302,20 +330,6 @@ class AssessmentRulesTest {
             AssessmentRules.findEvaluationRejection(
                 evidence,
                 evaluation.copy(range = evaluation.range.copy(userQuote = "Unspoken quote"))
-            )
-        )
-        assertEquals(
-            EvaluationRejection.FLUENCY_INTERVAL_INVALID,
-            AssessmentRules.findEvaluationRejection(
-                evidence,
-                evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = -1L))
-            )
-        )
-        assertEquals(
-            EvaluationRejection.FLUENCY_INTERVAL_PARTIAL,
-            AssessmentRules.findEvaluationRejection(
-                evidence,
-                evaluation.copy(fluency = evaluation.fluency.copy(audioEndMillis = null))
             )
         )
         assertEquals(

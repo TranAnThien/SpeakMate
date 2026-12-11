@@ -11,7 +11,8 @@ data class AssessmentEvidence(
     val audioDurationMillis: Long?,
     val assessmentAudioId: String? = null,
     val expiresAtMillis: Long? = null,
-    val userId: String? = null
+    val userId: String? = null,
+    val feedbackLanguage: AppLanguage = AppLanguage.VIETNAMESE
 ) {
     companion object {
         fun fromCallSession(
