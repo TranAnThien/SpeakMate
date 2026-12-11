@@ -9,10 +9,12 @@ data class SettingsUiState(
     val isSigningOut: Boolean = false,
     val isSignOutFailed: Boolean = false,
     val pendingCompletionCount: Int? = null,
+    val previousPendingCompletionCount: Int? = null,
     val selectedLanguage: AppLanguage = AppLanguage.VIETNAMESE,
     val isLanguageLoading: Boolean = true,
     val isLanguageSaving: Boolean = false,
     val isLanguageSaveFailed: Boolean = false,
+    val failedLanguage: AppLanguage? = null,
     val hasLanguageLoadError: Boolean = false,
     val isRecreateRequired: Boolean = false
 ) {

@@ -3,9 +3,10 @@ package com.project.speakmate.data.repository
 import com.project.speakmate.data.remote.firebase.FirestoreField
 import com.project.speakmate.data.remote.firebase.FirestoreStorageSize
 import com.project.speakmate.domain.model.LearningExample
+import com.project.speakmate.domain.model.SavedVocabularyIdentity
+import com.project.speakmate.domain.model.SavedVocabularySnapshot
 import com.project.speakmate.domain.model.VocabularyItem
 import com.project.speakmate.domain.model.VocabularySaveResult
-import com.project.speakmate.domain.model.SavedVocabularyIdentity
 import com.project.speakmate.domain.rules.SavedVocabularyRules
 import com.project.speakmate.utils.extension.defaultEmpty
 import java.util.Locale
@@ -66,6 +67,15 @@ object SavedVocabularyMapper {
         val value = fields[FirestoreField.SAVED_VOCABULARIES]
         check(value is List<*>)
         return value.toList()
+    }
+
+    fun toSnapshot(fields: Map<String, Any?>): SavedVocabularySnapshot {
+        val raw = getRaw(fields)
+        val items = raw.mapNotNull(::toItem)
+        return SavedVocabularySnapshot(
+            items = items,
+            unreadableCount = raw.size - items.size
+        )
     }
 
     private fun matches(value: Any?, word: String, partOfSpeech: String): Boolean {
