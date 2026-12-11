@@ -41,6 +41,9 @@ fun SavedVocabRoute(
         onStartPractice = {
             viewModel.leaveScreen()
             onStartPractice()
-        }
+        },
+        onStopClick = viewModel::stopPronunciation,
+        onRetryDeleteItem = viewModel::retryDelete,
+        onDismissDeleteErrorItem = viewModel::dismissDeleteError
     )
 }

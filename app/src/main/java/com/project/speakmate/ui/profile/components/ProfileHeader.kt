@@ -18,7 +18,11 @@ import com.project.speakmate.ui.theme.DesignColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileHeader(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun ProfileHeader(
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    showSettingsAction: Boolean = true
+) {
     TopAppBar(
         modifier = modifier,
         title = {
@@ -29,12 +33,14 @@ fun ProfileHeader(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
             )
         },
         actions = {
-            IconButton(onClick = onOpenSettings) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = stringResource(R.string.settings_header),
-                    tint = DesignColor.Text
-                )
+            if (showSettingsAction) {
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = stringResource(R.string.settings_header),
+                        tint = DesignColor.Text
+                    )
+                }
             }
         },
         windowInsets = WindowInsets(0, 0, 0, 0),

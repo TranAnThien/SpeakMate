@@ -25,6 +25,7 @@ class LanguageScreenTest {
     private var selectedLanguage: AppLanguage? = null
     private var backCount = 0
     private var retryCount = 0
+    private var retrySaveCount = 0
 
     @Test
     fun showsBothLanguageOptionsWithCurrentSelectionMarked() {
@@ -67,6 +68,9 @@ class LanguageScreenTest {
 
         composeRule.onNodeWithText(text(R.string.language_save_failed)).assertExists()
         composeRule.onNodeWithText(text(R.string.settings_language_english)).assertIsEnabled()
+        composeRule.onNodeWithText(text(R.string.content_retry)).performClick()
+
+        assertEquals(1, retrySaveCount)
     }
 
     @Test
@@ -97,7 +101,8 @@ class LanguageScreenTest {
                     hasLoadError = hasLoadError,
                     onBack = { backCount++ },
                     onSelectLanguage = { selectedLanguage = it },
-                    onRetry = { retryCount++ }
+                    onRetry = { retryCount++ },
+                    onRetrySave = { retrySaveCount++ }
                 )
             }
         }

@@ -21,6 +21,7 @@ fun ProfileRoute(
         onOpenVocabulary = onOpenVocabulary,
         onRetryProfile = viewModel::retryProfile,
         onStartPlacement = onStartPlacement,
+        onRetryVocabularyCount = viewModel::retryVocabularyCount,
         modifier = modifier
     )
 }
