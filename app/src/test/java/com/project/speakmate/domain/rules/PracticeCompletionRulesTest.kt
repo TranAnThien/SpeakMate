@@ -6,11 +6,14 @@ import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.CallActivityContext
 import com.project.speakmate.domain.model.CallActivityType
+import com.project.speakmate.domain.model.PracticeType
 import com.project.speakmate.domain.model.SenderType
+import com.project.speakmate.domain.model.TrainingActivity
 import com.project.speakmate.domain.model.TranscriptMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -123,6 +126,39 @@ class PracticeCompletionRulesTest {
             assertFalse(it.attempt.feedbackSummary.isNullOrBlank())
         }
         assertEquals(failures.size, completions.map { it.attempt.feedbackSummary }.distinct().size)
+    }
+
+    @Test
+    fun getPracticeTypeMapsPracticeContextsAndRejectsAssessments() {
+        assertEquals(
+            PracticeType.FREE_PRACTICE,
+            PracticeCompletionRules.getPracticeType(
+                CallActivityContext.FreePractice(PracticeCompletionTestFixtures.scenario)
+            )
+        )
+        assertEquals(
+            PracticeType.TRAINING_UNIT,
+            PracticeCompletionRules.getPracticeType(
+                CallActivityContext.Training(PracticeCompletionTestFixtures.training)
+            )
+        )
+        assertEquals(
+            PracticeType.GOAL_ASSESSMENT,
+            PracticeCompletionRules.getPracticeType(
+                CallActivityContext.Training(
+                    PracticeCompletionTestFixtures.training.copy(
+                        activity = TrainingActivity.GoalAssessmentActivity(goalIndex = 0)
+                    )
+                )
+            )
+        )
+        listOf(CallActivityType.INITIAL_PLACEMENT, CallActivityType.REASSESSMENT).forEach { activity ->
+            assertThrows(IllegalStateException::class.java) {
+                PracticeCompletionRules.getPracticeType(
+                    CallActivityContext.Assessment(PracticeCompletionTestFixtures.scenario, activity, "")
+                )
+            }
+        }
     }
 
 }

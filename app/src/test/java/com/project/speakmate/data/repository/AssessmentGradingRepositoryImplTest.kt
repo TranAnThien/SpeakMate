@@ -30,7 +30,6 @@ class AssessmentGradingRepositoryImplTest {
         val first = evidence.captured
         assertEquals(task.targetLevel, first.targetLevel)
         assertEquals(task.communicativeGoal, first.communicativeGoal)
-        assertEquals(task.taskId, first.taskId)
         assertEquals("owner", first.userId)
         assertEquals(1L, first.expiresAtMillis)
         assertEquals(session.transcript, first.transcript)
@@ -40,7 +39,6 @@ class AssessmentGradingRepositoryImplTest {
         assertEquals(session.assessmentAudioId, first.assessmentAudioId)
         assertTrue(first.requiredActions.isEmpty())
         repository.gradeCallResult(task, session, "owner", 1L)
-        assertTrue(first.operationId != evidence.captured.operationId)
         coVerify(exactly = 2) { manager.grade(any()) }
     }
 }

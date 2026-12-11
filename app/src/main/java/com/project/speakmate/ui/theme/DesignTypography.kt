@@ -1,6 +1,5 @@
 package com.project.speakmate.ui.theme
 
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 object DesignTypography {
@@ -10,18 +9,12 @@ object DesignTypography {
     val AppBar = Typography.titleLarge
     val Body = Typography.bodyLarge
     val Detail = Typography.bodyMedium
-    val Notice = Detail.copy(fontWeight = FontWeight.Medium)
     val Caption = Typography.bodySmall
     val Badge = Typography.labelMedium
     val Label = Typography.labelSmall
-    val Brand = Typography.titleLarge
     val PageTitle = Typography.titleLarge
     val SectionTitle = Typography.headlineSmall
-    val SectionLabel = Typography.labelLarge
-    val Link = Typography.labelLarge
-    val Small = Typography.bodySmall
     val Navigation = Typography.labelMedium
-    val EmptyBody = Typography.bodyLarge
     val CallStatus = Typography.labelLarge
     val CallTimer = Typography.bodyLarge.copy(fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = 0.sp)
 }

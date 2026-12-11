@@ -14,6 +14,7 @@ import com.project.speakmate.domain.model.User
 import com.project.speakmate.domain.model.VocabularyItem
 import com.project.speakmate.test.FakeAuthRepository
 import com.project.speakmate.test.FakePronunciationRepository
+import com.project.speakmate.test.FakeScenarioRepository
 import com.project.speakmate.test.FakeTrainingRepository
 import com.project.speakmate.test.FakeUserRepository
 import com.project.speakmate.test.MainDispatcherRule
@@ -24,7 +25,6 @@ import com.project.speakmate.ui.training.state.PreparationErrorReason
 import com.project.speakmate.ui.training.state.PreparationSection
 import com.project.speakmate.ui.training.state.TrainingContentStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -99,21 +99,20 @@ class UnitPreparationViewModelTest {
 
     @Test
     fun anIncompleteScenarioReportsIncompleteConfigurationErrorReason() = runTest {
-        val repository =
-            FakeTrainingRepository(
-                scenarioResult =
-                    Result.success(
-                        Scenario(
-                            scenarioId = "scenario-unit-1",
-                            name = "Scenario",
-                            description = "Context",
-                            promptTemplate = ""
-                        )
+        val scenarios =
+            FakeScenarioRepository(
+                scenario =
+                    Scenario(
+                        scenarioId = "scenario-unit-1",
+                        name = "Scenario",
+                        description = "Context",
+                        promptTemplate = ""
                     )
             )
         val viewModel =
             UnitPreparationViewModel(
-                trainingRepository = repository,
+                trainingRepository = FakeTrainingRepository(),
+                scenarioRepository = scenarios,
                 authRepository = FakeAuthRepository(),
                 userRepository = FakeUserRepository(user),
                 pronunciationRepository = pronunciation
@@ -180,6 +179,7 @@ class UnitPreparationViewModelTest {
         val viewModel =
             UnitPreparationViewModel(
                 trainingRepository = repository,
+                scenarioRepository = FakeScenarioRepository(),
                 authRepository = FakeAuthRepository(),
                 userRepository = FakeUserRepository(user),
                 pronunciationRepository = pronunciation
@@ -203,6 +203,7 @@ class UnitPreparationViewModelTest {
         val viewModel =
             UnitPreparationViewModel(
                 trainingRepository = FakeTrainingRepository(),
+                scenarioRepository = FakeScenarioRepository(),
                 authRepository = FakeAuthRepository(),
                 userRepository = users,
                 pronunciationRepository = pronunciation
@@ -230,6 +231,7 @@ class UnitPreparationViewModelTest {
         val viewModel =
             UnitPreparationViewModel(
                 trainingRepository = FakeTrainingRepository(),
+                scenarioRepository = FakeScenarioRepository(),
                 authRepository = FakeAuthRepository(),
                 userRepository = users,
                 pronunciationRepository = pronunciation
@@ -258,6 +260,7 @@ class UnitPreparationViewModelTest {
         val viewModel =
             UnitPreparationViewModel(
                 trainingRepository = FakeTrainingRepository(),
+                scenarioRepository = FakeScenarioRepository(),
                 authRepository = FakeAuthRepository(),
                 userRepository = users,
                 pronunciationRepository = pronunciation
@@ -278,6 +281,7 @@ class UnitPreparationViewModelTest {
         val viewModel =
             UnitPreparationViewModel(
                 trainingRepository = repository,
+                scenarioRepository = FakeScenarioRepository(),
                 authRepository = FakeAuthRepository(),
                 userRepository = FakeUserRepository(user),
                 pronunciationRepository = pronunciation
@@ -359,6 +363,7 @@ class UnitPreparationViewModelTest {
         val viewModel =
             UnitPreparationViewModel(
                 trainingRepository = repository,
+                scenarioRepository = FakeScenarioRepository(),
                 authRepository = FakeAuthRepository(),
                 userRepository = FakeUserRepository(user),
                 pronunciationRepository = pronunciation
@@ -367,26 +372,78 @@ class UnitPreparationViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertEquals("A1 · MỤC TIÊU 1 · UNIT 1", state.eyebrowLabel)
-        assertEquals("UNIT 1 · CHUẨN BỊ BÀI HỌC", state.tabEyebrowLabel)
+        assertEquals(SpeakingLevel.A1, state.targetLevel)
+        assertEquals(1, state.goalNumber)
+        assertEquals(1, state.unitNumber)
         assertEquals("size, extra", state.overview.modules[0].preview)
         assertEquals("Could I ...? · Would it be possible ...?", state.overview.modules[1].preview)
         assertEquals("Could I change ...?, Less sugar, please.", state.overview.modules[2].preview)
     }
 
     @Test
-    fun prepareCallSetsAndClearsRestoringContextDuringServerReload() = runTest {
-        val delegate = FakeTrainingRepository()
-        val slowRepository =
-            object : com.project.speakmate.domain.repository.TrainingRepository by delegate {
-                override suspend fun getScenario(scenarioId: String, requireServer: Boolean): Result<Scenario> {
-                    delay(100)
-                    return delegate.getScenario(scenarioId, requireServer)
-                }
-            }
+    fun moduleItemCountsReflectDeduplicatedItems() = runTest {
+        val path = TrainingTestFixtures.getPath()
+        val goal = path.goals.first()
+        val unit = goal.units.first()
+        val duplicateWord =
+            VocabularyItem(
+                word = "size",
+                mean = "kích cỡ",
+                phonetic = "/saɪz/",
+                partOfSpeech = "noun",
+                example = LearningExample("What size?", "Cỡ nào?")
+            )
+        val duplicateGrammar =
+            GrammarPoint(
+                title = "Could I ...?",
+                structure = "Could I + V?",
+                explanation = "Polite request",
+                usage = "Ordering",
+                examples = emptyList()
+            )
+        val duplicatePattern =
+            SentencePattern(
+                pattern = "Less sugar, please.",
+                mean = "Ít đường thôi.",
+                usage = "Bớt đường",
+                examples = emptyList()
+            )
+        val preparation =
+            unit.preparation.copy(
+                vocabulary = listOf(duplicateWord, duplicateWord),
+                grammarPoints = listOf(duplicateGrammar, duplicateGrammar),
+                sentencePatterns = listOf(duplicatePattern, duplicatePattern)
+            )
+        val repository =
+            FakeTrainingRepository(
+                pathResult =
+                    Result.success(
+                        path.copy(goals = listOf(goal.copy(units = listOf(unit.copy(preparation = preparation)))))
+                    )
+            )
         val viewModel =
             UnitPreparationViewModel(
-                trainingRepository = slowRepository,
+                trainingRepository = repository,
+                scenarioRepository = FakeScenarioRepository(),
+                authRepository = FakeAuthRepository(),
+                userRepository = FakeUserRepository(user),
+                pronunciationRepository = pronunciation
+            )
+        viewModel.getPreparation(UNIT_ID)
+        advanceUntilIdle()
+
+        val modules = viewModel.uiState.value.overview.modules
+        assertEquals(1, modules[0].itemCount)
+        assertEquals(1, modules[1].itemCount)
+        assertEquals(1, modules[2].itemCount)
+    }
+
+    @Test
+    fun prepareCallSetsAndClearsRestoringContextDuringServerReload() = runTest {
+        val viewModel =
+            UnitPreparationViewModel(
+                trainingRepository = FakeTrainingRepository(),
+                scenarioRepository = FakeScenarioRepository(delayMillis = 100L),
                 authRepository = FakeAuthRepository(),
                 userRepository = FakeUserRepository(user),
                 pronunciationRepository = pronunciation
@@ -439,6 +496,7 @@ class UnitPreparationViewModelTest {
     private fun createViewModel() =
         UnitPreparationViewModel(
             trainingRepository = FakeTrainingRepository(),
+            scenarioRepository = FakeScenarioRepository(),
             authRepository = FakeAuthRepository(),
             userRepository = FakeUserRepository(user),
             pronunciationRepository = pronunciation

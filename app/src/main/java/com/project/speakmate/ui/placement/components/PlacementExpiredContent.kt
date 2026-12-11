@@ -18,7 +18,12 @@ import com.project.speakmate.utils.AppConstant
 fun PlacementExpiredContent(onStartAgain: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     PlacementStateContent(
         title = stringResource(R.string.placement_expired_title),
-        description = stringResource(R.string.placement_expired_description),
+        description =
+            stringResource(
+                R.string.placement_expired_description,
+                AppConstant.ASSESSMENT_RETENTION_MILLIS /
+                    (AppConstant.MILLIS_PER_SECOND * AppConstant.SECONDS_PER_MINUTE * AppConstant.MINUTES_PER_HOUR)
+            ),
         statusLabel = stringResource(R.string.placement_expired_status),
         onBack = onBack,
         modifier = modifier,

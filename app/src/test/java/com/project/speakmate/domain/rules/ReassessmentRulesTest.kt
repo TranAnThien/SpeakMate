@@ -150,9 +150,7 @@ class ReassessmentRulesTest {
             assertEquals(pass.criteria, confirmation.nextProbe?.criteria)
             assertEquals(setOf(probe.currentConfirmation?.scenarioId, probe.currentTask?.scenarioId), confirmation.usedScenarioIds)
             assertEquals(
-                ReassessmentTransition.Promoted(
-                    nextLevel, confirmationPass.criteria, ASSESSED_AT_MILLIS, TrainingProgress(0, 0, TrainingStage.UNIT)
-                ),
+                ReassessmentTransition.Promoted(nextLevel, confirmationPass.criteria, ASSESSED_AT_MILLIS),
                 apply(confirmation, confirmationPass)
             )
         }

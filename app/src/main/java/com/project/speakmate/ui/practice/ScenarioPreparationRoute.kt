@@ -11,7 +11,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import com.project.speakmate.domain.model.CallActivityType
+import com.project.speakmate.domain.model.CallActivityContext
 import com.project.speakmate.domain.model.CallOutcome
 import com.project.speakmate.ui.call.CallRoute
 
@@ -21,9 +21,9 @@ fun ScenarioPreparationRoute(
     onBack: () -> Unit,
     onStartCall: () -> Unit,
     onPracticeCompleted: (String, String) -> Unit,
+    onCallCancelled: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ScenarioPreparationViewModel = hiltViewModel(),
-    onCallCancelled: () -> Unit = onBack,
     noticeContent: @Composable () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -37,11 +37,15 @@ fun ScenarioPreparationRoute(
         }
     }
     if (isCalling && scenario != null) {
-        CallRoute(scenario, CallActivityType.FREE_PRACTICE, onBack, modifier,
+        CallRoute(
+            activityContext = CallActivityContext.FreePractice(scenario),
+            onExit = onBack,
+            modifier = modifier,
             onCallFinished = { session ->
                 if (session.outcome == CallOutcome.CANCELLED) onCallCancelled() else onBack()
             },
-            onPracticeCompleted = { onPracticeCompleted(it, scenario.name) })
+            onPracticeCompleted = { onPracticeCompleted(it, scenario.name) }
+        )
     } else {
         ScenarioPreparationScreen(
             state = state,

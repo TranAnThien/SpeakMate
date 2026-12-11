@@ -9,8 +9,7 @@ import java.nio.charset.StandardCharsets
 
 class AssessmentAudioRecorder(private val file: File) {
     companion object {
-        const val MAX_ASSESSMENT_AUDIO_MILLIS = 5 * 60 * 1_000L
-        private const val HEADER_BYTES = 44
+        const val WAV_HEADER_BYTES = 44
         private const val RIFF_CONTENT_BYTES = 36
         private const val FORMAT_BYTES = 16
         private const val PCM_FORMAT = 1
@@ -20,12 +19,13 @@ class AssessmentAudioRecorder(private val file: File) {
         private const val FORMAT = "fmt "
         private const val DATA = "data"
         private const val READ_WRITE_MODE = "rw"
-        private const val BYTES_PER_SECOND = AppConstant.CALL_INPUT_SAMPLE_RATE * AppConstant.PCM16_BYTES_PER_SAMPLE * CHANNELS
-        private const val MAX_AUDIO_BYTES = MAX_ASSESSMENT_AUDIO_MILLIS * BYTES_PER_SECOND / AppConstant.MILLIS_PER_SECOND
+        const val BYTES_PER_SECOND = AppConstant.CALL_INPUT_SAMPLE_RATE * AppConstant.PCM16_BYTES_PER_SAMPLE * CHANNELS
+        private const val MAX_AUDIO_BYTES =
+            AppConstant.MAX_ASSESSMENT_AUDIO_MILLIS * BYTES_PER_SECOND / AppConstant.MILLIS_PER_SECOND
 
         fun getAudioBytes(file: File): ByteArray? {
             val size = file.length()
-            val payloadBytes = size - HEADER_BYTES
+            val payloadBytes = size - WAV_HEADER_BYTES
             if (payloadBytes <= 0L || payloadBytes > MAX_AUDIO_BYTES || payloadBytes % AppConstant.PCM16_BYTES_PER_SAMPLE != 0L) return null
             return file.inputStream().use { stream ->
                 val bytes = ByteArray(size.toInt())
@@ -35,12 +35,12 @@ class AssessmentAudioRecorder(private val file: File) {
                     if (count <= 0) return null
                     offset += count
                 }
-                if (stream.read() != -1 || !createHeader(payloadBytes).contentEquals(bytes.copyOfRange(0, HEADER_BYTES))) return null
+                if (stream.read() != -1 || !createHeader(payloadBytes).contentEquals(bytes.copyOfRange(0, WAV_HEADER_BYTES))) return null
                 bytes
             }
         }
 
-        private fun createHeader(audioBytes: Long): ByteArray = ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+        private fun createHeader(audioBytes: Long): ByteArray = ByteBuffer.allocate(WAV_HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
             .put(RIFF.toByteArray(StandardCharsets.US_ASCII))
             .putInt(RIFF_CONTENT_BYTES + audioBytes.toInt())
             .put(WAVE.toByteArray(StandardCharsets.US_ASCII))
@@ -79,7 +79,7 @@ class AssessmentAudioRecorder(private val file: File) {
             throw failure
         }
         try {
-            current.setLength(HEADER_BYTES.toLong())
+            current.setLength(WAV_HEADER_BYTES.toLong())
             output = current
         } catch (failure: Exception) {
             try {
@@ -100,7 +100,7 @@ class AssessmentAudioRecorder(private val file: File) {
     fun append(chunk: ByteArray): Boolean {
         if (!canAppend(chunk)) return false
         val current = output ?: return false
-        current.seek(HEADER_BYTES + audioBytes)
+        current.seek(WAV_HEADER_BYTES + audioBytes)
         current.write(chunk)
         audioBytes += chunk.size
         return true
@@ -109,7 +109,7 @@ class AssessmentAudioRecorder(private val file: File) {
     @Synchronized
     fun resumeCapture() {
         if (isFinished || output != null) return
-        check(file.isFile && file.length() == HEADER_BYTES + audioBytes)
+        check(file.isFile && file.length() == WAV_HEADER_BYTES + audioBytes)
         output = RandomAccessFile(file, READ_WRITE_MODE)
     }
 

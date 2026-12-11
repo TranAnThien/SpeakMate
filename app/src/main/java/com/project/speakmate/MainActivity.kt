@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
     private val recoveryViewModel: CallRecoveryViewModel by viewModels()
 
     override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(AppLocaleProvider().wrap(base))
+        super.attachBaseContext(AppLocaleProvider.wrap(base))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

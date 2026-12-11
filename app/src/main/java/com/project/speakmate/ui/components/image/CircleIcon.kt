@@ -9,7 +9,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.ui.theme.DesignColor
@@ -17,19 +16,17 @@ import com.project.speakmate.ui.theme.DesignColor
 @Composable
 fun CircleIcon(
     @DrawableRes iconRes: Int,
-    modifier: Modifier = Modifier,
-    backgroundColor: Color = DesignColor.SecondaryButton,
-    tint: Color = DesignColor.Primary
+    modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = modifier.size(64.dp).background(backgroundColor, CircleShape),
+        modifier = modifier.size(64.dp).background(DesignColor.SecondaryButton, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
             modifier = Modifier.size(32.dp),
-            tint = tint
+            tint = DesignColor.Primary
         )
     }
 }

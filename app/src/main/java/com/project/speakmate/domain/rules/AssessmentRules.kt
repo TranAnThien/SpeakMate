@@ -4,11 +4,14 @@ import com.project.speakmate.domain.model.AssessmentEvidence
 import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.AssessmentResult
 import com.project.speakmate.domain.model.CallOutcome
+import com.project.speakmate.domain.model.EvaluationRejection
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.RequiredAction
 import com.project.speakmate.domain.model.SenderType
 import com.project.speakmate.domain.model.SpeakingCriteriaResult
 import com.project.speakmate.domain.model.SpeakingEvaluation
+import com.project.speakmate.domain.model.SpeakingLevel
+import com.project.speakmate.domain.model.User
 import java.util.Locale
 
 object AssessmentRules {
@@ -16,6 +19,16 @@ object AssessmentRules {
     private const val MIN_USER_TURNS = 3
     private val WHITESPACE = Regex("\\s+")
     private val PUNCTUATION = Regex("\\p{P}+")
+
+    fun isResultAlreadySaved(
+        profile: User,
+        level: SpeakingLevel,
+        assessedAtMillis: Long,
+        criteria: SpeakingCriteriaResult
+    ): Boolean =
+        profile.level == level &&
+            profile.lastAssessedAt?.time == assessedAtMillis &&
+            profile.latestAssessmentCriteria == criteria
 
     fun calculateResult(
         criteria: SpeakingCriteriaResult,
@@ -49,11 +62,19 @@ object AssessmentRules {
     fun findEvaluationProblem(
         evidence: AssessmentEvidence,
         evaluation: SpeakingEvaluation
-    ): InsufficientEvidenceReason? {
+    ): InsufficientEvidenceReason? =
+        findEvaluationRejection(evidence = evidence, evaluation = evaluation)?.let {
+            InsufficientEvidenceReason.EVALUATION_INVALID
+        }
+
+    fun findEvaluationRejection(
+        evidence: AssessmentEvidence,
+        evaluation: SpeakingEvaluation
+    ): EvaluationRejection? {
         val userTurns = getFinalUserTurns(evidence).map(::normalize)
         val transcriptCriteria = listOf(evaluation.range, evaluation.accuracy, evaluation.interaction, evaluation.coherence)
         if (transcriptCriteria.any { !hasUserQuote(it.userQuote, userTurns) }) {
-            return InsufficientEvidenceReason.EVALUATION_INVALID
+            return EvaluationRejection.CRITERION_QUOTE_MISMATCH
         }
 
         val startMillis = evaluation.fluency.audioStartMillis
@@ -61,18 +82,18 @@ object AssessmentRules {
         val durationMillis = evidence.audioDurationMillis
         if (startMillis != null && endMillis != null) {
             if (startMillis < 0L || startMillis >= endMillis || (durationMillis != null && endMillis > durationMillis)) {
-                return InsufficientEvidenceReason.EVALUATION_INVALID
+                return EvaluationRejection.FLUENCY_INTERVAL_INVALID
             }
         } else if (startMillis != null || endMillis != null) {
-            return InsufficientEvidenceReason.EVALUATION_INVALID
+            return EvaluationRejection.FLUENCY_INTERVAL_PARTIAL
         }
 
         if (evaluation.requiredActions.keys != evidence.requiredActions.map { it.requiredActionId }.toSet()) {
-            return InsufficientEvidenceReason.EVALUATION_INVALID
+            return EvaluationRejection.REQUIRED_ACTIONS_MISMATCH
         }
 
         if (evaluation.requiredActions.values.any { it.isCompleted && !hasUserQuote(it.userQuote, userTurns) }) {
-            return InsufficientEvidenceReason.EVALUATION_INVALID
+            return EvaluationRejection.REQUIRED_ACTION_QUOTE_MISMATCH
         }
 
         return null

@@ -69,11 +69,6 @@ fun PlacementRoute(
             val scenario = state.scenario
             if (task != null && scenario != null) {
                 CallRoute(
-                    scenario = scenario,
-                    activityType = CallActivityType.INITIAL_PLACEMENT,
-                    onExit = viewModel::exit,
-                    modifier = modifier,
-                    onCallFinished = viewModel::submitCallResult,
                     activityContext = CallActivityContext.Assessment(
                         scenario = scenario,
                         activityType = CallActivityType.INITIAL_PLACEMENT,
@@ -81,7 +76,10 @@ fun PlacementRoute(
                         step = state.currentTaskNumber.takeIf { it > 0 },
                         targetLevel = task.targetLevel,
                         role = state.taskRole
-                    )
+                    ),
+                    onExit = viewModel::exit,
+                    modifier = modifier,
+                    onCallFinished = viewModel::submitCallResult
                 )
             }
         }

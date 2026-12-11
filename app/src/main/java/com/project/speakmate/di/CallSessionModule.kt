@@ -23,11 +23,7 @@ object CallSessionModule {
         markers: ActiveCallLocalDataSource,
         authDataSource: FirebaseAuthDataSource
     ): CallSessionManager {
-        val userId = try {
-            authDataSource.requireCurrentUserId()
-        } catch (_: IllegalStateException) {
-            null
-        }
+        val userId = authDataSource.getCurrentUserId()
         return CallSessionManager(
             media::get, Dispatchers.IO.limitedParallelism(1), SystemClock::elapsedRealtime,
             saveActiveMarker = { owner -> userId?.let { markers.saveActiveCall(it, owner) } },

@@ -8,6 +8,7 @@ import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallFailure
 import com.project.speakmate.domain.model.CallOutcome
 import com.project.speakmate.domain.model.Scenario
+import com.project.speakmate.test.TestFixtures
 import com.project.speakmate.utils.AppConstant
 import io.mockk.every
 import io.mockk.just
@@ -40,7 +41,6 @@ class CallSessionMediaAdapterTest {
     companion object {
         private const val BYTES_PER_SECOND = AppConstant.CALL_INPUT_SAMPLE_RATE * AppConstant.PCM16_BYTES_PER_SAMPLE
         private const val CHUNKS_PER_SECOND = 10
-        private const val SYNTHETIC_KEY = "synthetic-key"
         private const val AUDIO_FIELD = "audio"
     }
 
@@ -186,7 +186,7 @@ class CallSessionMediaAdapterTest {
     }
 
     private fun createAdapter(): CallSessionMediaAdapter =
-        CallSessionMediaAdapter(context, http, SYNTHETIC_KEY, AssessmentAudioFileProvider(folder.root)).also { adapter = it }
+        CallSessionMediaAdapter(context, http, TestFixtures.SYNTHETIC_API_KEY, AssessmentAudioFileProvider(folder.root)).also { adapter = it }
 
     private fun sendOneSecond() {
         repeat(CHUNKS_PER_SECOND) { assertTrue(capture.captured(ByteArray(BYTES_PER_SECOND / CHUNKS_PER_SECOND), true)) }

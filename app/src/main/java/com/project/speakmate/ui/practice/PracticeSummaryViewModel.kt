@@ -44,8 +44,6 @@ constructor(
     private val route =
         try {
             savedStateHandle.toRoute<AppRoute.PracticeSummary>()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } catch (_: Exception) {
             null
         }
@@ -66,7 +64,12 @@ constructor(
 
     fun retry() {
         if (!_uiState.value.canReload) return
-        _uiState.update { PracticeSummaryUiState(presentation = PracticeSummaryPresentation.RESTORING) }
+        _uiState.update {
+            PracticeSummaryUiState(
+                presentation = PracticeSummaryPresentation.RESTORING,
+                scenarioTitle = route?.scenarioTitle.defaultEmpty()
+            )
+        }
         observeResult()
     }
 
@@ -119,11 +122,14 @@ constructor(
                             }
                             PracticeCompletionState.Unavailable -> {
                                 _uiState.update {
-                                    PracticeSummaryUiState(presentation = PracticeSummaryPresentation.RESTORING)
+                                    PracticeSummaryUiState(
+                                        presentation = PracticeSummaryPresentation.RESTORING,
+                                        scenarioTitle = route?.scenarioTitle.defaultEmpty()
+                                    )
                                 }
                                 val saved =
                                     historyRepository
-                                        .getSessionDetail(attemptId = attemptId, requireServer = true)
+                                        .getSessionDetail(attemptId = attemptId)
                                         .getOrThrow()
                                 currentCoroutineContext().ensureActive()
                                 check(authRepository.requireCurrentUserId() == userId)
@@ -149,6 +155,9 @@ constructor(
         _uiState.update {
             PracticeSummaryUiState(
                 presentation = PracticeSummaryPresentation.UNAVAILABLE,
+                scenarioTitle =
+                    if (reason == HistoryReadFailure.ACCESS_DENIED) ""
+                    else route?.scenarioTitle.defaultEmpty(),
                 loadFailure = reason
             )
         }

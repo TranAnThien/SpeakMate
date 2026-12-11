@@ -39,6 +39,8 @@ class CallRepositoryImpl @Inject constructor(private val session: CallSessionMan
                 CallActivityType.TRAINING_UNIT -> TRAINING_INSTRUCTION
             }
         val prompt = buildString {
+            appendLine(scenario.name)
+            appendLine(scenario.description)
             appendLine(instruction)
             append(scenario.promptTemplate)
             if (activityType != CallActivityType.FREE_PRACTICE) {

@@ -15,8 +15,7 @@ import com.project.speakmate.ui.placement.state.PromotionResultUiState
 @Composable
 fun PromotionResultActions(
     state: PromotionResultUiState,
-    onOpenPromotedPath: () -> Unit,
-    onReturnToCurrentPath: () -> Unit,
+    onExit: () -> Unit,
     onRetryAssessment: () -> Unit,
     onRetrySave: () -> Unit,
     onOpenProfile: () -> Unit,
@@ -38,9 +37,8 @@ fun PromotionResultActions(
             text = primaryText,
             onClick = when {
                 state.isSaveFailed -> onRetrySave
-                isPromoted -> onOpenPromotedPath
                 canRetry -> onRetryAssessment
-                else -> onReturnToCurrentPath
+                else -> onExit
             },
             enabled = !state.isSaving && (!isPromoted || state.isResultSaved || state.isSaveFailed),
             isLoading = state.isSaving
@@ -48,7 +46,7 @@ fun PromotionResultActions(
         when {
             state.isSaveFailed -> SecondaryButton(
                 text = stringResource(R.string.promotion_exit_without_saving),
-                onClick = onReturnToCurrentPath
+                onClick = onExit
             )
             isPromoted && state.isResultSaved -> SecondaryButton(
                 text = stringResource(R.string.assessment_view_profile),
@@ -56,7 +54,7 @@ fun PromotionResultActions(
             )
             canRetry -> SecondaryButton(
                 text = stringResource(R.string.promotion_return_to_path, state.currentLevel.name),
-                onClick = onReturnToCurrentPath
+                onClick = onExit
             )
         }
     }

@@ -1,7 +1,6 @@
 package com.project.speakmate.test
 
 import com.project.speakmate.domain.model.FreePractice
-import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.ScenarioPreparationMetadata
 import com.project.speakmate.domain.repository.PracticeRepository
 
@@ -11,9 +10,6 @@ class FakePracticeRepository(
             FreePractice("practice-1", "scenario-1", "Cafe"),
             FreePractice("practice-2", "scenario-2", "Travel")
         )
-    ),
-    private val scenarioResult: Result<Scenario> = Result.success(
-        Scenario("scenario-1", "Order coffee", "Order a drink", "Prompt")
     ),
     private val metadataResult: Result<ScenarioPreparationMetadata> = Result.success(
         ScenarioPreparationMetadata(
@@ -25,9 +21,6 @@ class FakePracticeRepository(
     )
 ) : PracticeRepository {
     override suspend fun getScenarioCatalog(requireServer: Boolean): Result<List<FreePractice>> = catalogResult
-
-    override suspend fun getScenario(scenarioId: String, requireServer: Boolean): Result<Scenario> =
-        scenarioResult.map { it.copy(scenarioId = scenarioId) }
 
     override suspend fun getScenarioPreparationMetadata(scenarioId: String, requireServer: Boolean): Result<ScenarioPreparationMetadata> = metadataResult
 }

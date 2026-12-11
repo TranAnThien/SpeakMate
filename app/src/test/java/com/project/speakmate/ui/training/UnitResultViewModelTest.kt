@@ -11,6 +11,7 @@ import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
 import com.project.speakmate.domain.repository.PracticeCompletionRepository
 import com.project.speakmate.test.FakeAuthRepository
+import com.project.speakmate.test.FakeTrainingRepository
 import com.project.speakmate.test.FakeUserRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.test.SavedStateHandleRule
@@ -20,11 +21,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -36,7 +39,11 @@ class UnitResultViewModelTest {
 
     private val store = ViewModelStore()
     private val completion = FakePracticeCompletionRepository()
-    private val training = FakeUnitResultTrainingRepository()
+    private val training =
+        FakeTrainingRepository(
+            path = UnitResultTestFixtures.path,
+            imageResult = Result.failure(IllegalStateException())
+        )
     private val auth = FakeAuthRepository()
     private val users = FakeUserRepository(UnitResultTestFixtures.user())
 
@@ -51,7 +58,6 @@ class UnitResultViewModelTest {
         val state = createViewModel().uiState.value
         assertTrue(state.isSaved)
         assertTrue(state.isLastUnit)
-        assertEquals(UnitResultTestFixtures.LAST_UNIT_INDEX + 1, state.unitNumber)
         assertEquals(training.path.goals[0].title, state.openedGoalAssessmentTitle)
         assertEquals(listOf(true), training.serverRequests)
         assertEquals(0, users.saveCalls)
@@ -551,6 +557,36 @@ class UnitResultViewModelTest {
         assertTrue(viewModel.uiState.value.isDetailVisible)
         viewModel.hideDetail()
         assertFalse(viewModel.uiState.value.isDetailVisible)
+    }
+
+    @Test
+    fun signingOutCancelsPendingExpiryAndCountdownJobs() = runTest {
+        completion.state.value = PracticeCompletionState.AwaitingGrading(
+            reason = InsufficientEvidenceReason.EVALUATION_FAILED,
+            expiresAtMillis = System.currentTimeMillis() + 5_000L
+        )
+        val viewModel = createViewModel()
+        auth.signedInUserId.value = null
+        runCurrent()
+        advanceTimeBy(10_000L)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isUnavailable)
+        assertFalse(viewModel.uiState.value.isEvidenceExpired)
+        assertNull(viewModel.uiState.value.retryCountdownSeconds)
+
+        auth.signedInUserId.value = "user-2"
+        completion.state.value = PracticeCompletionState.SaveFailed(
+            completion = UnitResultTestFixtures.completion(),
+            reason = PracticeSaveFailure.NETWORK,
+            nextRetryAtEpochMillis = System.currentTimeMillis() + 5_000L
+        )
+        runCurrent()
+        auth.signedInUserId.value = null
+        runCurrent()
+        advanceTimeBy(10_000L)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isUnavailable)
+        assertNull(viewModel.uiState.value.retryCountdownSeconds)
     }
 
     private fun createViewModel(

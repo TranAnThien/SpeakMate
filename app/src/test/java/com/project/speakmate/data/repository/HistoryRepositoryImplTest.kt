@@ -17,6 +17,8 @@ import com.project.speakmate.data.dto.toDto
 import com.project.speakmate.data.remote.firebase.FirebaseAuthDataSource
 import com.project.speakmate.data.remote.firebase.FirestoreCollection
 import com.project.speakmate.domain.model.AssessmentResult
+import com.project.speakmate.domain.model.HistoryReadException
+import com.project.speakmate.domain.model.HistoryReadFailure
 import com.project.speakmate.domain.model.PracticeAttempt
 import com.project.speakmate.domain.model.PracticeCompletion
 import com.project.speakmate.domain.model.PracticeSaveException
@@ -128,7 +130,7 @@ class HistoryRepositoryImplTest {
         assertEquals(true, dto.isFinal)
         assertEquals(true, dto.isInterrupted)
 
-        val backToDomain = dto.toDomain()
+        val backToDomain = dto.toDomain(legacyFinal = null, legacyInterrupted = null)
         assertEquals(msg, backToDomain)
     }
 
@@ -145,7 +147,7 @@ class HistoryRepositoryImplTest {
     @Test
     fun transcriptMappingRejectsUnknownSenderType() {
         val dto = sampleAttempt.transcripts.first().toDto().copy(senderType = "UNKNOWN_SENDER")
-        assertNull(dto.toDomain())
+        assertNull(dto.toDomain(legacyFinal = null, legacyInterrupted = null))
     }
 
     @Test
@@ -179,7 +181,7 @@ class HistoryRepositoryImplTest {
         assertTrue("interrupted" !in persisted)
 
         val dto = CustomClassMapper.convertToCustomClass(persisted, message.toDto()::class.java, null)
-        assertEquals(message, dto.toDomain())
+        assertEquals(message, dto.toDomain(legacyFinal = null, legacyInterrupted = null))
     }
 
     @Test
@@ -223,6 +225,20 @@ class HistoryRepositoryImplTest {
         assertFalse(PracticeSaveRetryRules.canRetry(failure.reason))
     }
 
+    @Test
+    fun getSessionDetailMapsAuthFailureToHistoryReadException() = runTest {
+        val firestore = mockk<FirebaseFirestore>(relaxed = true)
+        val authDataSource = mockk<FirebaseAuthDataSource>()
+        every { authDataSource.requireCurrentUserId() } throws IllegalStateException("Not signed in")
+        val repository = HistoryRepositoryImpl(firestore, authDataSource, FakeTrainingRepository())
+
+        val result = repository.getSessionDetail(attemptId = sampleAttempt.attemptId)
+        val exception = result.exceptionOrNull()
+
+        assertTrue(exception is HistoryReadException)
+        assertEquals(HistoryReadFailure.UNKNOWN, (exception as HistoryReadException).reason)
+    }
+
     private suspend fun saveTrainingCompletionWithUser(userDto: UserDto?): PracticeSaveException {
         val firestore = mockk<FirebaseFirestore>()
         val usersCollection = mockk<CollectionReference>()
@@ -264,9 +280,7 @@ class HistoryRepositoryImplTest {
                 activity = TrainingActivity.UnitActivity(goalIndex = 0, unitIndex = 0),
                 targetLevel = SpeakingLevel.A1,
                 communicativeGoal = "Order a drink",
-                requiredActions = emptyList(),
-                difficultyCode = SpeakingLevel.A1.name,
-                passConditionCode = AssessmentResult.PASS.name
+                requiredActions = emptyList()
             )
         val completion = PracticeCompletion(attempt = sampleAttempt, training = training, outcome = null)
 

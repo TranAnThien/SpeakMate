@@ -1,7 +1,6 @@
 package com.project.speakmate.data.session
 
 import com.project.speakmate.utils.AppConstant
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -48,8 +47,6 @@ class CallPronunciationHold {
                         onFinished(isSuccess)
                 }
             }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
         } catch (_: Exception) {
             onFinished(false)
         }

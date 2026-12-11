@@ -57,9 +57,9 @@ fun HistoryScreen(
     onRequestDiscard: (String) -> Unit,
     onConfirmDiscard: () -> Unit,
     onCancelDiscard: () -> Unit,
+    onClearFilter: () -> Unit,
+    onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
-    onClearFilter: () -> Unit = {},
-    onLoadMore: () -> Unit = {},
     listState: LazyListState = rememberLazyListState()
 ) {
     val allLabel = stringResource(R.string.history_filter_all)
@@ -183,28 +183,33 @@ fun HistoryScreen(
                     HistoryPresentation.LOAD_ERROR ->
                         if (state.presentation != HistoryPresentation.EMPTY || state.pendingSessions.isEmpty())
                             item(key = "history-status", contentType = state.presentation) {
+                                val status =
+                                    when (state.presentation) {
+                                        HistoryPresentation.NO_MATCH ->
+                                            HistoryStatusUi(
+                                                titleRes = R.string.history_no_match_title,
+                                                descriptionRes = R.string.history_no_match_description,
+                                                actionTextRes = R.string.history_clear_filter,
+                                                onAction = onClearFilter
+                                            )
+                                        HistoryPresentation.EMPTY ->
+                                            HistoryStatusUi(
+                                                titleRes = R.string.history_empty_title,
+                                                descriptionRes = R.string.history_empty_description,
+                                                actionTextRes = R.string.history_start_practice,
+                                                onAction = onStartPractice
+                                            )
+                                        else ->
+                                            HistoryStatusUi(
+                                                titleRes = R.string.history_error_title,
+                                                descriptionRes = R.string.history_error_description,
+                                                actionTextRes = R.string.content_reload,
+                                                onAction = onRetry
+                                            )
+                                    }
                                 StatusContent(
-                                    title =
-                                        stringResource(
-                                            when (state.presentation) {
-                                                HistoryPresentation.NO_MATCH -> R.string.history_no_match_title
-                                                HistoryPresentation.EMPTY -> R.string.history_empty_title
-                                                else -> R.string.history_error_title
-                                            }
-                                        ),
-                                    titleStyle = DesignTypography.Heading,
-                                    titleColor = DesignColor.Text,
-                                    description =
-                                        stringResource(
-                                            when (state.presentation) {
-                                                HistoryPresentation.NO_MATCH ->
-                                                    R.string.history_no_match_description
-                                                HistoryPresentation.EMPTY -> R.string.history_empty_description
-                                                else -> R.string.history_error_description
-                                            }
-                                        ),
-                                    descriptionStyle = DesignTypography.Body,
-                                    descriptionColor = DesignColor.Muted,
+                                    title = stringResource(status.titleRes),
+                                    description = stringResource(status.descriptionRes),
                                     verticalArrangement = Arrangement.spacedBy(16.dp),
                                     illustration = {
                                         AnimatedMascot(
@@ -219,20 +224,7 @@ fun HistoryScreen(
                                         )
                                     },
                                     actions = {
-                                        PrimaryButton(
-                                            stringResource(
-                                                when (state.presentation) {
-                                                    HistoryPresentation.NO_MATCH -> R.string.history_clear_filter
-                                                    HistoryPresentation.EMPTY -> R.string.history_start_practice
-                                                    else -> R.string.content_reload
-                                                }
-                                            ),
-                                            when (state.presentation) {
-                                                HistoryPresentation.NO_MATCH -> onClearFilter
-                                                HistoryPresentation.EMPTY -> onStartPractice
-                                                else -> onRetry
-                                            }
-                                        )
+                                        PrimaryButton(stringResource(status.actionTextRes), status.onAction)
                                         if (state.presentation == HistoryPresentation.LOAD_ERROR)
                                             SecondaryButton(
                                                 stringResource(R.string.goal_assessment_return_to_path),
@@ -262,3 +254,10 @@ fun HistoryScreen(
         if (state.pendingDiscardId != null) HistoryPendingDiscardDialog(onConfirmDiscard, onCancelDiscard)
     }
 }
+
+private data class HistoryStatusUi(
+    val titleRes: Int,
+    val descriptionRes: Int,
+    val actionTextRes: Int,
+    val onAction: () -> Unit
+)

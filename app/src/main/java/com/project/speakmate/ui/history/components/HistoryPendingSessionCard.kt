@@ -26,23 +26,19 @@ fun HistoryPendingSessionCard(
     onRetrySave: () -> Unit,
     onSaveUnassessed: () -> Unit,
     onDiscard: () -> Unit,
-    modifier: Modifier = Modifier,
-    onOpen: () -> Unit = {}
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val date = rememberHistoryDate(session.startedAtMillis)
     val time = rememberHistoryTime(session.startedAtMillis)
     val typeLabel = rememberHistoryPracticeTypeLabel(session.practiceType)
     val statusLabel =
-        if (session.status == PracticeCompletionStatus.SAVE_FAILED) practiceSaveFailureText(session.saveFailure)
-        else
-            stringResource(
-                when (session.status) {
-                    PracticeCompletionStatus.GRADING -> R.string.history_pending_grading
-                    PracticeCompletionStatus.AWAITING_GRADING -> R.string.assessment_pending_title
-                    PracticeCompletionStatus.SAVING -> R.string.history_pending_saving
-                    PracticeCompletionStatus.SAVE_FAILED -> R.string.history_pending_save_failed
-                }
-            )
+        when (session.status) {
+            PracticeCompletionStatus.GRADING -> stringResource(R.string.history_pending_grading)
+            PracticeCompletionStatus.AWAITING_GRADING -> stringResource(R.string.assessment_pending_title)
+            PracticeCompletionStatus.SAVING -> stringResource(R.string.history_pending_saving)
+            PracticeCompletionStatus.SAVE_FAILED -> practiceSaveFailureText(session.saveFailure)
+        }
     SpeakMateCard(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DetailText(
             text =
@@ -65,10 +61,7 @@ fun HistoryPendingSessionCard(
                             R.string.assessment_retry_grading
                         else R.string.unit_result_retry_save
                     ),
-                onClick = onRetrySave,
-                enabled =
-                    (session.status == PracticeCompletionStatus.SAVE_FAILED && session.canRetrySave) ||
-                        session.status == PracticeCompletionStatus.AWAITING_GRADING
+                onClick = onRetrySave
             )
         }
         if (session.status == PracticeCompletionStatus.GRADING || session.status == PracticeCompletionStatus.SAVING)

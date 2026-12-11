@@ -7,7 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.project.speakmate.domain.model.CallActivityType
+import com.project.speakmate.domain.model.CallActivityContext
 import com.project.speakmate.ui.call.CallRoute
 import com.project.speakmate.ui.theme.SpeakMateTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -15,7 +15,7 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class DebugCallActivity : ComponentActivity() {
     override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(AppLocaleProvider().wrap(base))
+        super.attachBaseContext(AppLocaleProvider.wrap(base))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,8 +30,7 @@ class DebugCallActivity : ComponentActivity() {
             SpeakMateTheme {
                 SpeakMateWindowContent {
                     CallRoute(
-                        scenario = scenario,
-                        activityType = CallActivityType.FREE_PRACTICE,
+                        activityContext = CallActivityContext.FreePractice(scenario),
                         onExit = ::finish,
                         shouldSavePractice = false
                     )

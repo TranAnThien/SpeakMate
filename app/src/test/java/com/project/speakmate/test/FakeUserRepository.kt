@@ -27,12 +27,20 @@ class FakeUserRepository(user: User? = null) : UserRepository {
     var savedProgress: TrainingProgress? = null
     var savedIsPromotion: Boolean? = null
     var syncSavedUserId: String? = null
+    val getUserServerRequests = mutableListOf<Boolean>()
+    var getUserGate: CompletableDeferred<Unit>? = null
+    var getUserFailure: Exception? = null
 
     init {
         if (user != null) setUser(user)
     }
 
-    override suspend fun getUser(userId: String, requireServer: Boolean): Result<User?> = Result.success(profile(userId).value)
+    override suspend fun getUser(userId: String, requireServer: Boolean): Result<User?> {
+        getUserServerRequests += requireServer
+        getUserGate?.await()
+        val failure = getUserFailure
+        return if (failure != null) Result.failure(failure) else Result.success(profile(userId).value)
+    }
 
     override suspend fun getOrCreateUser(user: User): Result<User> {
         setUser(user)

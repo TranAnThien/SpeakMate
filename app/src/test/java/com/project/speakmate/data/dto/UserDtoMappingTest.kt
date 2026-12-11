@@ -1,13 +1,11 @@
 package com.project.speakmate.data.dto
 
 import com.project.speakmate.domain.model.InvalidUserProfileException
-import com.project.speakmate.domain.model.LearningExample
 import com.project.speakmate.domain.model.SpeakingCriteriaResult
 import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
 import com.project.speakmate.domain.model.User
-import com.project.speakmate.domain.model.VocabularyItem
 import java.util.Date
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,17 +37,7 @@ class UserDtoMappingTest {
                 lastAssessedAt = Date(1700000000000L),
                 lastPromotedAt = Date(1700086400000L),
                 trainingProgress =
-                    TrainingProgress(currentGoalOrder = 2, currentUnitOrder = 3, stage = TrainingStage.GOAL_ASSESSMENT),
-                savedVocabularies =
-                    listOf(
-                        VocabularyItem(
-                            word = "hello",
-                            mean = "xin chào",
-                            phonetic = "/həˈloʊ/",
-                            partOfSpeech = "interjection",
-                            example = LearningExample("Hello, how are you?", "Xin chào, bạn khỏe không?")
-                        )
-                    )
+                    TrainingProgress(currentGoalOrder = 2, currentUnitOrder = 3, stage = TrainingStage.GOAL_ASSESSMENT)
             )
 
         val dto = user.toDto()
@@ -131,8 +119,6 @@ class UserDtoMappingTest {
         assertEquals(1, user.trainingProgress!!.currentGoalOrder)
         assertEquals(2, user.trainingProgress!!.currentUnitOrder)
         assertEquals(TrainingStage.UNIT, user.trainingProgress!!.stage)
-
-        assertTrue(user.savedVocabularies.isEmpty())
     }
 
     @Test
@@ -222,7 +208,6 @@ class UserDtoMappingTest {
         assertNull(user.lastAssessedAt)
         assertNull(user.lastPromotedAt)
         assertNull(user.trainingProgress)
-        assertTrue(user.savedVocabularies.isEmpty())
     }
 
     @Test
@@ -245,17 +230,7 @@ class UserDtoMappingTest {
                 lastAssessedAt = Date(1700000000000L),
                 lastPromotedAt = Date(1700086400000L),
                 trainingProgress =
-                    TrainingProgress(currentGoalOrder = 3, currentUnitOrder = 5, stage = TrainingStage.PATH_COMPLETED),
-                savedVocabularies =
-                    listOf(
-                        VocabularyItem(
-                            word = "test",
-                            mean = "kiểm tra",
-                            phonetic = "/tɛst/",
-                            partOfSpeech = "noun",
-                            example = LearningExample("This is a test.", "Đây là bài kiểm tra.")
-                        )
-                    )
+                    TrainingProgress(currentGoalOrder = 3, currentUnitOrder = 5, stage = TrainingStage.PATH_COMPLETED)
             )
 
         val restored = original.toDto().toDomain()
@@ -269,6 +244,5 @@ class UserDtoMappingTest {
         assertEquals(original.lastPromotedAt, restored.lastPromotedAt)
         assertEquals(original.latestAssessmentCriteria, restored.latestAssessmentCriteria)
         assertEquals(original.trainingProgress, restored.trainingProgress)
-        assertTrue(restored.savedVocabularies.isEmpty())
     }
 }

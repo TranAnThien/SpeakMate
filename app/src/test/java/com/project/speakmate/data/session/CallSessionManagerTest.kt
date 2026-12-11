@@ -1,7 +1,6 @@
 package com.project.speakmate.data.session
 
 import com.project.speakmate.data.audio.AssessmentAudioFileProvider
-import com.project.speakmate.data.audio.AssessmentAudioRecorder
 import com.project.speakmate.data.audio.PlaybackProgress
 import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallFailure
@@ -11,6 +10,8 @@ import com.project.speakmate.domain.model.CallState
 import com.project.speakmate.domain.model.PronunciationState
 import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.SenderType
+import com.project.speakmate.test.TestFixtures
+import com.project.speakmate.utils.AppConstant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -34,7 +35,6 @@ class CallSessionManagerTest {
         private const val PAUSE_TIMEOUT_MILLIS = 30_000L
         private const val RESUME_TIMEOUT_MILLIS = 4_000L
         private const val TEST_INTERVAL_MILLIS = 1_000L
-        private const val EPOCH_START_MILLIS = 1_700_000_000_000L
         private const val PRONUNCIATION_TIMEOUT_MILLIS = 10_000L
         private const val MAX_SERVER_EVENTS = 256
         private const val LONG_SPEECH_MILLIS = 1_000L
@@ -62,7 +62,7 @@ class CallSessionManagerTest {
         speak(media, LONG_SPEECH_MILLIS)
         media.emitInputTranscription("A large")
         runCurrent()
-        val endedAtEpochMillis = EPOCH_START_MILLIS + testScheduler.currentTime
+        val endedAtEpochMillis = TestFixtures.EPOCH_START_MILLIS + testScheduler.currentTime
 
         manager.endCall()
         runCurrent()
@@ -248,12 +248,12 @@ class CallSessionManagerTest {
         val media = startAssessment(manager, attempts)
         media.emitInputTranscription(text = "Hello", isFinished = true)
         runCurrent()
-        val seconds = AssessmentAudioRecorder.MAX_ASSESSMENT_AUDIO_MILLIS / TEST_INTERVAL_MILLIS
+        val seconds = AppConstant.MAX_ASSESSMENT_AUDIO_MILLIS / TEST_INTERVAL_MILLIS
         repeat(seconds.toInt()) { media.sendMicrophoneChunk(ByteArray(TEST_AUDIO_BYTES)) }
         runCurrent()
         assertEquals(CallOutcome.COMPLETED, manager.sessionState.value.outcome)
         assertEquals(
-            AssessmentAudioRecorder.MAX_ASSESSMENT_AUDIO_MILLIS,
+            AppConstant.MAX_ASSESSMENT_AUDIO_MILLIS,
             manager.sessionState.value.assessmentAudioDurationMillis
         )
         assertTrue(manager.sessionState.value.hasReachedAssessmentAudioLimit)
@@ -1310,7 +1310,7 @@ class CallSessionManagerTest {
         manager.playPronunciation("latte")
         runCurrent()
         assertEquals(listOf("latte"), media.pronouncedTexts)
-        assertTrue(media.isUplinkBlocked)
+        assertFalse(media.isUplinkEnabled)
         assertTrue(media.isPlaybackPaused)
         assertEquals(PronunciationState.PLAYING, manager.sessionState.value.pronunciation)
 
@@ -1557,7 +1557,7 @@ class CallSessionManagerTest {
                 },
                 dispatcher = StandardTestDispatcher(testScheduler),
                 nowMillis = { testScheduler.currentTime },
-                epochMillis = { EPOCH_START_MILLIS + testScheduler.currentTime },
+                epochMillis = { TestFixtures.EPOCH_START_MILLIS + testScheduler.currentTime },
                 saveActiveMarker = { marker?.save(it) },
                 removeActiveMarker = { marker?.remove(it) }
             )
@@ -1820,7 +1820,7 @@ class CallSessionManagerTest {
                 },
                 dispatcher = StandardTestDispatcher(testScheduler),
                 nowMillis = { testScheduler.currentTime },
-                epochMillis = { EPOCH_START_MILLIS + testScheduler.currentTime }
+                epochMillis = { TestFixtures.EPOCH_START_MILLIS + testScheduler.currentTime }
             )
         manager.setForeground(isForeground = true)
         try {

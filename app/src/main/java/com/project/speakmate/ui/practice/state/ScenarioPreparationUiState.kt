@@ -8,7 +8,6 @@ import com.project.speakmate.domain.model.SpeakingLevel
 data class ScenarioPreparationUiState(
     val presentation: ScenarioPreparationPresentation = ScenarioPreparationPresentation.LOADING,
     val loadError: ScenarioPreparationLoadError? = null,
-    val practiceId: String = "",
     val scenarioId: String = "",
     val title: String = "",
     val imageUrl: String = "",

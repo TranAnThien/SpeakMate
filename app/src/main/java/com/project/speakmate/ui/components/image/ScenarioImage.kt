@@ -1,7 +1,5 @@
 package com.project.speakmate.ui.components.image
 
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +28,6 @@ import com.project.speakmate.ui.theme.DesignColor
 fun ScenarioImage(
     imageUrl: String?,
     modifier: Modifier = Modifier,
-    @DrawableRes imageRes: Int? = null,
     isCompact: Boolean = false
 ) {
     var hasFailed by remember(imageUrl) { mutableStateOf(false) }
@@ -38,32 +35,24 @@ fun ScenarioImage(
         modifier.clip(RoundedCornerShape(16.dp)).background(DesignColor.ExampleSurface),
         contentAlignment = Alignment.Center
     ) {
-        when {
-            !imageUrl.isNullOrBlank() && !hasFailed ->
-                AsyncImage(
-                    imageUrl,
-                    null,
-                    Modifier.matchParentSize(),
-                    contentScale = ContentScale.Crop,
-                    onError = { hasFailed = true }
-                )
-            imageRes != null ->
-                Image(
-                    painter = painterResource(imageRes),
+        if (!imageUrl.isNullOrBlank() && !hasFailed) {
+            AsyncImage(
+                imageUrl,
+                null,
+                Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+                onError = { hasFailed = true }
+            )
+        } else {
+            Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_load_error),
                     contentDescription = null,
-                    modifier = Modifier.matchParentSize(),
-                    contentScale = ContentScale.Crop
+                    modifier = Modifier.size(24.dp),
+                    tint = DesignColor.Muted
                 )
-            else ->
-                Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_load_error),
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = DesignColor.Muted
-                    )
-                    if (!isCompact) CaptionText(text = stringResource(R.string.preparation_image_unavailable))
-                }
+                if (!isCompact) CaptionText(text = stringResource(R.string.preparation_image_unavailable))
+            }
         }
     }
 }

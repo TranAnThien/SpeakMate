@@ -1,0 +1,9 @@
+package com.project.speakmate.domain.model
+
+enum class EvaluationRejection {
+    CRITERION_QUOTE_MISMATCH,
+    FLUENCY_INTERVAL_INVALID,
+    FLUENCY_INTERVAL_PARTIAL,
+    REQUIRED_ACTIONS_MISMATCH,
+    REQUIRED_ACTION_QUOTE_MISMATCH
+}

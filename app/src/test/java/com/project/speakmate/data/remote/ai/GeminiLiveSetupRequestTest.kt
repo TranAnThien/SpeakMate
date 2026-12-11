@@ -9,7 +9,7 @@ import org.junit.Test
 
 class GeminiLiveSetupRequestTest {
     private val scenario = Scenario("scenario", "Cafe", "Order a drink", "Act as the barista")
-    private val request = GeminiLiveSetupRequest()
+    private val request = GeminiLiveSetupRequest
 
     @Test
     fun setupRequestsAudioTranscriptionAutomaticDetectionAndCompression() {
@@ -26,10 +26,13 @@ class GeminiLiveSetupRequestTest {
     }
 
     @Test
-    fun systemInstructionPreservesScenarioOrderAndEscapesContent() {
-        val input = scenario.copy(name = "Name \"quoted\"", description = "line one\nline two", promptTemplate = "\\prompt")
+    fun systemInstructionUsesPromptTemplateDirectlyAndEscapesContent() {
+        val input = scenario.copy(promptTemplate = "Name \"quoted\"\nline one\nline two\n\\prompt")
         val setup = JSONObject(request.buildSetup(input, null)).getJSONObject("setup")
-        assertEquals("Name \"quoted\"\nline one\nline two\n\\prompt", setup.getJSONObject("systemInstruction").getJSONArray("parts").getJSONObject(0).getString("text"))
+        assertEquals(
+            "Name \"quoted\"\nline one\nline two\n\\prompt",
+            setup.getJSONObject("systemInstruction").getJSONArray("parts").getJSONObject(0).getString("text")
+        )
     }
 
     @Test

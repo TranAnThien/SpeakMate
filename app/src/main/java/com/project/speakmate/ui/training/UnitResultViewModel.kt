@@ -16,8 +16,6 @@ import com.project.speakmate.domain.repository.PracticeCompletionRepository
 import com.project.speakmate.domain.repository.TrainingRepository
 import com.project.speakmate.domain.repository.UserRepository
 import com.project.speakmate.domain.rules.TrainingProgressRules
-import com.project.speakmate.ui.training.state.UnitResultActionUiState
-import com.project.speakmate.ui.training.state.UnitResultPresentation
 import com.project.speakmate.ui.training.state.UnitResultUiState
 import com.project.speakmate.utils.extension.defaultEmpty
 import com.project.speakmate.utils.extension.defaultFalse
@@ -60,6 +58,7 @@ constructor(
     private var expiryJob: Job? = null
     private var hasAcknowledgedExpired = false
     private var lastCompletionState: PracticeCompletionState? = null
+    private var observedUserId: String? = null
 
     init {
         observeResult()
@@ -109,6 +108,8 @@ constructor(
 
     private fun observeResult() {
         observationJob?.cancel()
+        countdownJob?.cancel()
+        expiryJob?.cancel()
         val initialState = UnitResultUiState(
             isReplay = route?.isReplay.defaultFalse(),
             title = route?.scenarioTitle.defaultEmpty(),
@@ -122,6 +123,13 @@ constructor(
                     return@launch
                 }
                 authRepository.observeSignedInUserId().distinctUntilChanged().collectLatest { userId ->
+                    countdownJob?.cancel()
+                    expiryJob?.cancel()
+                    if (userId != observedUserId) {
+                        observedUserId = userId
+                        hasAcknowledgedExpired = false
+                        lastCompletionState = null
+                    }
                     _uiState.update {
                         if (userId == null) UnitResultUiState(isReplay = initialState.isReplay, isUnavailable = true)
                         else initialState
@@ -135,26 +143,20 @@ constructor(
                         val preservedDetailVisible = _uiState.value.isDetailVisible
                         val wasExpired = _uiState.value.isEvidenceExpired
                         val expiredDuringAwaiting =
-                            !hasAcknowledgedExpired &&
-                                (wasExpired || previousState is PracticeCompletionState.AwaitingGrading) &&
-                                (state is PracticeCompletionState.Saving || state is PracticeCompletionState.Saved) &&
-                                (state as? PracticeCompletionState.Saving)?.completion?.outcome ==
-                                    AssessmentOutcome.InsufficientEvidence(
-                                        com.project.speakmate.domain.model.InsufficientEvidenceReason.AUDIO_UNAVAILABLE
-                                    ) ||
-                                (!hasAcknowledgedExpired &&
-                                    (wasExpired || previousState is PracticeCompletionState.AwaitingGrading) &&
-                                    (state as? PracticeCompletionState.Saved)?.completion?.outcome ==
-                                        AssessmentOutcome.InsufficientEvidence(
-                                            com.project.speakmate.domain.model.InsufficientEvidenceReason.AUDIO_UNAVAILABLE
-                                        ))
+                            TrainingResultMapper.isExpiredDuringAwaiting(
+                                previousState = previousState,
+                                currentState = state,
+                                wasExpired = wasExpired,
+                                hasAcknowledgedExpired = hasAcknowledgedExpired
+                            )
                         _uiState.update {
                             when (state) {
                                 PracticeCompletionState.Grading -> initialState
                                 PracticeCompletionState.RetryingGrading ->
                                     initialState.copy(isRetryingGrading = true)
                                 is PracticeCompletionState.AwaitingGrading -> {
-                                    val remainingMillis = state.expiresAtMillis - System.currentTimeMillis()
+                                    val remainingMillis =
+                                        TrainingResultMapper.getRemainingExpiryMillis(state, System.currentTimeMillis())
                                     if (remainingMillis <= 0L && !hasAcknowledgedExpired) {
                                         initialState.copy(
                                             isEvidenceExpired = true,
@@ -187,9 +189,10 @@ constructor(
                             }
                         }
                         if (state is PracticeCompletionState.AwaitingGrading && !hasAcknowledgedExpired) {
-                            val remainingMillis = state.expiresAtMillis - System.currentTimeMillis()
+                            val remainingMillis =
+                                TrainingResultMapper.getRemainingExpiryMillis(state, System.currentTimeMillis())
                             if (remainingMillis > 0L) {
-                                expiryJob = viewModelScope.launch {
+                                expiryJob = this@launch.launch {
                                     delay(remainingMillis)
                                     if (!hasAcknowledgedExpired) {
                                         _uiState.update {
@@ -200,15 +203,16 @@ constructor(
                             }
                         }
                         if (state is PracticeCompletionState.SaveFailed &&
-                            !state.isSaving &&
-                            state.nextRetryAtEpochMillis != null &&
-                            com.project.speakmate.domain.rules.PracticeSaveRetryRules.canRetry(state.reason)
-                        ) {
-                            val targetMillis = state.nextRetryAtEpochMillis
-                            countdownJob = viewModelScope.launch {
+                            TrainingResultMapper.shouldStartRetryCountdown(state)) {
+                            val targetMillis = checkNotNull(state.nextRetryAtEpochMillis)
+                            countdownJob = this@launch.launch {
                                 while (true) {
-                                    val remaining = ((targetMillis - System.currentTimeMillis() + 999L) / 1000L).toInt()
-                                    if (remaining <= 0) {
+                                    val remaining =
+                                        TrainingResultMapper.getRetryCountdownSeconds(
+                                            targetEpochMillis = targetMillis,
+                                            nowMillis = System.currentTimeMillis()
+                                        )
+                                    if (remaining == null) {
                                         _uiState.update { it.copy(retryCountdownSeconds = null) }
                                         break
                                     }
@@ -341,36 +345,16 @@ constructor(
     }
 
     private fun mapCompletion(completion: PracticeCompletion): UnitResultUiState {
-        val attempt = completion.attempt
-        val activity = completion.training?.activity as? TrainingActivity.UnitActivity
         val evaluated = completion.outcome as? AssessmentOutcome.Evaluated
-        val presentation =
-            when (attempt.result) {
-                AssessmentResult.PASS -> UnitResultPresentation.PASS
-                AssessmentResult.PARTIAL -> UnitResultPresentation.PARTIAL
-                AssessmentResult.FAIL ->
-                    if (attempt.requiredActionResults.containsValue(false)) UnitResultPresentation.FAIL_REQUIRED_ACTION
-                    else UnitResultPresentation.FAIL_CRITERIA
-                null -> UnitResultPresentation.INSUFFICIENT_EVIDENCE
-            }
         return UnitResultUiState(
-            presentation = presentation,
+            presentation = TrainingResultMapper.toUnitPresentation(completion.attempt),
             isReplay = route?.isReplay.defaultFalse(),
-            unitNumber = if (activity == null) 0 else activity.unitIndex + 1,
-            insufficientReason = (completion.outcome as? AssessmentOutcome.InsufficientEvidence)?.reason,
+            insufficientReason = TrainingResultMapper.toInsufficientReason(completion),
             title = completion.training?.scenario?.name.defaultEmpty().ifBlank { route?.scenarioTitle.defaultEmpty() },
             scenarioDescription = completion.training?.scenario?.description.defaultEmpty()
                 .ifBlank { route?.scenarioDescription.defaultEmpty() },
-            feedback = if (evaluated != null) attempt.feedbackSummary.defaultEmpty() else "",
-            requiredActions =
-                completion.training?.requiredActions.defaultEmpty().map { action ->
-                    UnitResultActionUiState(
-                        id = action.requiredActionId,
-                        text = action.description,
-                        evaluation =
-                            TrainingResultMapper.evaluation(attempt.requiredActionResults[action.requiredActionId])
-                    )
-                },
+            feedback = TrainingResultMapper.toFeedback(completion),
+            requiredActions = TrainingResultMapper.toRequiredActions(completion),
             criteria = TrainingResultMapper.toCriteria(evaluated)
         )
     }

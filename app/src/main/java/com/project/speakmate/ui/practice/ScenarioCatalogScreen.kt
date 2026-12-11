@@ -118,29 +118,18 @@ fun ScenarioCatalogScreen(
                     ScenarioCatalogPresentation.UNCONFIGURED,
                     ScenarioCatalogPresentation.LOAD_ERROR ->
                         item(key = "catalog-status", contentType = state.presentation) {
+                            val (titleRes, descriptionRes) =
+                                when (state.presentation) {
+                                    ScenarioCatalogPresentation.EMPTY ->
+                                        R.string.practice_empty_title to R.string.practice_empty_description
+                                    ScenarioCatalogPresentation.UNCONFIGURED ->
+                                        R.string.practice_unconfigured_title to
+                                            R.string.practice_unconfigured_description
+                                    else -> R.string.practice_error_title to R.string.practice_error_description
+                                }
                             StatusContent(
-                                title =
-                                    stringResource(
-                                        when (state.presentation) {
-                                            ScenarioCatalogPresentation.EMPTY -> R.string.practice_empty_title
-                                            ScenarioCatalogPresentation.UNCONFIGURED ->
-                                                R.string.practice_unconfigured_title
-                                            else -> R.string.practice_error_title
-                                        }
-                                    ),
-                                titleStyle = DesignTypography.Heading,
-                                titleColor = DesignColor.Text,
-                                description =
-                                    stringResource(
-                                        when (state.presentation) {
-                                            ScenarioCatalogPresentation.EMPTY -> R.string.practice_empty_description
-                                            ScenarioCatalogPresentation.UNCONFIGURED ->
-                                                R.string.practice_unconfigured_description
-                                            else -> R.string.practice_error_description
-                                        }
-                                    ),
-                                descriptionStyle = DesignTypography.Body,
-                                descriptionColor = DesignColor.Muted,
+                                title = stringResource(titleRes),
+                                description = stringResource(descriptionRes),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
                                 illustration = {
                                     AnimatedMascot(

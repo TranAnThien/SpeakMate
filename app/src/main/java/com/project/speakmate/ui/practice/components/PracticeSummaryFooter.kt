@@ -44,11 +44,11 @@ fun PracticeSummaryFooter(
             .padding(horizontal = 16.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        when (presentation) {
-            PracticeSummaryPresentation.FINALIZING -> {
+        when {
+            presentation == PracticeSummaryPresentation.FINALIZING -> {
                 PrimaryButton(text = stringResource(R.string.practice_summary_done), onClick = onGoHome)
             }
-            PracticeSummaryPresentation.SAVED -> {
+            presentation == PracticeSummaryPresentation.SAVED -> {
                 PrimaryButton(text = stringResource(R.string.practice_summary_done), onClick = onGoHome)
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Box(
@@ -69,7 +69,7 @@ fun PracticeSummaryFooter(
                     }
                 }
             }
-            PracticeSummaryPresentation.SAVE_FAILED -> {
+            presentation == PracticeSummaryPresentation.SAVE_FAILED -> {
                 if (canRetrySave) {
                     PrimaryButton(text = stringResource(R.string.unit_result_retry_save), onClick = onRetrySave)
                     SecondaryButton(
@@ -87,7 +87,7 @@ fun PracticeSummaryFooter(
                     SecondaryButton(text = stringResource(R.string.practice_summary_done), onClick = onGoHome)
                 }
             }
-            PracticeSummaryPresentation.SAVING -> {
+            presentation == PracticeSummaryPresentation.SAVING -> {
                 PrimaryButton(text = stringResource(R.string.practice_summary_done), onClick = onGoHome)
                 SecondaryButton(
                     text = stringResource(R.string.practice_summary_temporary_transcript),
@@ -95,7 +95,7 @@ fun PracticeSummaryFooter(
                     enabled = hasTranscript
                 )
             }
-            PracticeSummaryPresentation.UNAVAILABLE -> {
+            presentation == PracticeSummaryPresentation.UNAVAILABLE -> {
                 if (canReload) {
                     PrimaryButton(text = stringResource(R.string.content_reload), onClick = onRetry)
                     SecondaryButton(
@@ -113,7 +113,6 @@ fun PracticeSummaryFooter(
                     )
                 }
             }
-            PracticeSummaryPresentation.RESTORING -> Unit
         }
     }
 }

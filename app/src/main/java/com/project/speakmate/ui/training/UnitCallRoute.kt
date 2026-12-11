@@ -10,7 +10,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.project.speakmate.R
 import com.project.speakmate.domain.model.CallActivityContext
-import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallOutcome
 import com.project.speakmate.ui.call.CallRoute
 import com.project.speakmate.ui.training.components.TrainingUnavailableScreen
@@ -22,9 +21,9 @@ fun UnitCallRoute(
     isRetry: Boolean,
     onBack: () -> Unit,
     onCompleted: (String, Boolean, String, String) -> Unit,
+    onCallCancelled: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: UnitPreparationViewModel = hiltViewModel(),
-    onCallCancelled: () -> Unit = onBack
+    viewModel: UnitPreparationViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(unitId, isRetry, viewModel) { viewModel.prepareCall(unitId = unitId, isRetry = isRetry) }
@@ -36,7 +35,6 @@ fun UnitCallRoute(
             isLoading = state.status == TrainingContentStatus.LOADING,
             onBack = onBack,
             onRetry = if (statusCopy.returnsToPath) onBack else viewModel::retry,
-            errorMessage = "",
             loadingTitleRes =
                 if (state.isRestoringContext) R.string.preparation_restoring_title
                 else R.string.preparation_loading_title,
@@ -61,17 +59,15 @@ fun UnitCallRoute(
             }
         }
         CallRoute(
-            scenario = callActivity.scenario,
-            activityType = CallActivityType.TRAINING_UNIT,
-            onExit = onBack,
-            onCallFinished = { session ->
-                if (session.outcome == CallOutcome.CANCELLED) onCallCancelled() else onBack()
-            },
             activityContext =
                 CallActivityContext.Training(
                     activityScenario = callActivity,
                     isReplay = state.activeCallIsReplay
                 ),
+            onExit = onBack,
+            onCallFinished = { session ->
+                if (session.outcome == CallOutcome.CANCELLED) onCallCancelled() else onBack()
+            },
             onPracticeCompleted = onPracticeCompleted,
             modifier = modifier
         )

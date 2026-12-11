@@ -1,5 +1,6 @@
 package com.project.speakmate.ui.call.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -28,7 +30,6 @@ import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.PlacementRole
 import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.ui.call.state.CallPresentation
-import com.project.speakmate.ui.components.assessment.rememberSpeakingLevelLabel
 import com.project.speakmate.ui.components.text.BodyText
 import com.project.speakmate.ui.components.text.CaptionText
 import com.project.speakmate.ui.components.text.DetailText
@@ -77,71 +78,76 @@ fun CallStatusHeader(
             (presentation == CallPresentation.LISTENING ||
                 presentation == CallPresentation.USER_SPEAKING ||
                 presentation == CallPresentation.BARGE_IN)
-    val pillBackground =
+    val pill =
         when {
-            showMutedStatus -> DesignColor.ErrorSurface
-            isAssessmentCall && presentation == CallPresentation.CONNECTING ->
-                DesignColor.SuccessContainer
-            presentation == CallPresentation.READY || presentation == CallPresentation.CONNECTING ->
-                DesignColor.SurfaceContainerHigh
-            presentation == CallPresentation.PROCESSING || presentation == CallPresentation.FINALIZING ->
-                DesignColor.SecondaryContainer
-            presentation == CallPresentation.SPEAKING -> DesignColor.PrimaryContainer
-            presentation == CallPresentation.PAUSED ||
-                presentation == CallPresentation.RECONNECTING ||
-                presentation == CallPresentation.MICROPHONE_BLOCKED -> DesignColor.WarningContainer
-            presentation == CallPresentation.FAILED -> DesignColor.ErrorSurface
-            else -> DesignColor.SuccessContainer
+            showMutedStatus ->
+                CallStatusPill(DesignColor.ErrorSurface, DesignColor.Error, DesignColor.OnErrorContainer, R.string.call_muted)
+            presentation == CallPresentation.READY ->
+                CallStatusPill(DesignColor.SurfaceContainerHigh, DesignColor.Outline, DesignColor.Muted, R.string.call_ready)
+            presentation == CallPresentation.CONNECTING && isAssessmentCall ->
+                CallStatusPill(
+                    DesignColor.SuccessContainer,
+                    DesignColor.Success,
+                    DesignColor.OnSuccessContainer,
+                    R.string.call_connecting
+                )
+            presentation == CallPresentation.CONNECTING ->
+                CallStatusPill(
+                    DesignColor.SurfaceContainerHigh,
+                    DesignColor.Outline,
+                    DesignColor.Muted,
+                    R.string.call_connecting
+                )
+            presentation == CallPresentation.PROCESSING ->
+                CallStatusPill(
+                    DesignColor.SecondaryContainer,
+                    DesignColor.Secondary,
+                    DesignColor.OnSecondaryContainer,
+                    R.string.call_processing
+                )
+            presentation == CallPresentation.SPEAKING ->
+                CallStatusPill(
+                    DesignColor.PrimaryContainer,
+                    DesignColor.Primary,
+                    DesignColor.OnPrimaryContainer,
+                    R.string.call_speaking
+                )
+            presentation == CallPresentation.PAUSED ->
+                CallStatusPill(
+                    DesignColor.WarningContainer,
+                    DesignColor.OnWarningContainer,
+                    DesignColor.OnWarningContainer,
+                    R.string.call_paused
+                )
+            presentation == CallPresentation.RECONNECTING ->
+                CallStatusPill(
+                    DesignColor.WarningContainer,
+                    DesignColor.OnWarningContainer,
+                    DesignColor.OnWarningContainer,
+                    R.string.call_reconnecting
+                )
+            presentation == CallPresentation.USER_SPEAKING ->
+                CallStatusPill(
+                    DesignColor.SuccessContainer,
+                    DesignColor.Success,
+                    DesignColor.OnSuccessContainer,
+                    R.string.call_user_speaking
+                )
+            presentation == CallPresentation.BARGE_IN ->
+                CallStatusPill(
+                    DesignColor.SuccessContainer,
+                    DesignColor.Success,
+                    DesignColor.OnSuccessContainer,
+                    R.string.call_barge_in
+                )
+            else ->
+                CallStatusPill(
+                    DesignColor.SuccessContainer,
+                    DesignColor.Success,
+                    DesignColor.OnSuccessContainer,
+                    R.string.call_listening
+                )
         }
-    val pillDotColor =
-        when {
-            showMutedStatus -> DesignColor.Error
-            isAssessmentCall && presentation == CallPresentation.CONNECTING ->
-                DesignColor.Success
-            presentation == CallPresentation.READY || presentation == CallPresentation.CONNECTING ->
-                DesignColor.Outline
-            presentation == CallPresentation.PROCESSING || presentation == CallPresentation.FINALIZING ->
-                DesignColor.Secondary
-            presentation == CallPresentation.SPEAKING -> DesignColor.Primary
-            presentation == CallPresentation.PAUSED ||
-                presentation == CallPresentation.RECONNECTING ||
-                presentation == CallPresentation.MICROPHONE_BLOCKED -> DesignColor.OnWarningContainer
-            presentation == CallPresentation.FAILED -> DesignColor.Error
-            else -> DesignColor.Success
-        }
-    val pillTextColor =
-        when {
-            showMutedStatus -> DesignColor.OnErrorContainer
-            isAssessmentCall && presentation == CallPresentation.CONNECTING ->
-                DesignColor.OnSuccessContainer
-            presentation == CallPresentation.READY || presentation == CallPresentation.CONNECTING ->
-                DesignColor.Muted
-            presentation == CallPresentation.PROCESSING || presentation == CallPresentation.FINALIZING ->
-                DesignColor.OnSecondaryContainer
-            presentation == CallPresentation.SPEAKING -> DesignColor.OnPrimaryContainer
-            presentation == CallPresentation.PAUSED ||
-                presentation == CallPresentation.RECONNECTING ||
-                presentation == CallPresentation.MICROPHONE_BLOCKED -> DesignColor.OnWarningContainer
-            presentation == CallPresentation.FAILED -> DesignColor.OnErrorContainer
-            else -> DesignColor.OnSuccessContainer
-        }
-    val statusText =
-        stringResource(
-            when {
-                showMutedStatus -> R.string.call_muted
-                presentation == CallPresentation.READY -> R.string.call_ready
-                presentation == CallPresentation.CONNECTING -> R.string.call_connecting
-                presentation == CallPresentation.USER_SPEAKING -> R.string.call_user_speaking
-                presentation == CallPresentation.FINALIZING -> R.string.call_finalizing
-                presentation == CallPresentation.PROCESSING -> R.string.call_processing
-                presentation == CallPresentation.SPEAKING -> R.string.call_speaking
-                presentation == CallPresentation.PAUSED -> R.string.call_paused
-                presentation == CallPresentation.BARGE_IN -> R.string.call_barge_in
-                presentation == CallPresentation.RECONNECTING -> R.string.call_reconnecting
-                presentation == CallPresentation.MICROPHONE_BLOCKED -> R.string.call_microphone_blocked
-                else -> R.string.call_listening
-            }
-        )
     Column(
         modifier
             .fillMaxWidth()
@@ -226,33 +232,19 @@ fun CallStatusHeader(
                     )
                 )
             )
-        } else if (!isCompact && activityLevel != null) {
-            DetailText(text = stringResource(R.string.call_target_level, rememberSpeakingLevelLabel(activityLevel)))
-        }
-        if (!isCompact && activityRole != null && !isAssessmentCall) {
-            DetailText(
-                text =
-                    stringResource(
-                        when (activityRole) {
-                            PlacementRole.INITIAL -> R.string.assessment_role_initial
-                            PlacementRole.PROBE -> R.string.assessment_role_probe
-                            PlacementRole.CONFIRMATION -> R.string.assessment_role_confirmation
-                        }
-                    )
-            )
         }
         Spacer(Modifier.height(16.dp))
         Row(
             modifier =
                 Modifier
                     .heightIn(min = 32.dp)
-                    .background(pillBackground, CircleShape)
+                    .background(pill.background, CircleShape)
                     .padding(start = 12.dp, top = 6.dp, end = 16.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(8.dp).background(pillDotColor, CircleShape))
-            DetailText(text = statusText, style = DesignTypography.CallStatus, color = pillTextColor)
+            Box(Modifier.size(8.dp).background(pill.dot, CircleShape))
+            DetailText(text = stringResource(pill.labelRes), style = DesignTypography.CallStatus, color = pill.text)
         }
         Spacer(Modifier.height(8.dp))
         if (presentation != CallPresentation.READY &&
@@ -266,3 +258,10 @@ fun CallStatusHeader(
 fun CallDurationLabel(label: String, modifier: Modifier = Modifier) {
     BodyText(text = label, modifier = modifier, style = DesignTypography.CallTimer, color = DesignColor.Text)
 }
+
+private data class CallStatusPill(
+    val background: Color,
+    val dot: Color,
+    val text: Color,
+    @param:StringRes val labelRes: Int
+)

@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
 @RunWith(Parameterized::class)
-class PlacementNextTaskMapperTest(
+class PlacementUiMapperTest(
     private val current: PlacementStep,
     private val outcome: AssessmentResult,
     private val next: PlacementStep,
@@ -43,6 +43,6 @@ class PlacementNextTaskMapperTest(
     @Test
     fun classifiesEveryNonterminalOutcomeFromTheApprovedRoutingTable() {
         assertEquals(next, PlacementRules.getNextStep(current, outcome))
-        assertEquals(expected, PlacementNextTaskMapper.classify(current, next))
+        assertEquals(expected, PlacementUiMapper.classify(current, next))
     }
 }

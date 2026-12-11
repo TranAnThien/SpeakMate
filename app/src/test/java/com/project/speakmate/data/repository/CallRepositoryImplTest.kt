@@ -9,6 +9,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,7 +27,7 @@ class CallRepositoryImplTest {
             CallRepositoryImpl(manager).startCall(CallActivityContext.Assessment(scenario, CallActivityType.INITIAL_PLACEMENT, "Ask for a medium latte"))
             runCurrent()
             val prompt = checkNotNull(media.connectedScenario).promptTemplate
-            assertTrue(prompt.contains(scenario.promptTemplate))
+            assertTrue(prompt.startsWith("${scenario.name}\n${scenario.description}\nActivity: Initial Placement.\n${scenario.promptTemplate}\n"))
             assertTrue(prompt.contains("Ask for a medium latte"))
             assertTrue(prompt.contains("Do not correct the learner"))
             assertFalse(prompt.contains("Activity: Free Practice."))
@@ -45,8 +46,10 @@ class CallRepositoryImplTest {
             CallRepositoryImpl(manager).startCall(CallActivityContext.FreePractice(scenario))
             runCurrent()
             val prompt = checkNotNull(media.connectedScenario).promptTemplate
-            assertTrue(prompt.contains(scenario.promptTemplate))
-            assertTrue(prompt.contains("Activity: Free Practice."))
+            assertEquals(
+                "${scenario.name}\n${scenario.description}\nActivity: Free Practice.\n${scenario.promptTemplate}",
+                prompt
+            )
             assertFalse(prompt.contains("Do not correct the learner"))
         } finally {
             manager.close()

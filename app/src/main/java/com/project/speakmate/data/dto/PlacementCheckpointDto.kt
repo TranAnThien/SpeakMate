@@ -8,6 +8,7 @@ import com.project.speakmate.domain.model.PlacementStep
 import com.project.speakmate.domain.model.PlacementTaskRecord
 import com.project.speakmate.domain.model.SpeakingCriteriaResult
 import com.project.speakmate.domain.model.SpeakingLevel
+import com.project.speakmate.domain.rules.PlacementRules
 import com.project.speakmate.utils.extension.default
 import com.project.speakmate.utils.extension.requireBoolean
 import com.project.speakmate.utils.extension.requireLong
@@ -109,6 +110,7 @@ class PlacementCheckpointDto(private val checkpointJson: String) {
             val scenarioIds = json.getJSONArray(USED_SCENARIO_IDS)
             val retryCount = json.requireLong(TECHNICAL_RETRY_COUNT)
             require(retryCount in 0..Int.MAX_VALUE.toLong())
+            val createdAtMillis = json.requireLong(CREATED_AT_MILLIS)
             PlacementCheckpoint(
                 userId = json.requireString(USER_ID),
                 step = PlacementStep.valueOf(json.requireString(STEP)),
@@ -120,8 +122,13 @@ class PlacementCheckpointDto(private val checkpointJson: String) {
                         scenarioIds.get(it) as? String ?: throw JSONException(USED_SCENARIO_IDS)
                     },
                 technicalRetryCount = retryCount.toInt(),
-                createdAtMillis = json.requireLong(CREATED_AT_MILLIS),
-                expiresAtMillis = if (json.has(EXPIRES_AT_MILLIS)) json.requireLong(EXPIRES_AT_MILLIS) else 0L,
+                createdAtMillis = createdAtMillis,
+                expiresAtMillis =
+                    if (json.has(EXPIRES_AT_MILLIS)) {
+                        json.requireLong(EXPIRES_AT_MILLIS)
+                    } else {
+                        createdAtMillis + PlacementRules.CHECKPOINT_TTL_MILLIS
+                    },
                 pendingResult =
                     if (json.get(PENDING_RESULT) == JSONObject.NULL) null
                     else {

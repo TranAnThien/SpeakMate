@@ -209,12 +209,7 @@ constructor(
     fun requestSignOut() {
         retry()
         if (_uiState.value.isSigningOut) return
-        val uid =
-            try {
-                authRepository.requireCurrentUserId()
-            } catch (_: IllegalStateException) {
-                return
-            }
+        val uid = authRepository.getCurrentUserId() ?: return
         savedStateHandle[SIGN_OUT_USER_ID] = uid
         val pendingCount = if (pendingCompletionUserId == uid) latestPendingCompletionCount else null
         savedStateHandle[SIGN_OUT_PENDING_COUNT] = pendingCount
@@ -237,12 +232,7 @@ constructor(
 
     fun confirmSignOut() {
         if (!_uiState.value.isSignOutConfirmationVisible || _uiState.value.isSigningOut) return
-        val uid =
-            try {
-                authRepository.requireCurrentUserId()
-            } catch (_: IllegalStateException) {
-                null
-            }
+        val uid = authRepository.getCurrentUserId()
         if (uid == null || uid != savedStateHandle.get<String>(SIGN_OUT_USER_ID)) {
             cancelSignOut()
             return
@@ -258,38 +248,33 @@ constructor(
         _uiState.update { it.copy(activeDialog = null, isSigningOut = true, isSignOutFailed = false) }
         viewModelScope.launch {
             try {
-                val signedInUid =
-                    try {
-                        authRepository.requireCurrentUserId()
-                    } catch (_: IllegalStateException) {
-                        null
-                    }
-                if (signedInUid != uid) {
-                    _uiState.value = SettingsUiState()
+                if (authRepository.getCurrentUserId() != uid) {
+                    resetSignOutState()
                     return@launch
                 }
                 val result = authRepository.signOut()
-                val currentUid =
-                    try {
-                        authRepository.requireCurrentUserId()
-                    } catch (_: IllegalStateException) {
-                        null
-                    }
+                val currentUid = authRepository.getCurrentUserId()
                 if (currentUid == null || currentUid == uid) {
                     _uiState.update { it.copy(isSigningOut = false, isSignOutFailed = result.isFailure) }
-                } else _uiState.value = SettingsUiState()
+                } else resetSignOutState()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                val currentUid =
-                    try {
-                        authRepository.requireCurrentUserId()
-                    } catch (_: IllegalStateException) {
-                        null
-                    }
-                if (currentUid == uid) _uiState.update { it.copy(isSigningOut = false, isSignOutFailed = true) }
-                else _uiState.value = SettingsUiState()
+                if (authRepository.getCurrentUserId() == uid)
+                    _uiState.update { it.copy(isSigningOut = false, isSignOutFailed = true) }
+                else resetSignOutState()
             }
+        }
+    }
+
+    private fun resetSignOutState() {
+        _uiState.update {
+            it.copy(
+                activeDialog = null,
+                isSigningOut = false,
+                isSignOutFailed = false,
+                pendingCompletionCount = null
+            )
         }
     }
 

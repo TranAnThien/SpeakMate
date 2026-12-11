@@ -1,6 +1,7 @@
 package com.project.speakmate.domain.rules
 
 import com.project.speakmate.domain.model.CallSessionState
+import com.project.speakmate.test.TestFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -11,7 +12,6 @@ class CallTimingRulesTest {
         private const val PAUSE_MILLIS = 2_000L
         private const val END_MILLIS = 5_000L
         private const val NOW_MILLIS = 9_000L
-        private const val EPOCH_START_MILLIS = 1_700_000_000_000L
     }
 
     @Test
@@ -49,10 +49,10 @@ class CallTimingRulesTest {
         val session = CallSessionState(
             startedAtMillis = START_MILLIS,
             endedAtMillis = END_MILLIS,
-            startedAtEpochMillis = EPOCH_START_MILLIS
+            startedAtEpochMillis = TestFixtures.EPOCH_START_MILLIS
         )
 
-        assertEquals(EPOCH_START_MILLIS + END_MILLIS - START_MILLIS, session.endedAtEpochMillis)
+        assertEquals(TestFixtures.EPOCH_START_MILLIS + END_MILLIS - START_MILLIS, session.endedAtEpochMillis)
         assertNull(session.copy(endedAtMillis = null).endedAtEpochMillis)
         assertNull(session.copy(startedAtEpochMillis = null).endedAtEpochMillis)
     }

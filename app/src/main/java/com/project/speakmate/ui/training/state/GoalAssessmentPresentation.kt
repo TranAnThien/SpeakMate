@@ -1,7 +1,6 @@
 package com.project.speakmate.ui.training.state
 
 enum class GoalAssessmentPresentation {
-    INTRODUCTION,
     PROCESSING,
     NEXT_GOAL,
     PATH_COMPLETED,

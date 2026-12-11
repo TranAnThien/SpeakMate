@@ -10,7 +10,7 @@ import com.project.speakmate.domain.model.PracticeHistoryCursor
 import com.project.speakmate.domain.repository.AuthRepository
 import com.project.speakmate.domain.repository.HistoryRepository
 import com.project.speakmate.domain.repository.PracticeCompletionRepository
-import com.project.speakmate.domain.repository.PracticeRepository
+import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.domain.rules.PracticeHistoryRules
 import com.project.speakmate.ui.history.state.HistoryGroupUiState
 import com.project.speakmate.ui.history.state.HistoryNavigation
@@ -42,7 +42,7 @@ class HistoryViewModel
 @Inject
 constructor(
     private val historyRepository: HistoryRepository,
-    private val practiceRepository: PracticeRepository,
+    private val scenarioRepository: ScenarioRepository,
     private val completionRepository: PracticeCompletionRepository,
     private val authRepository: AuthRepository
 ) : ViewModel() {
@@ -69,9 +69,7 @@ constructor(
     private var titlesJob: Job? = null
     private var shouldRefreshPending = false
 
-    private val savedState = MutableStateFlow(
-        HistoryUiState(presentation = HistoryPresentation.LOADING, filters = HistoryUiMapper.defaultFilters())
-    )
+    private val savedState = MutableStateFlow(HistoryUiMapper.initial())
     private val pending = MutableStateFlow<List<PendingPracticeCompletion>>(emptyList())
     private val pendingDiscardId = MutableStateFlow<String?>(null)
     private var currentUserId: String? = null
@@ -102,19 +100,15 @@ constructor(
                     authRepository.observeSignedInUserId().distinctUntilChanged().collectLatest { uid ->
                         try {
                             hasObserverError = false
-                            historyGeneration++
-                            pageJob?.cancel()
-                            titlesJob?.cancel()
+                            invalidate()
                             tabCaches.clear()
+                            previousPending = emptyList()
+                            pendingBridge.clear()
+                            scenarioTitles.clear()
                             currentUserId = uid
                             pending.value = emptyList()
                             pendingDiscardId.value = null
-                            savedState.value =
-                                HistoryUiState(
-                                    presentation = HistoryPresentation.LOADING,
-                                    filters = HistoryUiMapper.defaultFilters(),
-                                    selectedFilterId = AppConstant.HISTORY_FILTER_ALL
-                                )
+                            savedState.value = HistoryUiMapper.initial()
                             if (uid == null) return@collectLatest
                             if (isStarted) readPage(isRefresh = true)
                             completionRepository.observePendingCompletions().collect { latest ->
@@ -150,16 +144,16 @@ constructor(
 
     private fun showObserverError() {
         hasObserverError = true
-        historyGeneration++
-        pageJob?.cancel()
-        titlesJob?.cancel()
+        invalidate()
         pending.value = emptyList()
         tabCaches.clear()
-        savedState.value = HistoryUiState(
-            presentation = HistoryPresentation.LOAD_ERROR,
-            filters = HistoryUiMapper.defaultFilters(),
-            selectedFilterId = AppConstant.HISTORY_FILTER_ALL
-        )
+        savedState.value = HistoryUiMapper.initial(presentation = HistoryPresentation.LOAD_ERROR)
+    }
+
+    private fun invalidate(): Int {
+        pageJob?.cancel()
+        titlesJob?.cancel()
+        return ++historyGeneration
     }
 
     fun onStarted() {
@@ -170,9 +164,7 @@ constructor(
 
     fun onStopped() {
         isStarted = false
-        historyGeneration++
-        pageJob?.cancel()
-        titlesJob?.cancel()
+        invalidate()
         savedState.update { it.copy(isRefreshing = false, isLoadingMore = false) }
     }
 
@@ -181,39 +173,26 @@ constructor(
             savedState.value.selectedFilterId == filterId)
             return
 
-        historyGeneration++
-        pageJob?.cancel()
-        titlesJob?.cancel()
+        invalidate()
 
         val cached = tabCaches[filterId]
         if (cached != null && cached.isLoaded) {
             savedState.update {
-                HistoryUiState(
+                HistoryUiMapper.initial(
                     presentation =
                         if (cached.attempts.isEmpty() && !cached.hasMore) HistoryPresentation.EMPTY
                         else HistoryPresentation.POPULATED,
-                    filters = HistoryUiMapper.defaultFilters(),
                     selectedFilterId = filterId,
-                    groups = cached.groups,
-                    refreshVersion = it.refreshVersion,
-                    hasMore = cached.hasMore,
-                    isRefreshing = false,
-                    isLoadingMore = false,
-                    hasRefreshError = false,
-                    hasLoadMoreError = false
+                    refreshVersion = it.refreshVersion
                 )
+                    .copy(groups = cached.groups, hasMore = cached.hasMore)
             }
             currentUserId?.let { uid ->
                 resolveTitles(uid = uid, generation = historyGeneration, shouldRefresh = false)
             }
         } else {
             savedState.update {
-                HistoryUiState(
-                    presentation = HistoryPresentation.LOADING,
-                    filters = HistoryUiMapper.defaultFilters(),
-                    selectedFilterId = filterId,
-                    refreshVersion = it.refreshVersion
-                )
+                HistoryUiMapper.initial(selectedFilterId = filterId, refreshVersion = it.refreshVersion)
             }
             retry()
         }
@@ -283,9 +262,7 @@ constructor(
         val cursor = if (isRefresh) null else currentTab?.nextCursor ?: return
         val bridgeAtRequest = pendingBridge.keys.toSet()
         val type = HistoryUiMapper.getPracticeType(filterId)
-        pageJob?.cancel()
-        titlesJob?.cancel()
-        val generation = ++historyGeneration
+        val generation = invalidate()
         if (isRefresh) shouldRefreshPending = false
         savedState.update {
             HistoryUiMapper.toPageLoading(state = it, hasLoadedHistory = currentTab?.isLoaded == true, isRefresh = isRefresh)
@@ -348,7 +325,6 @@ constructor(
             isRefresh = isRefresh
         )
         val groups = HistoryUiMapper.toGroups(merged.attempts, scenarioTitles)
-        if (generation != historyGeneration || !isCurrentUser(uid)) return
 
         tabCaches[filterId] = TabPagingCache(
             attempts = merged.attempts,
@@ -395,11 +371,10 @@ constructor(
                                         val title =
                                             try {
                                                 withTimeoutOrNull(TITLE_TIMEOUT_MILLIS) {
-                                                    practiceRepository
+                                                    scenarioRepository
                                                         .getScenario(id)
-                                                        .getOrThrow()
-                                                        .name
-                                                        .takeIf(String::isNotBlank)
+                                                        ?.name
+                                                        ?.takeIf(String::isNotBlank)
                                                 }
                                             } catch (cancelled: CancellationException) {
                                                 throw cancelled
@@ -415,7 +390,6 @@ constructor(
                         titles.forEach { (id, title) -> if (title != null) scenarioTitles[id] = title }
                         val activeTab = tabCaches[filterId] ?: return@launch
                         val groups = HistoryUiMapper.toGroups(activeTab.attempts, scenarioTitles)
-                        if (generation != historyGeneration || !isCurrentUser(uid)) return@launch
                         tabCaches[filterId] = activeTab.copy(groups = groups)
                         if (savedState.value.selectedFilterId == filterId) {
                             savedState.update { it.copy(groups = groups) }
@@ -438,10 +412,5 @@ constructor(
             completionRepository.saveUnassessed(attemptId)
     }
 
-    private fun isCurrentUser(uid: String): Boolean =
-        try {
-            currentUserId == uid && authRepository.requireCurrentUserId() == uid
-        } catch (_: IllegalStateException) {
-            false
-        }
+    private fun isCurrentUser(uid: String): Boolean = currentUserId == uid && authRepository.getCurrentUserId() == uid
 }

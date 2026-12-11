@@ -328,7 +328,6 @@ fun TrainingPathScreen(
                                     isAssessmentReady = state.isAssessmentReady,
                                     isRefreshing = false,
                                     isStale = true,
-                                    isOpeningActivity = false,
                                     onContinue = {},
                                     showCta = false
                                 )
@@ -395,7 +394,6 @@ fun TrainingPathScreen(
                                     isAssessmentReady = state.isAssessmentReady,
                                     isRefreshing = state.isRefreshing,
                                     isStale = state.isStale,
-                                    isOpeningActivity = state.isOpeningActivity,
                                     onContinue = onContinuePath,
                                     onViewCompletedPath = onViewCompletedPath,
                                     onStartPromotion = onStartPromotion

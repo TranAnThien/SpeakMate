@@ -2,6 +2,8 @@ package com.project.speakmate.utils
 
 object AppConstant {
     const val HISTORY_FILTER_ALL = "all"
+    const val ASSESSMENT_RETENTION_MILLIS = 24 * 60 * 60 * 1_000L
+    const val MAX_ASSESSMENT_AUDIO_MILLIS = 5 * 60 * 1_000L
     const val PRONUNCIATION_START_TIMEOUT_MILLIS = 10_000L
     const val STATUS_CONTAINER_ALPHA = 0.12f
     const val HISTORY_PREFETCH_ITEM_COUNT = 4
@@ -21,14 +23,13 @@ object AppConstant {
     const val BITS_PER_BYTE = 8
     const val MILLIS_PER_SECOND = 1_000
     const val SECONDS_PER_MINUTE = 60L
+    const val MINUTES_PER_HOUR = 60L
     const val TOO_MANY_REQUESTS = 429
     const val PRACTICE_CATEGORY_ALL = "ALL"
     const val HISTORY_FILTER_GOALS = "goal_assessment"
     const val HISTORY_FILTER_LESSONS = "training_unit"
     const val HISTORY_FILTER_FREE_PRACTICE = "free_practice"
     const val DISPLAY_DATE_PATTERN = "dd/MM/yyyy"
-    const val DISPLAY_TIME_PATTERN = "HH:mm"
-    const val DISPLAY_DATE_TIME_PATTERN = "dd/MM/yyyy HH:mm"
     const val DURATION_FORMAT = "%02d:%02d"
     const val PACKAGE_URI_SCHEME = "package"
 }

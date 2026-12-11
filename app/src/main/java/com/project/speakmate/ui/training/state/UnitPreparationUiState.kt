@@ -2,6 +2,7 @@ package com.project.speakmate.ui.training.state
 
 import androidx.compose.runtime.Immutable
 import com.project.speakmate.domain.model.PronunciationPlaybackState
+import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.domain.model.TrainingActivityScenario
 
 enum class PreparationErrorReason {
@@ -17,8 +18,9 @@ data class UnitPreparationUiState(
     val errorReason: PreparationErrorReason? = null,
     val isRestoringContext: Boolean = false,
     val section: PreparationSection = PreparationSection.OVERVIEW,
-    val eyebrowLabel: String = "",
-    val tabEyebrowLabel: String = "",
+    val targetLevel: SpeakingLevel? = null,
+    val goalNumber: Int? = null,
+    val unitNumber: Int? = null,
     val title: String = "",
     val description: String = "",
     val overview: PreparationOverviewUiState = PreparationOverviewUiState(),

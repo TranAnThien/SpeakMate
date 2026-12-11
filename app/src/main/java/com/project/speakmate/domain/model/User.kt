@@ -11,8 +11,7 @@ data class User(
     val latestAssessmentCriteria: SpeakingCriteriaResult? = null,
     val lastAssessedAt: Date? = null,
     val lastPromotedAt: Date? = null,
-    val trainingProgress: TrainingProgress? = null,
-    val savedVocabularies: List<VocabularyItem> = emptyList()
+    val trainingProgress: TrainingProgress? = null
 ) {
     fun canStartReassessment(): Boolean {
         return level != SpeakingLevel.NOT_ASSESSED &&

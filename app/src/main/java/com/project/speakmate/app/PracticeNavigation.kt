@@ -2,7 +2,6 @@ package com.project.speakmate.app
 
 import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -24,26 +23,22 @@ fun NavGraphBuilder.practiceNavigation(
     }
     composable<AppRoute.ScenarioPreparation> { backStackEntry ->
         val route = backStackEntry.toRoute<AppRoute.ScenarioPreparation>()
+        val preparationRoute = route.copy(isCalling = false)
         val preparationEntry =
             remember(backStackEntry) {
                 if (!route.isCalling) null
-                else
-                    navController.previousBackStackEntry?.takeIf {
-                        it.destination.hasRoute<AppRoute.ScenarioPreparation>() &&
-                            it.toRoute<AppRoute.ScenarioPreparation>() ==
-                                route.copy(isCalling = false)
-                    }
+                else navController.previousBackStackEntry?.takeIf {
+                    it.isPreparationEntry<AppRoute.ScenarioPreparation> { prev -> prev == preparationRoute }
+                }
             }
         ScenarioPreparationRoute(
             isCalling = route.isCalling,
             onBack = navController::popBackStack,
             onStartCall = {
-                if (navController.currentBackStackEntry == backStackEntry) {
-                    navController.navigate(route.copy(isCalling = true))
-                }
+                navController.ifCurrent(backStackEntry) { navController.navigate(route.copy(isCalling = true)) }
             },
             onPracticeCompleted = { attemptId, title ->
-                if (navController.currentBackStackEntry == backStackEntry) {
+                navController.ifCurrent(backStackEntry) {
                     navController.navigate(AppRoute.PracticeSummary(attemptId, title)) {
                         popUpTo<AppRoute.ScenarioPreparation> { inclusive = true }
                     }
@@ -51,16 +46,17 @@ fun NavGraphBuilder.practiceNavigation(
             },
             viewModel = hiltViewModel(preparationEntry ?: backStackEntry),
             onCallCancelled = {
-                if (route.isCalling &&
-                    navController.currentBackStackEntry == backStackEntry &&
-                    actions.isSessionReady) {
-                    val previousEntry = navController.previousBackStackEntry
-                    actions.returnToPreparation(
-                        destination = route.copy(isCalling = false),
-                        shouldPop = previousEntry?.destination?.hasRoute<AppRoute.ScenarioPreparation>() == true &&
-                            previousEntry.toRoute<AppRoute.ScenarioPreparation>() == route.copy(isCalling = false),
-                        popUpToRoute = AppRoute.ScenarioPreparation::class
-                    )
+                navController.ifCurrent(backStackEntry) {
+                    if (route.isCalling && actions.isSessionReady) {
+                        actions.returnToPreparation(
+                            destination = preparationRoute,
+                            shouldPop =
+                                navController.previousBackStackEntry.isPreparationEntry<AppRoute.ScenarioPreparation> {
+                                    it == preparationRoute
+                                },
+                            popUpToRoute = AppRoute.ScenarioPreparation::class
+                        )
+                    }
                 }
             },
             noticeContent = {
@@ -72,7 +68,7 @@ fun NavGraphBuilder.practiceNavigation(
     composable<AppRoute.PracticeSummary> { backStackEntry ->
         PracticeSummaryRoute(
             onDone = {
-                if (navController.currentBackStackEntry == backStackEntry) {
+                navController.ifCurrent(backStackEntry) {
                     navController.navigate(AppRoute.ScenarioCatalog) {
                         popUpTo<AppRoute.ScenarioCatalog> { inclusive = false }
                         launchSingleTop = true
@@ -80,15 +76,14 @@ fun NavGraphBuilder.practiceNavigation(
                 }
             },
             onViewSavedTranscript = { attemptId ->
-                if (navController.currentBackStackEntry == backStackEntry)
+                navController.ifCurrent(backStackEntry) {
                     navController.navigate(AppRoute.SessionDetail(attemptId)) {
                         launchSingleTop = true
                     }
+                }
             },
             onOpenHistory = {
-                if (navController.currentBackStackEntry == backStackEntry) {
-                    actions.selectTab(AppDestination.HISTORY)
-                }
+                navController.ifCurrent(backStackEntry) { actions.selectTab(AppDestination.HISTORY) }
             }
         )
     }

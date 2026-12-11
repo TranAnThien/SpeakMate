@@ -76,10 +76,6 @@ fun ReassessmentRoute(
             val scenario = state.scenario
             if (task != null && scenario != null) {
                 CallRoute(
-                    scenario = scenario,
-                    activityType = CallActivityType.REASSESSMENT,
-                    onExit = viewModel::exit,
-                    modifier = modifier,
                     activityContext =
                         CallActivityContext.Assessment(
                             scenario = scenario,
@@ -91,6 +87,8 @@ fun ReassessmentRoute(
                                 if (state.assessment?.step == ReassessmentStep.NEXT_PROBE) PlacementRole.PROBE
                                 else PlacementRole.CONFIRMATION
                         ),
+                    onExit = viewModel::exit,
+                    modifier = modifier,
                     onCallFinished = viewModel::submitCallResult
                 )
             }

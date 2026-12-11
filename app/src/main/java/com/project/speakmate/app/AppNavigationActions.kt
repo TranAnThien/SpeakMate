@@ -17,21 +17,13 @@ class AppNavigationActions(
     val isSessionReady: Boolean
         get() = authViewModel.isSessionReady(sessionUserId)
 
-    fun openPath() {
-        navigateTab(AppRoute.TrainingPath())
-    }
+    fun openPath() = selectTab(AppDestination.TRAINING)
 
-    fun openPractice() {
-        navigateTab(AppRoute.ScenarioCatalog)
-    }
+    fun openPractice() = selectTab(AppDestination.PRACTICE)
 
-    fun openHistory() {
-        navigateTab(AppRoute.History)
-    }
+    fun openHistory() = selectTab(AppDestination.HISTORY)
 
-    fun openProfile() {
-        navigateTab(AppRoute.Profile)
-    }
+    fun openProfile() = selectTab(AppDestination.PROFILE)
 
     fun returnToPath() {
         if (!navController.popBackStack<AppRoute.TrainingPath>(inclusive = false)) {

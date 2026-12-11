@@ -11,6 +11,7 @@ import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.PlacementResult
 import com.project.speakmate.domain.model.PlacementStep
+import com.project.speakmate.domain.model.PlacementStopReason
 import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.domain.model.TrainingProgress
@@ -22,6 +23,7 @@ import com.project.speakmate.domain.rules.PlacementRules
 import com.project.speakmate.domain.rules.PlacementTestFixtures
 import com.project.speakmate.domain.rules.PracticeCompletionRules
 import com.project.speakmate.test.FakeAuthRepository
+import com.project.speakmate.test.FakeSpeakingAssessmentRepository
 import com.project.speakmate.test.FakeUserRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.ui.placement.state.PlacementNavigation
@@ -411,14 +413,12 @@ class PlacementViewModelTest {
         val evidence = assessments.evidence.single()
         assertEquals(task.targetLevel, evidence.targetLevel)
         assertEquals(task.communicativeGoal, evidence.communicativeGoal)
-        assertEquals(task.taskId, evidence.taskId)
         assertEquals(PlacementTestFixtures.USER_ID, evidence.userId)
         assertEquals(expiresAtMillis, evidence.expiresAtMillis)
         assertEquals(call.outcome, evidence.callOutcome)
         assertEquals(call.assessmentAudioId, evidence.assessmentAudioId)
         assertEquals(call.assessmentAudioDurationMillis, evidence.audioDurationMillis)
         assertTrue(evidence.requiredActions.isEmpty())
-        assertTrue(!evidence.operationId.isNullOrBlank())
         assertEquals(PlacementPhase.NEXT_TASK, viewModel.uiState.value.phase)
         assertEquals(PlacementStep.B1_PROBE.role, viewModel.uiState.value.taskRole)
         assertEquals(2, viewModel.uiState.value.currentTaskNumber)
@@ -733,6 +733,67 @@ class PlacementViewModelTest {
         assertEquals(PlacementPhase.ALREADY_ASSESSED, viewModel.uiState.value.phase)
         assertEquals(PlacementNavigation.HOME, viewModel.consumePendingNavigation())
         assertEquals(0, users.saveCalls)
+    }
+
+    @Test
+    fun clearCheckpointFailureInStopAssessmentKeepsStopReason() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        coEvery { tasks.getAssessmentTasks() } returns emptyList()
+        checkpoints.clearFailure = IllegalStateException("Clear failed")
+
+        viewModel.resume()
+        advanceUntilIdle()
+
+        assertEquals(PlacementPhase.UNDETERMINED, viewModel.uiState.value.phase)
+        assertEquals(PlacementStopReason.NO_TASK_AVAILABLE, viewModel.uiState.value.stopReason)
+        assertFalse(viewModel.uiState.value.canRetryLoad)
+    }
+
+    @Test
+    fun startingAssessmentReadsProfileAndTasksOnce() = runTest {
+        checkpoints.saved = null
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        var taskReads = 0
+        coEvery { tasks.getAssessmentTasks() } coAnswers {
+            taskReads++
+            PlacementTestFixtures.getTasks()
+        }
+        users.getUserServerRequests.clear()
+
+        viewModel.start()
+        advanceUntilIdle()
+
+        assertEquals(PlacementPhase.CALLING, viewModel.uiState.value.phase)
+        assertEquals(listOf(true), users.getUserServerRequests)
+        assertEquals(1, taskReads)
+    }
+
+    @Test
+    fun continuingToNextTaskReloadsProfileAndTasks() = runTest {
+        checkpoints.saved = null
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        var taskReads = 0
+        coEvery { tasks.getAssessmentTasks() } coAnswers {
+            taskReads++
+            PlacementTestFixtures.getTasks()
+        }
+        viewModel.start()
+        advanceUntilIdle()
+        viewModel.submitCallResult(completedSession())
+        runCurrent()
+        assertEquals(PlacementPhase.NEXT_TASK, viewModel.uiState.value.phase)
+        users.getUserServerRequests.clear()
+        taskReads = 0
+
+        viewModel.continueAssessment()
+        advanceUntilIdle()
+
+        assertEquals(PlacementPhase.CALLING, viewModel.uiState.value.phase)
+        assertEquals(listOf(true), users.getUserServerRequests)
+        assertEquals(1, taskReads)
     }
 
     private fun createViewModel(shouldConfigureClock: Boolean = true): PlacementViewModel {

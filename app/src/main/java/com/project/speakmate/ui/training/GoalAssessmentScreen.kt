@@ -1,6 +1,5 @@
 package com.project.speakmate.ui.training
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
+import com.project.speakmate.domain.model.SpeakingCriteriaResult
 import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.button.SecondaryButton
 import com.project.speakmate.ui.components.header.BackAppBar
@@ -31,7 +31,6 @@ fun GoalAssessmentScreen(
     onStartAssessment: () -> Unit,
     onReviewLessons: () -> Unit,
     modifier: Modifier = Modifier,
-    scrollState: ScrollState = rememberScrollState(),
     noticeContent: @Composable () -> Unit = {}
 ) {
     Column(
@@ -45,7 +44,7 @@ fun GoalAssessmentScreen(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(scrollState)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -77,7 +76,15 @@ fun GoalAssessmentScreen(
             )
             GoalAssessmentTextCard(
                 title = stringResource(R.string.goal_assessment_calculation_title),
-                text = stringResource(R.string.goal_assessment_calculation_actions, state.requiredActions.size),
+                text =
+                    stringResource(
+                        R.string.goal_assessment_calculation_actions,
+                        state.requiredActions.size,
+                        SpeakingCriteriaResult.PASS_MIN_MET_COUNT,
+                        SpeakingCriteriaResult.CRITERIA_COUNT,
+                        SpeakingCriteriaResult.PARTIAL_MET_COUNT,
+                        SpeakingCriteriaResult.PARTIAL_MET_COUNT - 1
+                    ),
                 isHighlighted = true
             )
             GoalAssessmentRequiredActions(actions = state.requiredActions)

@@ -7,7 +7,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -39,8 +38,6 @@ constructor(
                 for (command in commands) {
                     try {
                         command()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
                     } catch (_: Exception) {
                         Unit
                     }
@@ -95,9 +92,6 @@ constructor(
                             JSONObject(value).optString(PROCESS_FIELD) != processId
                     if (isInterrupted) preferences.edit().remove(key).commit()
                     result.complete(isInterrupted)
-                } catch (cancelled: CancellationException) {
-                    result.complete(value = false)
-                    throw cancelled
                 } catch (_: Exception) {
                     result.complete(value = false)
                 }
@@ -105,10 +99,5 @@ constructor(
         return if (sent.isSuccess) result.await() else false
     }
 
-    private fun currentUserId(): String? =
-        try {
-            authDataSource.requireCurrentUserId()
-        } catch (_: IllegalStateException) {
-            null
-        }
+    private fun currentUserId(): String? = authDataSource.getCurrentUserId()
 }

@@ -58,4 +58,11 @@ class SpeakingCriteriaResultTest {
         )
         assertEquals(AssessmentResult.FAIL, result0.calculateSpeakingResult())
     }
+
+    @Test
+    fun criteriaThresholdConstantsMatchGradingThresholds() {
+        assertEquals(4, SpeakingCriteriaResult.PASS_MIN_MET_COUNT)
+        assertEquals(3, SpeakingCriteriaResult.PARTIAL_MET_COUNT)
+        assertEquals(5, SpeakingCriteriaResult.CRITERIA_COUNT)
+    }
 }

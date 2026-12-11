@@ -15,19 +15,18 @@ fun TrainingUnavailableScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    errorMessage: String = "",
     @StringRes loadingTitleRes: Int = R.string.training_loading_title,
     @StringRes loadingDescriptionRes: Int = R.string.training_loading_description,
     @StringRes errorTitleRes: Int = R.string.training_error_title,
     @StringRes errorDescriptionRes: Int = R.string.training_error_description,
-    @StringRes retryTextRes: Int = R.string.content_retry
+    @StringRes retryTextRes: Int = R.string.content_retry,
+    noticeContent: @Composable () -> Unit = {}
 ) {
     Column(modifier.fillMaxSize()) {
         BackAppBar(title = title, onBack = onBack)
         TrainingUnavailableContent(
             isLoading = isLoading,
             onRetry = onRetry,
-            errorMessage = errorMessage,
             loadingTitleRes = loadingTitleRes,
             loadingDescriptionRes = loadingDescriptionRes,
             errorTitleRes = errorTitleRes,
@@ -35,5 +34,6 @@ fun TrainingUnavailableScreen(
             retryTextRes = retryTextRes,
             modifier = Modifier.weight(1f)
         )
+        noticeContent()
     }
 }

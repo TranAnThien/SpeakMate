@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,7 +36,6 @@ fun TrainingPathIntroduction(
     isAssessmentReady: Boolean,
     isRefreshing: Boolean,
     isStale: Boolean,
-    isOpeningActivity: Boolean,
     onContinue: () -> Unit,
     onViewCompletedPath: () -> Unit = {},
     onStartPromotion: () -> Unit = onViewCompletedPath,
@@ -122,7 +119,7 @@ fun TrainingPathIntroduction(
                             isPathCompleted -> onViewCompletedPath
                             else -> onContinue
                         },
-                    enabled = !isRefreshing && !isStale && !isOpeningActivity,
+                    enabled = !isRefreshing && !isStale,
                     modifier = Modifier.height(48.dp),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
@@ -131,15 +128,7 @@ fun TrainingPathIntroduction(
                     ),
                     contentPadding = PaddingValues(horizontal = 24.dp)
                 ) {
-                    if (isOpeningActivity) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = DesignColor.OnPrimary
-                        )
-                    } else {
-                        Text(text = ctaLabel, style = MaterialTheme.typography.labelLarge)
-                    }
+                    Text(text = ctaLabel, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

@@ -57,9 +57,7 @@ class NetworkStatusProvider @Inject constructor(@param:ApplicationContext privat
     fun isConnected(): Boolean =
         try {
             val manager = context.getSystemService(ConnectivityManager::class.java)
-            val capabilities = manager?.getNetworkCapabilities(manager.activeNetwork)
-            capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            manager?.getNetworkCapabilities(manager.activeNetwork).isUsable()
         } catch (_: RuntimeException) {
             false
         }
@@ -83,23 +81,14 @@ class NetworkStatusProvider @Inject constructor(@param:ApplicationContext privat
                     }
 
                     override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                        trySend(
-                            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                        )
+                        trySend(capabilities.isUsable())
                     }
                 }
             var isRegistered = false
             try {
-                val initial = manager.getNetworkCapabilities(manager.activeNetwork)
-                trySend(
-                    initial?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-                        initial?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-                )
+                trySend(manager.getNetworkCapabilities(manager.activeNetwork).isUsable())
                 manager.registerDefaultNetworkCallback(callback)
                 isRegistered = true
-            } catch (_: SecurityException) {
-                trySend(element = false)
             } catch (_: RuntimeException) {
                 trySend(element = false)
             }
@@ -107,15 +96,18 @@ class NetworkStatusProvider @Inject constructor(@param:ApplicationContext privat
                 if (isRegistered) {
                     try {
                         manager.unregisterNetworkCallback(callback)
-                    } catch (_: IllegalArgumentException) {
-                        Unit
-                    } catch (_: SecurityException) {
+                    } catch (_: RuntimeException) {
                         Unit
                     }
                 }
             }
         }
             .distinctUntilChanged()
+
+    private fun NetworkCapabilities?.isUsable(): Boolean =
+        this != null &&
+            hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 
     private class SourceCompletedException : Exception()
 }

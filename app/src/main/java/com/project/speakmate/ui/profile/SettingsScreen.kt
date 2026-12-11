@@ -40,11 +40,11 @@ fun SettingsScreen(
     onRequestSignOut: () -> Unit,
     onConfirmSignOut: () -> Unit,
     onCancelSignOut: () -> Unit,
+    onDismissNotice: () -> Unit,
+    onChangeLanguage: (AppLanguage) -> Unit,
+    onBackFromLanguage: () -> Unit,
+    onRetryLanguage: () -> Unit,
     modifier: Modifier = Modifier,
-    onDismissNotice: () -> Unit = {},
-    onChangeLanguage: (AppLanguage) -> Unit = {},
-    onBackFromLanguage: () -> Unit = {},
-    onRetryLanguage: () -> Unit = {},
     languageLabel: String = ""
 ) {
     when (val dialog = state.activeDialog) {

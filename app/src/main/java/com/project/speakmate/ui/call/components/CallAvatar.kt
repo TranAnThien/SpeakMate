@@ -14,8 +14,7 @@ import com.project.speakmate.utils.AppConstant
 fun CallAvatar(
     presentation: CallPresentation,
     modifier: Modifier = Modifier,
-    isMuted: Boolean = false,
-    isConnectionFailure: Boolean = false
+    isMuted: Boolean = false
 ) {
     val marker =
         when {
@@ -25,20 +24,12 @@ fun CallAvatar(
             presentation == CallPresentation.LISTENING ||
                 presentation == CallPresentation.USER_SPEAKING ||
                 presentation == CallPresentation.BARGE_IN -> AppConstant.CALL_MASCOT_LISTENING_MARKER
-            presentation == CallPresentation.PROCESSING || presentation == CallPresentation.FINALIZING ->
-                AppConstant.CALL_MASCOT_THINKING_MARKER
-            presentation == CallPresentation.FAILED || presentation == CallPresentation.MICROPHONE_BLOCKED ->
-                AppConstant.CALL_MASCOT_ERROR_MARKER
+            presentation == CallPresentation.PROCESSING -> AppConstant.CALL_MASCOT_THINKING_MARKER
+            presentation == CallPresentation.MICROPHONE_BLOCKED -> AppConstant.CALL_MASCOT_ERROR_MARKER
             else -> AppConstant.CALL_MASCOT_IDLE_MARKER
         }
     val isConnecting = presentation == CallPresentation.CONNECTING || presentation == CallPresentation.RECONNECTING
-    val isNetworkError = presentation == CallPresentation.FAILED && isConnectionFailure
-    val animation =
-        when {
-            isNetworkError -> MascotAnimation.NETWORK_ERROR
-            isConnecting -> MascotAnimation.CALL_CONNECTING
-            else -> MascotAnimation.CALL_MASCOT
-        }
+    val animation = if (isConnecting) MascotAnimation.CALL_CONNECTING else MascotAnimation.CALL_MASCOT
     val fallbackRes =
         when (marker) {
             AppConstant.CALL_MASCOT_LISTENING_MARKER -> R.drawable.img_call_listening
@@ -52,7 +43,7 @@ fun CallAvatar(
         animation = animation,
         modifier = modifier,
         fallbackRes = fallbackRes,
-        iterations = if (isNetworkError) 1 else LottieConstants.IterateForever,
-        marker = if (isConnecting || isNetworkError) null else marker
+        iterations = LottieConstants.IterateForever,
+        marker = if (isConnecting) null else marker
     )
 }

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.project.speakmate.domain.model.FreePractice
 import com.project.speakmate.domain.repository.PracticeRepository
+import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.ui.components.ContentFilterUiState
 import com.project.speakmate.ui.practice.state.ScenarioCatalogPresentation
 import com.project.speakmate.ui.practice.state.ScenarioCatalogUiState
@@ -26,7 +27,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class PracticeViewModel @Inject constructor(private val practiceRepository: PracticeRepository) : ViewModel() {
+class PracticeViewModel
+@Inject
+constructor(
+    private val practiceRepository: PracticeRepository,
+    private val scenarioRepository: ScenarioRepository
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ScenarioCatalogUiState())
     val uiState: StateFlow<ScenarioCatalogUiState> = _uiState.asStateFlow()
@@ -54,15 +60,7 @@ class PracticeViewModel @Inject constructor(private val practiceRepository: Prac
                 ensureActive()
                 val practices =
                     result.getOrElse {
-                        _uiState.update { state ->
-                            state.copy(
-                                presentation =
-                                    if (hasLoadedCatalog) state.presentation
-                                    else ScenarioCatalogPresentation.LOAD_ERROR,
-                                isRefreshing = false,
-                                hasRefreshError = hasLoadedCatalog
-                            )
-                        }
+                        showLoadFailure()
                         return@launch
                     }
 
@@ -76,15 +74,7 @@ class PracticeViewModel @Inject constructor(private val practiceRepository: Prac
                 ensureActive()
                 val scenarioItems =
                     mapped.getOrElse {
-                        _uiState.update { state ->
-                            state.copy(
-                                presentation =
-                                    if (hasLoadedCatalog) state.presentation
-                                    else ScenarioCatalogPresentation.LOAD_ERROR,
-                                isRefreshing = false,
-                                hasRefreshError = hasLoadedCatalog
-                            )
-                        }
+                        showLoadFailure()
                         return@launch
                     }
 
@@ -122,6 +112,17 @@ class PracticeViewModel @Inject constructor(private val practiceRepository: Prac
         }
     }
 
+    private fun showLoadFailure() {
+        _uiState.update { state ->
+            state.copy(
+                presentation =
+                    if (hasLoadedCatalog) state.presentation else ScenarioCatalogPresentation.LOAD_ERROR,
+                isRefreshing = false,
+                hasRefreshError = hasLoadedCatalog
+            )
+        }
+    }
+
     private fun filterItems(categoryId: String): List<ScenarioItemUiState> =
         if (categoryId == AppConstant.PRACTICE_CATEGORY_ALL) catalogItems
         else catalogItems.filter { it.categoryLabel == categoryId }
@@ -141,7 +142,7 @@ class PracticeViewModel @Inject constructor(private val practiceRepository: Prac
                         async {
                             val scenario =
                                 try {
-                                    practiceRepository.getScenario(fp.scenarioId).getOrThrow()
+                                    scenarioRepository.getScenario(fp.scenarioId) ?: return@async null
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (_: Exception) {

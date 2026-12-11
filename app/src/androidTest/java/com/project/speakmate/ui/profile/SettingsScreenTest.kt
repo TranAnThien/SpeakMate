@@ -130,6 +130,10 @@ class SettingsScreenTest {
                     onRequestSignOut = { requestSignOutCount++ },
                     onConfirmSignOut = { confirmSignOutCount++ },
                     onCancelSignOut = { cancelSignOutCount++ },
+                    onDismissNotice = {},
+                    onChangeLanguage = {},
+                    onBackFromLanguage = {},
+                    onRetryLanguage = {},
                     languageLabel = LANGUAGE_LABEL
                 )
             }

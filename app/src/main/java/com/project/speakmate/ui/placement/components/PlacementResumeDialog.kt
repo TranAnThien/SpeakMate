@@ -20,7 +20,6 @@ fun PlacementResumeDialog(
     isRemovingCheckpoint: Boolean,
     onResume: () -> Unit,
     onRestart: () -> Unit,
-    onDefer: () -> Unit,
     onDiscardCheckpoint: () -> Unit,
     modifier: Modifier = Modifier,
     onDismiss: () -> Unit
@@ -49,7 +48,7 @@ fun PlacementResumeDialog(
             )
             SecondaryButton(
                 text = stringResource(R.string.placement_later),
-                onClick = onDefer,
+                onClick = onDismiss,
                 enabled = !isRemovingCheckpoint
             )
             SecondaryButton(

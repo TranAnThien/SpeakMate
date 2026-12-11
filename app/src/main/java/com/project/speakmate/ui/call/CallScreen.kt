@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
 import com.project.speakmate.domain.model.CallActivityType
@@ -51,7 +49,6 @@ import com.project.speakmate.ui.theme.DesignColor
 @Composable
 fun CallScreen(
     state: CallUiState,
-    onReturnToPreparation: () -> Unit,
     onToggleMute: () -> Unit,
     onEndCall: () -> Unit,
     onConfirmEndCall: () -> Unit,
@@ -65,26 +62,21 @@ fun CallScreen(
     onPlayDictionaryWord: () -> Unit,
     onSaveDictionaryWord: () -> Unit,
     modifier: Modifier = Modifier,
-    transcriptListState: LazyListState = rememberLazyListState(),
     onResumeCall: () -> Unit = {},
     onRetryDictionary: () -> Unit = {},
-    initialDictionaryAnchorTop: Dp = 0.dp,
     durationContent: @Composable () -> Unit = {},
     audioMeter: @Composable (Modifier) -> Unit = {},
     onShowTitle: () -> Unit = {},
     onHideTitle: () -> Unit = {},
     onStopDictionaryWord: () -> Unit = {},
     title: String = "",
-    activityIndex: Int? = state.activityIndex,
     activityLevel: SpeakingLevel? = null,
     activityRole: PlacementRole? = null,
-    goalNumber: Int? = state.goalNumber,
-    goalTitle: String = state.goalTitle,
-    isReplay: Boolean = state.isReplay,
     onOpenMicrophoneSettings: () -> Unit = {},
     onShowTranscriptWordHint: (String) -> Unit = {},
     shouldSavePractice: Boolean = true
 ) {
+    val transcriptListState = rememberLazyListState()
     BoxWithConstraints(modifier.fillMaxSize().background(DesignColor.RoutingBackground)) {
         if (state.presentation == CallPresentation.FAILED &&
             state.failure == CallFailure.MICROPHONE_PERMISSION &&
@@ -103,9 +95,9 @@ fun CallScreen(
                 hasCompletionError = state.hasCompletionError,
                 onRetry = onRetry,
                 onExit = onExit,
-                isUnitReplay = state.activityType == CallActivityType.TRAINING_UNIT && isReplay,
-                activityIndex = activityIndex,
-                goalNumber = goalNumber
+                isUnitReplay = state.activityType == CallActivityType.TRAINING_UNIT && state.isReplay,
+                activityIndex = state.activityIndex,
+                goalNumber = state.goalNumber
             )
         } else if (state.presentation == CallPresentation.FINALIZING) {
             CallFinalizingContent(hasInterimOnlySpeech = state.hasInterimOnlySpeech)
@@ -149,14 +141,14 @@ fun CallScreen(
                     durationContent = durationContent,
                     isMuted = state.isMuted,
                     activityType = state.activityType,
-                    activityIndex = activityIndex,
+                    activityIndex = state.activityIndex,
                     onShowTitle = onShowTitle,
                     isCompact = state.isTranscriptVisible,
                     activityLevel = activityLevel,
                     activityRole = activityRole,
-                    goalNumber = goalNumber,
-                    goalTitle = goalTitle,
-                    isReplay = isReplay,
+                    goalNumber = state.goalNumber,
+                    goalTitle = state.goalTitle,
+                    isReplay = state.isReplay,
                     shouldSavePractice = shouldSavePractice
                 )
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -184,11 +176,7 @@ fun CallScreen(
                             DetailText(
                                 text =
                                     stringResource(
-                                        when {
-                                            isReconnecting -> R.string.call_reconnecting_notice
-                                            state.isResuming -> R.string.call_resuming
-                                            else -> R.string.call_paused
-                                        }
+                                        if (state.isResuming) R.string.call_resuming else R.string.call_paused
                                     ),
                                 modifier = Modifier.padding(vertical = 8.dp)
                             )
@@ -213,7 +201,6 @@ fun CallScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .height(320.dp),
-                        initialDictionaryAnchorTop = initialDictionaryAnchorTop,
                         onStopPronunciation = onStopDictionaryWord
                     )
                 }
@@ -230,7 +217,7 @@ fun CallScreen(
                     isMuted = state.isMuted,
                     isConnecting = isConnecting,
                     onToggleMute = onToggleMute,
-                    onEndCall = if (isReady) onReturnToPreparation else onEndCall,
+                    onEndCall = if (isReady) onExit else onEndCall,
                     onToggleTranscript = if (isTranscriptOpen) onCloseTranscript else onOpenTranscript,
                     isTranscriptAvailable = state.isTranscriptAvailable,
                     isReady = isReady,
@@ -245,7 +232,7 @@ fun CallScreen(
                     activityType = state.activityType,
                     hasUserSpeech = state.hasUserSpeech,
                     hasInterimOnlySpeech = state.hasInterimOnlySpeech,
-                    isReplay = isReplay,
+                    isReplay = state.isReplay,
                     shouldSavePractice = shouldSavePractice,
                     onConfirmEndCall = onConfirmEndCall,
                     onContinueCall = onContinueCall

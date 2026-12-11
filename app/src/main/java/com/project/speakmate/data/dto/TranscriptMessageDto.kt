@@ -33,8 +33,8 @@ fun TranscriptMessage.toDto(): TranscriptMessageDto {
 }
 
 fun TranscriptMessageDto.toDomain(
-    legacyFinal: Boolean? = null,
-    legacyInterrupted: Boolean? = null
+    legacyFinal: Boolean?,
+    legacyInterrupted: Boolean?
 ): TranscriptMessage? {
     val sender = SenderType.entries.firstOrNull { it.name == senderType } ?: return null
     return TranscriptMessage(

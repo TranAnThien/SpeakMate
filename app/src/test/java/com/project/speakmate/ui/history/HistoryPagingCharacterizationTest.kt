@@ -8,7 +8,7 @@ import com.project.speakmate.domain.model.PracticeHistoryPage
 import com.project.speakmate.domain.model.PracticeType
 import com.project.speakmate.domain.repository.HistoryRepository
 import com.project.speakmate.domain.repository.PracticeCompletionRepository
-import com.project.speakmate.domain.repository.PracticeRepository
+import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.test.FakeAuthRepository
 import com.project.speakmate.test.MainDispatcherRule
 import io.mockk.coEvery
@@ -36,7 +36,7 @@ class HistoryPagingCharacterizationTest {
     @get:Rule val mainDispatcherRule = MainDispatcherRule(StandardTestDispatcher())
     private val store = ViewModelStore()
     private val history = mockk<HistoryRepository>()
-    private val practice = mockk<PracticeRepository>()
+    private val scenario = mockk<ScenarioRepository>()
     private val completion = mockk<PracticeCompletionRepository>()
     private val cursor = PracticeHistoryCursor(
         userId = "user-1",
@@ -51,13 +51,13 @@ class HistoryPagingCharacterizationTest {
     fun setUp() {
         every { completion.observePendingCompletions() } returns
             MutableStateFlow<List<PendingPracticeCompletion>>(emptyList())
-        coEvery { practice.getScenario(any()) } returns Result.failure(IllegalStateException())
+        coEvery { scenario.getScenario(any()) } returns null
         coEvery { history.getPracticeHistoryPage(null, null) } returns Result.success(
             PracticeHistoryPage(attempts = listOf(attempt("first")), nextCursor = cursor, hasMore = true)
         )
         viewModel = HistoryViewModel(
             historyRepository = history,
-            practiceRepository = practice,
+            scenarioRepository = scenario,
             completionRepository = completion,
             authRepository = FakeAuthRepository()
         )

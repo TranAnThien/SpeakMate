@@ -16,10 +16,20 @@ import com.project.speakmate.utils.AppConstant
 import com.project.speakmate.utils.extension.defaultEmpty
 import com.project.speakmate.utils.extension.toDurationLabel
 import java.time.ZoneId
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 object HistoryUiMapper {
+    fun initial(
+        presentation: HistoryPresentation = HistoryPresentation.LOADING,
+        selectedFilterId: String = AppConstant.HISTORY_FILTER_ALL,
+        refreshVersion: Int = 0
+    ): HistoryUiState =
+        HistoryUiState(
+            presentation = presentation,
+            filters = defaultFilters(),
+            selectedFilterId = selectedFilterId,
+            refreshVersion = refreshVersion
+        )
+
     fun toPageLoading(state: HistoryUiState, hasLoadedHistory: Boolean, isRefresh: Boolean): HistoryUiState =
         state.copy(
             presentation = if (hasLoadedHistory) state.presentation else HistoryPresentation.LOADING,
@@ -92,33 +102,29 @@ object HistoryUiMapper {
         )
     }
 
-    suspend fun toGroups(
+    fun toGroups(
         snapshot: List<PracticeAttempt>,
         scenarioTitles: Map<String, String>
-    ): List<HistoryGroupUiState> {
-        val titles = scenarioTitles.toMap()
-        return withContext(Dispatchers.Default) {
-            snapshot
-                .groupBy { it.startedAt.toInstant().atZone(ZoneId.systemDefault()).toLocalDate() }
-                .map { (date, entries) ->
-                    HistoryGroupUiState(
-                        id = date.toString(),
-                        startedAtMillis = entries.first().startedAt.time,
-                        sessions =
-                            entries.map { attempt ->
-                                HistorySessionUiState(
-                                    id = attempt.attemptId,
-                                    title = titles[attempt.scenarioId].defaultEmpty(),
-                                    result = HistoryResultMapper.toPresentation(attempt.result, attempt.practiceType),
-                                    practiceType = attempt.practiceType,
-                                    duration = attempt.durationInSeconds.toDurationLabel(),
-                                    startedAtMillis = attempt.startedAt.time
-                                )
-                            }
-                    )
-                }
-        }
-    }
+    ): List<HistoryGroupUiState> =
+        snapshot
+            .groupBy { it.startedAt.toInstant().atZone(ZoneId.systemDefault()).toLocalDate() }
+            .map { (date, entries) ->
+                HistoryGroupUiState(
+                    id = date.toString(),
+                    startedAtMillis = entries.first().startedAt.time,
+                    sessions =
+                        entries.map { attempt ->
+                            HistorySessionUiState(
+                                id = attempt.attemptId,
+                                title = scenarioTitles[attempt.scenarioId].defaultEmpty(),
+                                result = HistoryResultMapper.toPresentation(attempt.result, attempt.practiceType),
+                                practiceType = attempt.practiceType,
+                                duration = attempt.durationInSeconds.toDurationLabel(),
+                                startedAtMillis = attempt.startedAt.time
+                            )
+                        }
+                )
+            }
 
     fun getPracticeType(filterId: String): PracticeType? =
         when (filterId) {

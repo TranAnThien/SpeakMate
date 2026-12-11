@@ -76,16 +76,7 @@ constructor(
                 if (grading.isExpired) {
                     operationJob?.cancel()
                     val saved = checkpoint
-                    if (saved != null && !isLeaving)
-                        try {
-                            expireResult(saved)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: AssessmentOwnershipException) {
-                            Unit
-                        } catch (_: Exception) {
-                            showUndetermined()
-                        }
+                    if (saved != null && !isLeaving) runGuarded { expireResult(saved) }
                 }
             }
         }
@@ -112,18 +103,7 @@ constructor(
                         showUndetermined()
                         return@collectLatest
                     }
-                    operationJob =
-                        viewModelScope.launch {
-                            try {
-                                loadAssessment(uid)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: AssessmentOwnershipException) {
-                                Unit
-                            } catch (exception: Exception) {
-                                showUndetermined()
-                            }
-                        }
+                    operationJob = viewModelScope.launch { runGuarded { loadAssessment(uid) } }
                 }
         }
     }
@@ -136,21 +116,12 @@ constructor(
 
     private suspend fun loadAssessment(uid: String) {
         ensureOwner(uid)
-        check(authRepository.requireCurrentUserId() == uid)
         val saved = checkpointRepository.getCheckpoint(uid)
         val restored = PlacementRestoreMapper.restore(saved, clock.millis())
         if (restored.shouldClearCheckpoint) {
             checkpointRepository.clearCheckpoint(uid)
         }
-        check(authRepository.requireCurrentUserId() == uid)
-        val profile = checkNotNull(userRepository.getUser(userId = uid, requireServer = true).getOrThrow())
-        ensureOwner(uid)
-        check(profile.userId == uid)
-        if (!PlacementRules.canStart(profile)) {
-            checkpointRepository.clearCheckpoint(uid)
-            finishAlreadyAssessed()
-            return
-        }
+        if (!requireStartableProfile(uid = uid, shouldClearCheckpoint = true)) return
         checkpoint = restored.checkpoint
         _uiState.update {
             it.copy(
@@ -188,22 +159,17 @@ constructor(
         launchOperation(shouldShowLoading = false) {
             _uiState.update { it.copy(isSavingResult = true, saveFailed = false) }
             try {
-                val uid = userId ?: return@launchOperation
-                check(authRepository.requireCurrentUserId() == uid)
-                ensureOwner(uid)
-                userRepository.markNotAssessed().getOrThrow()
-                ensureOwner(uid)
-                checkpointRepository.clearCheckpoint(uid)
-                ensureOwner(uid)
-                checkpoint = null
-                assessmentRepository.clear()
-                navigateHome()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: AssessmentOwnershipException) {
-                Unit
-            } catch (_: Exception) {
-                _uiState.update { it.copy(saveFailed = true) }
+                runGuarded(onError = { _uiState.update { it.copy(saveFailed = true) } }) {
+                    val uid = userId ?: return@runGuarded
+                    ensureOwner(uid)
+                    userRepository.markNotAssessed().getOrThrow()
+                    ensureOwner(uid)
+                    checkpointRepository.clearCheckpoint(uid)
+                    ensureOwner(uid)
+                    checkpoint = null
+                    assessmentRepository.clear()
+                    navigateHome()
+                }
             } finally {
                 _uiState.update { it.copy(isSavingResult = false) }
             }
@@ -294,15 +260,9 @@ constructor(
             )
         }
         operationJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
+            runGuarded {
                 previousOperation?.join()
                 gradeCurrentTask(session = session, isRetry = isRetry, task = task, saved = saved)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: AssessmentOwnershipException) {
-                Unit
-            } catch (_: Exception) {
-                showUndetermined()
             }
         }
     }
@@ -381,7 +341,6 @@ constructor(
                 _uiState.update {
                     it.copy(
                         phase = PlacementPhase.INSUFFICIENT_EVIDENCE,
-                        canRetry = true,
                         insufficientReason = transition.reason,
                         pendingGradingReason = if (canRetryGrading) transition.reason else null,
                         activeDialog = if (canRetryGrading) it.activeDialog else null
@@ -409,19 +368,12 @@ constructor(
             retryGrading()
             return
         }
-        if (_uiState.value.phase != PlacementPhase.INSUFFICIENT_EVIDENCE || !_uiState.value.canRetry) return
+        if (_uiState.value.phase != PlacementPhase.INSUFFICIENT_EVIDENCE) return
         launchOperation { openCurrentTask() }
     }
 
-    private fun isCurrentOwner(uid: String): Boolean {
-        val currentUserId =
-            try {
-                authRepository.requireCurrentUserId()
-            } catch (_: IllegalStateException) {
-                null
-            }
-        return !isLeaving && userId == uid && currentUserId == uid
-    }
+    private fun isCurrentOwner(uid: String): Boolean =
+        !isLeaving && userId == uid && authRepository.getCurrentUserId() == uid
 
     private suspend fun ensureOwner(uid: String) {
         currentCoroutineContext().ensureActive()
@@ -449,13 +401,9 @@ constructor(
         scheduleResultExpiry(saved, uid)
         _uiState.update { it.copy(isSavingResult = true, saveFailed = false) }
         try {
-            saveCurrentResult(saved = saved, result = result, uid = uid)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: AssessmentOwnershipException) {
-            Unit
-        } catch (_: Exception) {
-            _uiState.update { it.copy(saveFailed = true) }
+            runGuarded(onError = { _uiState.update { it.copy(saveFailed = true) } }) {
+                saveCurrentResult(saved = saved, result = result, uid = uid)
+            }
         } finally {
             _uiState.update { it.copy(isSavingResult = false) }
         }
@@ -468,28 +416,21 @@ constructor(
                 delay(PlacementRules.getResultDelayMillis(saved, clock.millis()))
                 if (isCurrentOwner(uid) && checkpoint === saved && !_uiState.value.isResultSaved) {
                     operationJob?.cancel()
-                    try {
+                    runGuarded(onError = { if (isCurrentOwner(uid)) showUndetermined() }) {
                         expireResult(saved)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: AssessmentOwnershipException) {
-                        Unit
-                    } catch (_: Exception) {
-                        if (isCurrentOwner(uid)) showUndetermined()
                     }
                 }
             }
     }
 
     private suspend fun saveCurrentResult(saved: PlacementCheckpoint, result: PlacementResult, uid: String) {
-        check(authRepository.requireCurrentUserId() == uid && saved.userId == uid)
+        check(authRepository.getCurrentUserId() == uid && saved.userId == uid)
         if (PlacementRules.isExpired(saved, clock.millis())) {
             expireResult(saved)
             return
         }
         val profile = checkNotNull(userRepository.getUser(userId = uid, requireServer = true).getOrThrow())
         ensureOwner(uid)
-        check(profile.userId == uid)
         check(PlacementRules.canSaveResult(profile, result))
         checkpointRepository.saveCheckpoint(saved)
         ensureOwner(uid)
@@ -533,41 +474,56 @@ constructor(
     private fun launchOperation(shouldShowLoading: Boolean = true, operation: suspend () -> Unit) {
         if (isLeaving || operationJob?.isActive == true) return
         if (shouldShowLoading) _uiState.update { it.copy(phase = PlacementPhase.LOADING) }
-        operationJob =
-            viewModelScope.launch {
-                try {
-                    operation()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: AssessmentOwnershipException) {
-                    Unit
-                } catch (exception: Exception) {
-                    showUndetermined()
-                }
-            }
+        operationJob = viewModelScope.launch { runGuarded(block = operation) }
+    }
+
+    private suspend fun runGuarded(
+        onError: () -> Unit = ::showUndetermined,
+        block: suspend () -> Unit
+    ): Boolean =
+        try {
+            block()
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: AssessmentOwnershipException) {
+            false
+        } catch (_: Exception) {
+            onError()
+            false
+        }
+
+    private suspend fun requireStartableProfile(uid: String, shouldClearCheckpoint: Boolean = false): Boolean {
+        val profile = checkNotNull(userRepository.getUser(userId = uid, requireServer = true).getOrThrow())
+        ensureOwner(uid)
+        if (!PlacementRules.canStart(profile)) {
+            if (shouldClearCheckpoint) checkpointRepository.clearCheckpoint(uid)
+            finishAlreadyAssessed()
+            return false
+        }
+        return true
     }
 
     private fun removeCheckpoint(shouldRestart: Boolean) {
         launchOperation(shouldShowLoading = false) {
             val uid = userId ?: return@launchOperation
             _uiState.update { it.copy(isRemovingCheckpoint = true) }
-            try {
-                ensureOwner(uid)
-                checkpointRepository.clearCheckpoint(uid)
-                ensureOwner(uid)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: AssessmentOwnershipException) {
-                return@launchOperation
-            } catch (_: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isRemovingCheckpoint = false,
-                        activeDialog = PlacementDialog.RemoveCheckpointFailed(shouldRestart)
-                    )
+            val cleared =
+                runGuarded(
+                    onError = {
+                        _uiState.update {
+                            it.copy(
+                                isRemovingCheckpoint = false,
+                                activeDialog = PlacementDialog.RemoveCheckpointFailed(shouldRestart)
+                            )
+                        }
+                    }
+                ) {
+                    ensureOwner(uid)
+                    checkpointRepository.clearCheckpoint(uid)
+                    ensureOwner(uid)
                 }
-                return@launchOperation
-            }
+            if (!cleared) return@launchOperation
             checkpoint = null
             _uiState.update {
                 PlacementUiState(phase = PlacementPhase.INTRODUCTION, isStartingAssessment = shouldRestart)
@@ -588,13 +544,7 @@ constructor(
     private suspend fun startNewAssessment(shouldClearCheckpoint: Boolean = true) {
         val uid = userId ?: return
         ensureOwner(uid)
-        val profile = checkNotNull(userRepository.getUser(userId = uid, requireServer = true).getOrThrow())
-        ensureOwner(uid)
-        check(profile.userId == uid)
-        if (!PlacementRules.canStart(profile)) {
-            finishAlreadyAssessed()
-            return
-        }
+        if (!requireStartableProfile(uid)) return
         if (shouldClearCheckpoint) checkpointRepository.clearCheckpoint(uid)
         checkpoint = null
         tasks = taskRepository.getAssessmentTasks().toList()
@@ -609,26 +559,22 @@ constructor(
         if (task == null) stopAssessment(PlacementStopReason.NO_TASK_AVAILABLE)
         else {
             saveCheckpoint(PlacementRules.start(userId = uid, task = task, nowMillis = clock.millis()))
-            openCurrentTask()
+            openCurrentTask(hasFreshTasks = true)
         }
     }
 
-    private suspend fun openCurrentTask() {
+    private suspend fun openCurrentTask(hasFreshTasks: Boolean = false) {
         val saved = checkpoint ?: return
         if (PlacementRules.isExpired(saved, clock.millis())) {
             expireResult(saved)
             return
         }
         ensureOwner(saved.userId)
-        val profile = checkNotNull(userRepository.getUser(userId = saved.userId, requireServer = true).getOrThrow())
-        ensureOwner(saved.userId)
-        check(profile.userId == saved.userId)
-        if (!PlacementRules.canStart(profile)) {
-            finishAlreadyAssessed()
-            return
+        if (!hasFreshTasks) {
+            if (!requireStartableProfile(saved.userId)) return
+            tasks = taskRepository.getAssessmentTasks().toList()
+            ensureOwner(saved.userId)
         }
-        tasks = taskRepository.getAssessmentTasks().toList()
-        ensureOwner(saved.userId)
         val task = PlacementRules.selectTask(step = saved.step, tasks = tasks, checkpoint = saved, random = random)
         val scenario = task?.let { scenarioRepository.getScenario(scenarioId = it.scenarioId, requireServer = true) }
         ensureOwner(saved.userId)
@@ -661,13 +607,22 @@ constructor(
 
     private suspend fun stopAssessment(reason: PlacementStopReason) {
         val uid = userId
-        if (uid != null) checkpointRepository.clearCheckpoint(uid)
         checkpoint = null
+        if (uid != null) {
+            ensureOwner(uid)
+            try {
+                checkpointRepository.clearCheckpoint(uid)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Unit
+            }
+            ensureOwner(uid)
+        }
         _uiState.update {
             it.copy(
                 phase = PlacementPhase.UNDETERMINED,
                 stopReason = reason,
-                canRetry = false,
                 scenario = null,
                 canRetryLoad = false,
                 activeDialog = null
@@ -679,7 +634,6 @@ constructor(
         _uiState.update {
             it.copy(
                 phase = PlacementPhase.UNDETERMINED,
-                canRetry = false,
                 scenario = null,
                 stopReason = null,
                 canRetryLoad = userId != null,

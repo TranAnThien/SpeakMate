@@ -19,7 +19,6 @@ data class TrainingPathUiState(
     val isAssessmentReady: Boolean = false,
     val isRefreshing: Boolean = false,
     val isStale: Boolean = false,
-    val isOpeningActivity: Boolean = false,
     val failure: TrainingPathFailure? = null,
     val noticeDialog: TrainingPathNoticeUiState? = null,
     val pendingNavigation: TrainingActivityDestination? = null
@@ -29,9 +28,6 @@ data class TrainingPathUiState(
 
     val notice: TrainingPathNotice?
         get() = noticeDialog?.notice
-
-    val isLevelInformationVisible: Boolean
-        get() = activeDialog == TrainingPathDialog.LevelInformation
 
     val selectedGoalId: String?
         get() = (activeDialog as? TrainingPathDialog.Goal)?.goalId
@@ -46,7 +42,6 @@ data class TrainingPathUiState(
                 canPrepareCurrentUnit =
                     !isStale &&
                         !isRefreshing &&
-                        !isOpeningActivity &&
                         goal?.let { g ->
                             g.units.any { it.status == TrainingProgressStatus.CURRENT && it.canOpen } ||
                                 (g.status == TrainingProgressStatus.COMPLETED &&

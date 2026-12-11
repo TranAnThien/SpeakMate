@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.project.speakmate.R
-import com.project.speakmate.ui.components.assessment.AssessmentCriterionType
 import com.project.speakmate.ui.components.card.AssessmentCriterionCard
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.training.state.UnitResultCriterionUiState
@@ -13,22 +12,11 @@ import com.project.speakmate.ui.training.state.UnitResultEvaluation
 @Composable
 fun UnitResultCriterionCard(
     criterion: UnitResultCriterionUiState,
-    modifier: Modifier = Modifier,
-    title: String = ""
+    title: String,
+    modifier: Modifier = Modifier
 ) {
     AssessmentCriterionCard(
-        title =
-            title.ifBlank {
-                stringResource(
-                    when (criterion.criterion) {
-                        AssessmentCriterionType.RANGE -> R.string.unit_result_criterion_name_0
-                        AssessmentCriterionType.ACCURACY -> R.string.unit_result_criterion_name_1
-                        AssessmentCriterionType.FLUENCY -> R.string.unit_result_criterion_name_2
-                        AssessmentCriterionType.INTERACTION -> R.string.unit_result_criterion_name_3
-                        AssessmentCriterionType.COHERENCE -> R.string.unit_result_criterion_name_4
-                    }
-                )
-            },
+        title = title,
         description =
             criterion.description.ifBlank {
                 stringResource(

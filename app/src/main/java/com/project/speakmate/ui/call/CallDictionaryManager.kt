@@ -71,8 +71,8 @@ class CallDictionaryManager @Inject constructor(
                         dictionaryRepository.lookUp(word, sentenceContext)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (failure: Exception) {
-                        DictionaryLookupResult.Error(failure)
+                    } catch (_: Exception) {
+                        DictionaryLookupResult.Error
                     }
                 if (request != dictionaryLookupRequest) return@launch
 
@@ -183,32 +183,18 @@ class CallDictionaryManager @Inject constructor(
         updateDictionary { null }
     }
 
-    fun retryLookup(
-        currentDictionary: () -> CallDictionaryUiState?,
-        updateDictionary: ((CallDictionaryUiState?) -> CallDictionaryUiState?) -> Unit
-    ): CallDictionaryUiState? {
-        updateDictionary { dictionary ->
-            if (dictionary?.status != CallDictionaryStatus.ERROR) dictionary
-            else dictionary.copy(status = CallDictionaryStatus.LOADING)
-        }
-        return currentDictionary()
-    }
-
     fun playWord(
         currentDictionary: () -> CallDictionaryUiState?,
         updateDictionary: ((CallDictionaryUiState?) -> CallDictionaryUiState?) -> Unit
     ) {
         val dictionary = currentDictionary() ?: return
-        if (dictionary.status != CallDictionaryStatus.SUCCESS || dictionary.isPronouncing) return
+        if (dictionary.status != CallDictionaryStatus.SUCCESS ||
+            dictionary.pronunciation == PronunciationState.LOADING ||
+            dictionary.pronunciation == PronunciationState.PLAYING)
+            return
         val session = repository.sessionState.value
         if (session.isFinalizing || session.state != CallState.ACTIVE && session.state != CallState.PAUSED) return
-        updateDictionary {
-            it?.copy(
-                isPronouncing = true,
-                isPronunciationLoading = true,
-                hasPronunciationError = false
-            )
-        }
+        updateDictionary { it?.copy(pronunciation = PronunciationState.LOADING) }
         repository.playPronunciation(dictionary.word)
     }
 

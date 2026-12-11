@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
 import com.project.speakmate.ui.components.assessment.AssessmentActionRow
+import com.project.speakmate.ui.components.assessment.AssessmentActionStatus
 import com.project.speakmate.ui.components.assessment.AssessmentCriterionType
 import com.project.speakmate.ui.components.card.SpeakMateCard
 import com.project.speakmate.ui.components.text.TitleText
@@ -41,6 +42,12 @@ fun GoalAssessmentResultDetails(
                 SpeakMateCard {
                     AssessmentActionRow(
                         text = action.text,
+                        status =
+                            when (action.evaluation) {
+                                UnitResultEvaluation.PASSED -> AssessmentActionStatus.PASSED
+                                UnitResultEvaluation.NOT_PASSED -> AssessmentActionStatus.NOT_PASSED
+                                UnitResultEvaluation.NOT_EVALUATED -> AssessmentActionStatus.NOT_EVALUATED
+                            },
                         statusLabel = stringResource(
                             when (action.evaluation) {
                                 UnitResultEvaluation.PASSED -> R.string.unit_result_action_completed
@@ -48,16 +55,6 @@ fun GoalAssessmentResultDetails(
                                 UnitResultEvaluation.NOT_EVALUATED -> R.string.home_unassessed
                             }
                         ),
-                        iconRes = when (action.evaluation) {
-                            UnitResultEvaluation.PASSED -> R.drawable.ic_placement_passed
-                            UnitResultEvaluation.NOT_PASSED -> R.drawable.ic_placement_failed
-                            UnitResultEvaluation.NOT_EVALUATED -> R.drawable.ic_training_result_unknown
-                        },
-                        statusColor = when (action.evaluation) {
-                            UnitResultEvaluation.PASSED -> DesignColor.Success
-                            UnitResultEvaluation.NOT_PASSED -> DesignColor.Error
-                            UnitResultEvaluation.NOT_EVALUATED -> DesignColor.Muted
-                        },
                         iconBackground = DesignColor.Surface
                     )
                 }

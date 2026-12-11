@@ -6,7 +6,6 @@ import com.project.speakmate.domain.model.SpeakingLevel
 
 @Immutable
 data class PromotionResultUiState(
-    val presentation: PromotionResultPresentation = PromotionResultPresentation.PROMOTED,
     val transition: ReassessmentTransition? = null,
     val currentLevel: SpeakingLevel = SpeakingLevel.A1,
     val nextLevel: SpeakingLevel = SpeakingLevel.A2,

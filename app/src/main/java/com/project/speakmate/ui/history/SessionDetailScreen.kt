@@ -51,12 +51,11 @@ fun SessionDetailScreen(
     onBack: () -> Unit,
     onRetrySession: () -> Unit,
     onRetryTranscript: () -> Unit,
-    onReturnToHistory: () -> Unit,
+    onRetryGrading: () -> Unit,
+    onSaveUnassessed: () -> Unit,
+    onRetrySave: () -> Unit,
     modifier: Modifier = Modifier,
-    listState: LazyListState = rememberLazyListState(),
-    onRetryGrading: () -> Unit = {},
-    onSaveUnassessed: () -> Unit = {},
-    onRetrySave: () -> Unit = {}
+    listState: LazyListState = rememberLazyListState()
 ) {
     val metadata =
         listOf(rememberHistoryDateTime(state.startedAtMillis), state.duration)
@@ -91,8 +90,8 @@ fun SessionDetailScreen(
                                 if (isBlocked) R.string.session_detail_return_history else R.string.content_retry
                             ),
                         secondaryText = if (isBlocked) "" else stringResource(R.string.session_detail_return_history),
-                        onPrimaryAction = if (isBlocked) onReturnToHistory else onRetrySession,
-                        onSecondaryAction = onReturnToHistory,
+                        onPrimaryAction = if (isBlocked) onBack else onRetrySession,
+                        onSecondaryAction = onBack,
                         modifier = Modifier.verticalScroll(rememberScrollState())
                     )
                 }
@@ -103,10 +102,18 @@ fun SessionDetailScreen(
                     contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    when (state.presentation) {
-                        SessionDetailPresentation.COMPLETED,
-                        SessionDetailPresentation.TRANSCRIPT_ERROR -> {
-                            item(key = "session-summary", contentType = SessionDetailUiState::class) {
+                    if (state.presentation == SessionDetailPresentation.LOADING) {
+                        item(key = "session-loading", contentType = SessionDetailPresentation.LOADING) {
+                            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                                SpeakMateLoadingIndicator()
+                                TitleText(
+                                    text = stringResource(R.string.session_detail_loading_title),
+                                    color = DesignColor.Primary
+                                )
+                            }
+                        }
+                    } else {
+                        item(key = "session-summary", contentType = SessionDetailUiState::class) {
                                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                     CaptionText(
                                         text =
@@ -238,8 +245,8 @@ fun SessionDetailScreen(
                                             ),
                                         secondaryText = "",
                                         onPrimaryAction =
-                                            if (isBlocked) onReturnToHistory else onRetryTranscript,
-                                        onSecondaryAction = onReturnToHistory
+                                            if (isBlocked) onBack else onRetryTranscript,
+                                        onSecondaryAction = onBack
                                     )
                                 }
                             else if (!state.hasPendingContent)
@@ -259,18 +266,6 @@ fun SessionDetailScreen(
                                         color = DesignColor.Muted
                                     )
                                 }
-                        }
-                        SessionDetailPresentation.LOADING ->
-                            item(key = "session-loading", contentType = SessionDetailPresentation.LOADING) {
-                                Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                                    SpeakMateLoadingIndicator()
-                                    TitleText(
-                                        text = stringResource(R.string.session_detail_loading_title),
-                                        color = DesignColor.Primary
-                                    )
-                                }
-                            }
-                        SessionDetailPresentation.LOAD_ERROR -> Unit
                     }
                 }
         }

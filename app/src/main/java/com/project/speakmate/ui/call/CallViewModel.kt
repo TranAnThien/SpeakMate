@@ -15,6 +15,8 @@ import com.project.speakmate.domain.model.TranscriptMessage
 import com.project.speakmate.domain.repository.CallRepository
 import com.project.speakmate.domain.repository.PracticeCompletionRepository
 import com.project.speakmate.domain.rules.CallTimingRules
+import com.project.speakmate.ui.call.components.isValidTranscriptSelection
+import com.project.speakmate.ui.call.state.CallDictionaryStatus
 import com.project.speakmate.ui.call.state.CallDictionaryUiState
 import com.project.speakmate.ui.call.state.CallDialog
 import com.project.speakmate.ui.call.state.CallPresentation
@@ -28,7 +30,6 @@ import com.project.speakmate.utils.extension.defaultFalse
 import com.project.speakmate.utils.extension.toDurationLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -140,6 +141,7 @@ constructor(
         this.shouldSavePractice = shouldSavePractice
         hasProcessedCurrentSession = false
         val activityType = context.activityType
+        val assessmentContext = context as? CallActivityContext.Assessment
         val trainingContext = context as? CallActivityContext.Training
         _uiState.update {
             it.copy(
@@ -161,9 +163,10 @@ constructor(
                 hasCompletionError = false,
                 activityType = activityType,
                 activityIndex =
-                    (trainingContext?.activityScenario?.activity as? TrainingActivity.UnitActivity)
-                        ?.unitIndex
-                        ?.plus(1),
+                    assessmentContext?.step
+                        ?: (trainingContext?.activityScenario?.activity as? TrainingActivity.UnitActivity)
+                            ?.unitIndex
+                            ?.plus(1),
                 goalNumber = trainingContext?.goalNumber,
                 goalTitle = trainingContext?.goalTitle.defaultEmpty(),
                 isReplay = trainingContext?.isReplay.defaultFalse(),
@@ -240,10 +243,7 @@ constructor(
         val message = _uiState.value.messages.firstOrNull { it.id == messageId } ?: return
         val session = repository.sessionState.value
         if (session.isFinalizing || session.state != CallState.ACTIVE && session.state != CallState.PAUSED) return
-        if (!_uiState.value.isTranscriptAvailable ||
-            word.isBlank() ||
-            selectionStart !in message.text.indices ||
-            !message.text.regionMatches(selectionStart, word, 0, word.length))
+        if (!_uiState.value.isTranscriptAvailable || !isValidTranscriptSelection(message.text, selectionStart, word))
             return
         _uiState.update { it.copy(transcriptHintWord = null) }
         dictionaryManager.selectWord(
@@ -264,7 +264,8 @@ constructor(
     fun closeDictionary() = dictionaryManager.close(updateDictionary)
 
     fun retryLookup() {
-        val currentDict = dictionaryManager.retryLookup(currentDictionary, updateDictionary) ?: return
+        val currentDict = currentDictionary() ?: return
+        if (currentDict.status != CallDictionaryStatus.ERROR) return
         selectWord(
             messageId = currentDict.messageId,
             selectionStart = currentDict.selectionStart,
@@ -273,10 +274,6 @@ constructor(
     }
 
     fun playDictionaryWord() = dictionaryManager.playWord(currentDictionary, updateDictionary)
-
-    fun showConfigurationError() {
-        _uiState.update { it.copy(presentation = CallPresentation.FAILED, failure = CallFailure.CONFIGURATION) }
-    }
 
     fun stopDictionaryWord() = dictionaryManager.stopWord()
 
@@ -368,8 +365,6 @@ constructor(
         val attemptId =
             try {
                 completionRepository.completePractice(CompletedPractice(context, session))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             } catch (_: Exception) {
                 null
             }

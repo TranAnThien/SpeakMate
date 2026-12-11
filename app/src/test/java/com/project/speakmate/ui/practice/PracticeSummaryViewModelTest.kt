@@ -67,7 +67,7 @@ class PracticeSummaryViewModelTest {
     @Test
     fun restoringWaitsForTheServerBeforeExposingTheSavedTranscript() = runTest {
         val gate = CompletableDeferred<PracticeAttempt>()
-        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID, requireServer = true) } coAnswers {
+        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID) } coAnswers {
             Result.success(gate.await())
         }
         val viewModel = createViewModel()
@@ -80,7 +80,7 @@ class PracticeSummaryViewModelTest {
         assertEquals(ATTEMPT_ID, viewModel.getSavedAttemptId())
         assertEquals(SCENARIO_TITLE, viewModel.uiState.value.scenarioTitle)
         assertEquals(MESSAGE_CONTENT, viewModel.uiState.value.messages.single().text)
-        coVerify(exactly = 1) { history.getSessionDetail(attemptId = ATTEMPT_ID, requireServer = true) }
+        coVerify(exactly = 1) { history.getSessionDetail(attemptId = ATTEMPT_ID) }
     }
 
     @Test
@@ -110,7 +110,7 @@ class PracticeSummaryViewModelTest {
 
     @Test
     fun unexpectedFailureUsesTheGenericFallback() = runTest {
-        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID, requireServer = true) } throws
+        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID) } throws
             IllegalStateException()
         val state = createViewModel().uiState.value
         assertEquals(PracticeSummaryPresentation.UNAVAILABLE, state.presentation)
@@ -126,7 +126,7 @@ class PracticeSummaryViewModelTest {
             assertFalse(viewModel.uiState.value.canReload)
             viewModel.retry()
         }
-        coVerify(exactly = 0) { history.getSessionDetail(any(), any()) }
+        coVerify(exactly = 0) { history.getSessionDetail(any()) }
         verify(exactly = 0) { completion.observeCompletion(any()) }
     }
 
@@ -135,16 +135,16 @@ class PracticeSummaryViewModelTest {
         val viewModel = createViewModel(arguments = SavedStateHandle())
         assertEquals(HistoryReadFailure.INVALID_DATA, viewModel.uiState.value.loadFailure)
         assertFalse(viewModel.uiState.value.canReload)
-        coVerify(exactly = 0) { history.getSessionDetail(any(), any()) }
+        coVerify(exactly = 0) { history.getSessionDetail(any()) }
     }
 
     @Test
     fun retryClearsTheFailureAndIgnoresRepeatedTapsWhileLoading() = runTest {
-        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID, requireServer = true) } returns
+        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID) } returns
             Result.failure(HistoryReadException(HistoryReadFailure.NETWORK))
         val viewModel = createViewModel()
         val gate = CompletableDeferred<PracticeAttempt>()
-        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID, requireServer = true) } coAnswers {
+        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID) } coAnswers {
             Result.success(gate.await())
         }
         viewModel.retry()
@@ -156,7 +156,7 @@ class PracticeSummaryViewModelTest {
         assertEquals(PracticeSummaryPresentation.SAVED, viewModel.uiState.value.presentation)
         assertNull(viewModel.uiState.value.loadFailure)
         assertFalse(viewModel.uiState.value.canReload)
-        coVerify(exactly = 2) { history.getSessionDetail(attemptId = ATTEMPT_ID, requireServer = true) }
+        coVerify(exactly = 2) { history.getSessionDetail(attemptId = ATTEMPT_ID) }
         verify(exactly = 0) { completion.retrySave(any()) }
     }
 
@@ -167,11 +167,11 @@ class PracticeSummaryViewModelTest {
             HistoryReadFailure.ACCESS_DENIED,
             HistoryReadFailure.INVALID_DATA
         )) {
-            coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID, requireServer = true) } returns
+            coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID) } returns
                 Result.failure(HistoryReadException(reason))
             createViewModel().retry()
         }
-        coVerify(exactly = 3) { history.getSessionDetail(attemptId = ATTEMPT_ID, requireServer = true) }
+        coVerify(exactly = 3) { history.getSessionDetail(attemptId = ATTEMPT_ID) }
     }
 
     @Test
@@ -180,7 +180,7 @@ class PracticeSummaryViewModelTest {
         val viewModel = createViewModel()
         viewModel.showTranscript()
         assertTrue(viewModel.uiState.value.isTranscriptVisible)
-        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID, requireServer = true) } returns
+        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID) } returns
             Result.failure(HistoryReadException(HistoryReadFailure.ACCESS_DENIED))
         completionState.value = PracticeCompletionState.Unavailable
         runCurrent()
@@ -196,7 +196,7 @@ class PracticeSummaryViewModelTest {
 
     @Test
     fun cancellationIsNotConvertedIntoARecoveryError() = runTest {
-        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID, requireServer = true) } throws
+        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID) } throws
             CancellationException()
         val state = createViewModel().uiState.value
         assertEquals(PracticeSummaryPresentation.RESTORING, state.presentation)
@@ -208,7 +208,7 @@ class PracticeSummaryViewModelTest {
     fun clearingTheViewModelCancelsRestorationAndReleasesTheCompletion() = runTest {
         val gate = CompletableDeferred<PracticeAttempt>()
         var isCancelled = false
-        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID, requireServer = true) } coAnswers {
+        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID) } coAnswers {
             try {
                 Result.success(gate.await())
             } catch (cancelled: CancellationException) {
@@ -226,7 +226,7 @@ class PracticeSummaryViewModelTest {
 
     @Test
     fun restoredAttemptWithADifferentIdentityIsNotExposedAsSaved() = runTest {
-        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID, requireServer = true) } returns
+        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID) } returns
             Result.success(attempt().copy(attemptId = OTHER_ATTEMPT_ID))
         val viewModel = createViewModel()
         assertEquals(PracticeSummaryPresentation.UNAVAILABLE, viewModel.uiState.value.presentation)
@@ -234,8 +234,28 @@ class PracticeSummaryViewModelTest {
         assertNull(viewModel.getSavedAttemptId())
     }
 
+    @Test
+    fun retryAndLoadFailurePreserveScenarioTitle() = runTest {
+        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID) } returns
+            Result.failure(HistoryReadException(HistoryReadFailure.NETWORK))
+        val viewModel = createViewModel()
+        assertEquals(PracticeSummaryPresentation.UNAVAILABLE, viewModel.uiState.value.presentation)
+        assertEquals(SCENARIO_TITLE, viewModel.uiState.value.scenarioTitle)
+
+        val gate = CompletableDeferred<PracticeAttempt>()
+        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID) } coAnswers {
+            Result.success(gate.await())
+        }
+        viewModel.retry()
+        assertEquals(PracticeSummaryPresentation.RESTORING, viewModel.uiState.value.presentation)
+        assertEquals(SCENARIO_TITLE, viewModel.uiState.value.scenarioTitle)
+        gate.complete(attempt())
+        runCurrent()
+        assertEquals(SCENARIO_TITLE, viewModel.uiState.value.scenarioTitle)
+    }
+
     private fun assertLoadFailure(reason: HistoryReadFailure, canReload: Boolean) {
-        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID, requireServer = true) } returns
+        coEvery { history.getSessionDetail(attemptId = ATTEMPT_ID) } returns
             Result.failure(HistoryReadException(reason))
         val state = createViewModel().uiState.value
         assertEquals(PracticeSummaryPresentation.UNAVAILABLE, state.presentation)

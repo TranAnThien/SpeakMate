@@ -36,12 +36,27 @@ class CallRecoveryViewModel @Inject constructor(
                     } catch (_: Exception) {
                         false
                     }
-                    _uiState.update { CallRecoveryUiState(uid, false, interrupted, interrupted) }
+                    _uiState.update {
+                        CallRecoveryUiState(
+                            userId = uid,
+                            isLoading = false,
+                            wasInterrupted = interrupted,
+                            isNoticeVisible = interrupted
+                        )
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                _uiState.update { CallRecoveryUiState(isLoading = false) }
+                val fallbackUserId = _uiState.value.userId ?: authRepository.getCurrentUserId()
+                _uiState.update {
+                    CallRecoveryUiState(
+                        userId = fallbackUserId,
+                        isLoading = false,
+                        wasInterrupted = false,
+                        isNoticeVisible = false
+                    )
+                }
             }
         }
     }

@@ -108,6 +108,7 @@ class ActiveCallLocalDataSourceTest {
 
     private fun source(scope: CoroutineScope): ActiveCallLocalDataSource {
         every { context.getSharedPreferences(any(), any()) } returns storage.preferences
+        every { auth.getCurrentUserId() } answers { signedInUser }
         every { auth.requireCurrentUserId() } answers { checkNotNull(signedInUser) }
         return ActiveCallLocalDataSource(context, scope, auth)
     }

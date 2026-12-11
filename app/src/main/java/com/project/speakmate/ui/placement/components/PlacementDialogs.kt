@@ -9,7 +9,6 @@ fun PlacementDialogs(
     isRemovingCheckpoint: Boolean,
     onResume: () -> Unit,
     onRestart: () -> Unit,
-    onDefer: () -> Unit,
     onDiscardCheckpoint: () -> Unit,
     onRetryRemoveCheckpoint: () -> Unit,
     onDismiss: () -> Unit,
@@ -21,7 +20,6 @@ fun PlacementDialogs(
             isRemovingCheckpoint = isRemovingCheckpoint,
             onResume = onResume,
             onRestart = onRestart,
-            onDefer = onDefer,
             onDiscardCheckpoint = onDiscardCheckpoint,
             onDismiss = onDismiss
         )

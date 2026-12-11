@@ -15,7 +15,7 @@ interface UserRepository {
         criteria: SpeakingCriteriaResult,
         assessedAtMillis: Long,
         trainingProgress: TrainingProgress,
-        isPromotion: Boolean = false
+        isPromotion: Boolean
     ): Result<Unit>
     suspend fun markNotAssessed(): Result<Unit>
 }

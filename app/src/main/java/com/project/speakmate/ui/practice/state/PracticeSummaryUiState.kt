@@ -2,8 +2,8 @@ package com.project.speakmate.ui.practice.state
 
 import com.project.speakmate.domain.model.HistoryReadFailure
 import com.project.speakmate.domain.model.PracticeSaveFailure
-import com.project.speakmate.domain.rules.PracticeSaveRetryRules
 import com.project.speakmate.ui.components.transcript.TranscriptMessageUiState
+import com.project.speakmate.utils.extension.canRetrySave
 
 data class PracticeSummaryUiState(
     val scenarioTitle: String = "",
@@ -19,5 +19,5 @@ data class PracticeSummaryUiState(
             (loadFailure == HistoryReadFailure.NETWORK || loadFailure == HistoryReadFailure.UNKNOWN)
 
     val canRetrySave: Boolean
-        get() = saveFailure?.let(PracticeSaveRetryRules::canRetry) != false
+        get() = saveFailure.canRetrySave()
 }

@@ -18,29 +18,32 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.project.speakmate.domain.model.CallActivityContext
-import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallSessionState
-import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.ui.call.components.CallAudioVisualizer
 import com.project.speakmate.ui.call.components.CallDurationLabel
 import com.project.speakmate.ui.call.state.CallPresentation
-import com.project.speakmate.utils.extension.default
 import kotlinx.coroutines.flow.StateFlow
+
+private val AUDIO_METER_ACTIVE_PRESENTATIONS =
+    setOf(
+        CallPresentation.LISTENING,
+        CallPresentation.USER_SPEAKING,
+        CallPresentation.SPEAKING,
+        CallPresentation.BARGE_IN
+    )
 
 @Composable
 fun CallRoute(
-    scenario: Scenario,
-    activityType: CallActivityType,
+    activityContext: CallActivityContext,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
-    communicativeGoal: String = "",
     onCallFinished: ((CallSessionState) -> Unit)? = null,
-    activityContext: CallActivityContext? = null,
     onPracticeCompleted: ((String) -> Unit)? = null,
     shouldSavePractice: Boolean = true
 ) {
+    val scenario = activityContext.scenario
+    val activityType = activityContext.activityType
     val assessmentContext = activityContext as? CallActivityContext.Assessment
-    val trainingContext = activityContext as? CallActivityContext.Training
     val viewModel: CallViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val onExitRequested by rememberUpdatedState(onExit)
@@ -51,9 +54,6 @@ fun CallRoute(
     val permissionController =
         rememberCallPermissionController(
             viewModel = viewModel,
-            scenario = scenario,
-            activityType = activityType,
-            communicativeGoal = communicativeGoal,
             activityContext = activityContext,
             shouldSavePractice = shouldSavePractice
         )
@@ -115,26 +115,13 @@ fun CallRoute(
                 title = scenario.name
             )
         } else {
-            val isAudioMeterActive =
-                !state.isMuted &&
-                    state.presentation != CallPresentation.READY &&
-                    state.presentation != CallPresentation.CONNECTING &&
-                    state.presentation != CallPresentation.PAUSED &&
-                    state.presentation != CallPresentation.RECONNECTING &&
-                    state.presentation != CallPresentation.FINALIZING &&
-                    state.presentation != CallPresentation.MICROPHONE_BLOCKED &&
-                    state.presentation != CallPresentation.PROCESSING
+            val isAudioMeterActive = !state.isMuted && state.presentation in AUDIO_METER_ACTIVE_PRESENTATIONS
             CallScreen(
                 state = state,
                 title = scenario.name,
                 shouldSavePractice = shouldSavePractice,
-                activityIndex = assessmentContext?.step.default(state.activityIndex),
                 activityLevel = assessmentContext?.targetLevel,
                 activityRole = assessmentContext?.role,
-                goalNumber = trainingContext?.goalNumber.default(state.goalNumber),
-                goalTitle = trainingContext?.goalTitle?.ifBlank { state.goalTitle }.default(state.goalTitle),
-                isReplay = trainingContext?.isReplay.default(state.isReplay),
-                onReturnToPreparation = viewModel::exitCall,
                 onToggleMute = viewModel::toggleMute,
                 onEndCall = viewModel::requestEndCall,
                 onConfirmEndCall = viewModel::confirmEndCall,

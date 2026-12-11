@@ -35,27 +35,31 @@ fun ReassessmentStatusScreen(
     val isGrading = phase == ReassessmentPhase.GRADING
     val isLoading = phase == ReassessmentPhase.LOADING || phase == ReassessmentPhase.CLOSED
     val isProcessing = isGrading || isLoading
-    val title = when {
-        hasPendingGrading -> stringResource(R.string.promotion_grading_failed_title)
-        isNextTask -> stringResource(
-            if (step == ReassessmentStep.NEXT_PROBE) R.string.promotion_next_probe_title
-            else R.string.promotion_next_confirmation_title,
-            targetLevel.name
-        )
-        isGrading -> stringResource(R.string.promotion_grading_title)
-        isLoading -> stringResource(R.string.assessment_loading_title)
-        else -> stringResource(R.string.promotion_runtime_load_error)
-    }
-    val description = when {
-        hasPendingGrading -> stringResource(R.string.promotion_grading_failed_description)
-        isNextTask -> stringResource(
-            if (step == ReassessmentStep.NEXT_PROBE) R.string.promotion_next_probe_description
-            else R.string.promotion_next_confirmation_description
-        )
-        isGrading -> stringResource(R.string.promotion_grading_description)
-        isLoading -> stringResource(R.string.assessment_loading_description)
-        else -> stringResource(R.string.promotion_load_failed_description)
-    }
+    val (title, description) =
+        when {
+            hasPendingGrading ->
+                stringResource(R.string.promotion_grading_failed_title) to
+                    stringResource(R.string.promotion_grading_failed_description)
+            isNextTask ->
+                stringResource(
+                    if (step == ReassessmentStep.NEXT_PROBE) R.string.promotion_next_probe_title
+                    else R.string.promotion_next_confirmation_title,
+                    targetLevel.name
+                ) to
+                    stringResource(
+                        if (step == ReassessmentStep.NEXT_PROBE) R.string.promotion_next_probe_description
+                        else R.string.promotion_next_confirmation_description
+                    )
+            isGrading ->
+                stringResource(R.string.promotion_grading_title) to
+                    stringResource(R.string.promotion_grading_description)
+            isLoading ->
+                stringResource(R.string.assessment_loading_title) to
+                    stringResource(R.string.assessment_loading_description)
+            else ->
+                stringResource(R.string.promotion_runtime_load_error) to
+                    stringResource(R.string.promotion_load_failed_description)
+        }
     PlacementStateContent(
         title = title,
         description = description,
@@ -78,7 +82,10 @@ fun ReassessmentStatusScreen(
         actions = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (hasReachedAudioLimit) {
-                    DetailText(text = stringResource(R.string.placement_time_limit_notice))
+                    val maxAudioMinutes =
+                        AppConstant.MAX_ASSESSMENT_AUDIO_MILLIS /
+                            (AppConstant.MILLIS_PER_SECOND * AppConstant.SECONDS_PER_MINUTE)
+                    DetailText(text = stringResource(R.string.placement_time_limit_notice, maxAudioMinutes))
                 }
                 when {
                     hasPendingGrading -> PrimaryButton(

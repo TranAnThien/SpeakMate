@@ -6,7 +6,6 @@ import com.project.speakmate.domain.model.CallSessionState
 import com.project.speakmate.domain.model.AssessmentEvidence
 import com.project.speakmate.domain.repository.AssessmentGradingRepository
 import javax.inject.Inject
-import java.util.UUID
 
 class AssessmentGradingRepositoryImpl @Inject constructor(
     private val manager: AssessmentGradingManager
@@ -19,20 +18,12 @@ class AssessmentGradingRepositoryImpl @Inject constructor(
         userId: String,
         expiresAtMillis: Long
     ) = grade(
-        AssessmentEvidence(
+        AssessmentEvidence.fromCallSession(
             targetLevel = task.targetLevel,
             communicativeGoal = task.communicativeGoal,
-            requiredActions = emptyList(),
-            callOutcome = checkNotNull(session.outcome),
-            failure = session.failure,
-            hasUserSpeech = session.hasUserSpeech,
-            transcript = session.transcript.toList(),
-            audioDurationMillis = session.assessmentAudioDurationMillis,
-            assessmentAudioId = session.assessmentAudioId,
-            taskId = task.taskId,
-            expiresAtMillis = expiresAtMillis,
+            session = session,
             userId = userId,
-            operationId = UUID.randomUUID().toString()
+            expiresAtMillis = expiresAtMillis
         )
     )
     override suspend fun retry() = manager.retry()

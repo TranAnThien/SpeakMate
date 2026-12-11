@@ -84,15 +84,13 @@ class FakeHistoryRepository : HistoryRepository {
         return PracticeHistoryPage(attempts = page, nextCursor = next, hasMore = hasMore)
     }
 
-    override suspend fun getPracticeAttempt(attemptId: String, requireServer: Boolean): Result<PracticeAttempt> =
-        getSessionDetail(attemptId, requireServer).map { it.copy(transcripts = emptyList()) }
+    override suspend fun getPracticeAttempt(attemptId: String): Result<PracticeAttempt> =
+        getSessionDetail(attemptId).map { it.copy(transcripts = emptyList()) }
 
-    override suspend fun getSessionMessages(
-        attemptId: String,
-        requireServer: Boolean
-    ): Result<List<TranscriptMessage>> = getSessionDetail(attemptId, requireServer).map { it.transcripts }
+    override suspend fun getSessionMessages(attemptId: String): Result<List<TranscriptMessage>> =
+        getSessionDetail(attemptId).map { it.transcripts }
 
-    override suspend fun getSessionDetail(attemptId: String, requireServer: Boolean): Result<PracticeAttempt> {
+    override suspend fun getSessionDetail(attemptId: String): Result<PracticeAttempt> {
         val attempt = attempts[attemptId] ?: return Result.failure(NoSuchElementException())
         return Result.success(attempt)
     }

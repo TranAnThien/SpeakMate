@@ -61,11 +61,11 @@ fun SavedVocabScreen(
     onClearSearch: () -> Unit,
     onPlayClick: (VocabularyItem) -> Unit,
     onDeleteClick: (VocabularyItem) -> Unit,
-    modifier: Modifier = Modifier,
-    onRetry: () -> Unit = {},
-    onRetryDelete: () -> Unit = {},
-    onDismissDeleteError: () -> Unit = {},
-    onStartPractice: () -> Unit = {}
+    onRetry: () -> Unit,
+    onRetryDelete: () -> Unit,
+    onDismissDeleteError: () -> Unit,
+    onStartPractice: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -176,8 +176,6 @@ fun SavedVocabScreen(
                                 if (uiState.hasLoaded) R.string.saved_vocab_stale
                                 else R.string.saved_vocab_load_error
                             ),
-                        descriptionStyle = DesignTypography.Body,
-                        descriptionColor = DesignColor.Muted,
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         illustration = {
@@ -200,8 +198,6 @@ fun SavedVocabScreen(
                                 if (uiState.searchQuery.isNotBlank()) R.string.saved_vocab_no_matches
                                 else R.string.saved_vocab_empty
                             ),
-                        descriptionStyle = DesignTypography.Body,
-                        descriptionColor = DesignColor.Muted,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -255,15 +251,14 @@ fun SavedVocabScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (uiState.deletingCount > 0)
-                    DetailText(
-                        text =
-                            pluralStringResource(
-                                R.plurals.saved_vocab_deleting_words,
-                                uiState.deletingCount,
-                                uiState.deletingCount
-                            )
-                    )
+                DetailText(
+                    text =
+                        pluralStringResource(
+                            R.plurals.saved_vocab_deleting_words,
+                            uiState.deletingCount,
+                            uiState.deletingCount
+                        )
+                )
             }
         }
     }

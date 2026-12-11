@@ -87,13 +87,6 @@ object CallUiMapper {
     ): CallDictionaryUiState? =
         currentDictionary.takeIf { isCallOpen }?.let { dictionary ->
             val isCurrent = dictionary.word == session.pronunciationText
-            dictionary.copy(
-                isPronouncing =
-                    isCurrent &&
-                        (session.pronunciation == PronunciationState.PLAYING ||
-                            session.pronunciation == PronunciationState.LOADING),
-                isPronunciationLoading = isCurrent && session.pronunciation == PronunciationState.LOADING,
-                hasPronunciationError = isCurrent && session.pronunciation == PronunciationState.FAILED
-            )
+            dictionary.copy(pronunciation = if (isCurrent) session.pronunciation else PronunciationState.IDLE)
         }
 }

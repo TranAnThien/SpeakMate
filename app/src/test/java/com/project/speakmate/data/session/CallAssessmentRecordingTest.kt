@@ -102,12 +102,12 @@ class CallAssessmentRecordingTest {
         var limits = 0
         val recording = createRecording(AssessmentAudioFileProvider(folder.root)) { limits++ }
         val recorder = checkNotNull(recording.resumeCapture())
-        val maximumBytes = (BYTES_PER_SECOND * AssessmentAudioRecorder.MAX_ASSESSMENT_AUDIO_MILLIS / ONE_SECOND_MILLIS).toInt()
+        val maximumBytes = (BYTES_PER_SECOND * AppConstant.MAX_ASSESSMENT_AUDIO_MILLIS / ONE_SECOND_MILLIS).toInt()
         recording.append(recorder, ByteArray(maximumBytes))
         repeat(2) { assertFalse(recording.canAppend(recorder, byteArrayOf(0, 0))) }
         assertEquals(1, limits)
         recording.finishAssessmentRecording(CallOutcome.COMPLETED)
-        assertEquals(AssessmentAudioRecorder.MAX_ASSESSMENT_AUDIO_MILLIS, recording.assessmentAudioDurationMillis)
+        assertEquals(AppConstant.MAX_ASSESSMENT_AUDIO_MILLIS, recording.assessmentAudioDurationMillis)
     }
 
     @Test

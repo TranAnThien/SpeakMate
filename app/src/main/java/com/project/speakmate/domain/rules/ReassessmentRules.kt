@@ -21,13 +21,13 @@ object ReassessmentRules {
         profile: User,
         result: ReassessmentTransition.Promoted,
         currentLevel: SpeakingLevel
-    ): Boolean {
-        val isAlreadySaved =
-            profile.level == result.newLevel &&
-                profile.lastAssessedAt?.time == result.lastAssessedAtMillis &&
-                profile.latestAssessmentCriteria == result.latestAssessmentCriteria
-        return isAlreadySaved || (profile.level == currentLevel && canStart(profile))
-    }
+    ): Boolean =
+        AssessmentRules.isResultAlreadySaved(
+            profile = profile,
+            level = result.newLevel,
+            assessedAtMillis = result.lastAssessedAtMillis,
+            criteria = result.latestAssessmentCriteria
+        ) || (profile.level == currentLevel && canStart(profile))
 
     fun canStart(user: User): Boolean = user.canStartReassessment()
 
@@ -40,8 +40,7 @@ object ReassessmentRules {
             }
             return ReassessmentTransition.NotEligible(reason)
         }
-        val nextLevel = user.level.getNextLevel()
-            ?: return ReassessmentTransition.Stopped(StopReason.INVALID_STATE)
+        val nextLevel = checkNotNull(user.level.getNextLevel())
         return openStep(ReassessmentState(user.level, nextLevel), tasks, random)
     }
 

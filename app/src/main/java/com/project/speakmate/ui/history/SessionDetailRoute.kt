@@ -18,7 +18,6 @@ fun SessionDetailRoute(
         onBack = onBack,
         onRetrySession = viewModel::retry,
         onRetryTranscript = viewModel::retryTranscript,
-        onReturnToHistory = onBack,
         onRetryGrading = viewModel::retryGrading,
         onSaveUnassessed = viewModel::saveUnassessed,
         onRetrySave = viewModel::retrySave,

@@ -24,9 +24,7 @@ import com.project.speakmate.ui.theme.DesignColor
 @Composable
 fun PromotionResultScreen(
     state: PromotionResultUiState,
-    onBack: () -> Unit,
-    onOpenPromotedPath: () -> Unit,
-    onReturnToCurrentPath: () -> Unit,
+    onExit: () -> Unit,
     onRetryAssessment: () -> Unit,
     modifier: Modifier = Modifier,
     onRetrySave: () -> Unit = {},
@@ -36,8 +34,7 @@ fun PromotionResultScreen(
     val actions: @Composable () -> Unit = {
         PromotionResultActions(
             state = state,
-            onOpenPromotedPath = onOpenPromotedPath,
-            onReturnToCurrentPath = onReturnToCurrentPath,
+            onExit = onExit,
             onRetryAssessment = onRetryAssessment,
             onRetrySave = onRetrySave,
             onOpenProfile = onOpenProfile,
@@ -52,7 +49,7 @@ fun PromotionResultScreen(
         if (isPromoted && !state.isResultSaved || state.transition is ReassessmentTransition.NotEligible ||
             state.transition is ReassessmentTransition.Stopped &&
             state.transition.reason != ReassessmentTransition.StopReason.TECHNICAL_RETRY_LIMIT) {
-            BackAppBar(title = stringResource(R.string.promotion_header), onBack = onBack)
+            BackAppBar(title = stringResource(R.string.promotion_header), onBack = onExit)
         }
         Box(
             modifier = Modifier

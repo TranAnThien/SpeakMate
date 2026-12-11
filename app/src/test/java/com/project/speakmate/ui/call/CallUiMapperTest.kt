@@ -51,20 +51,13 @@ class CallUiMapperTest {
             val dictionary = requireNotNull(
                 CallUiMapper.applySession(state = state, session = session, isCallOpen = true).dictionary
             )
-            assertEquals(
-                pronunciation == PronunciationState.LOADING || pronunciation == PronunciationState.PLAYING,
-                dictionary.isPronouncing
-            )
-            assertEquals(pronunciation == PronunciationState.LOADING, dictionary.isPronunciationLoading)
-            assertEquals(pronunciation == PronunciationState.FAILED, dictionary.hasPronunciationError)
+            assertEquals(pronunciation, dictionary.pronunciation)
 
             val other = session.copy(pronunciationText = OTHER_WORD)
             val otherDictionary = requireNotNull(
                 CallUiMapper.applySession(state = state, session = other, isCallOpen = true).dictionary
             )
-            assertFalse(otherDictionary.isPronouncing)
-            assertFalse(otherDictionary.isPronunciationLoading)
-            assertFalse(otherDictionary.hasPronunciationError)
+            assertEquals(PronunciationState.IDLE, otherDictionary.pronunciation)
             assertNull(CallUiMapper.applySession(state = state, session = session, isCallOpen = false).dictionary)
         }
     }

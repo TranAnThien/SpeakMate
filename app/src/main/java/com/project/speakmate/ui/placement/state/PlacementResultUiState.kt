@@ -12,7 +12,6 @@ data class PlacementResultUiState(
     val fluency: PlacementSkillUiState = PlacementSkillUiState(),
     val interaction: PlacementSkillUiState = PlacementSkillUiState(),
     val coherence: PlacementSkillUiState = PlacementSkillUiState(),
-    val isLowestLevelAssigned: Boolean = false,
     val isSavingResult: Boolean = false,
     val saveFailed: Boolean = false,
     val isResultSaved: Boolean = false,

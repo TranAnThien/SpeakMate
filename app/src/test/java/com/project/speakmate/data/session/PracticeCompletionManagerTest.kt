@@ -15,8 +15,9 @@ import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
 import com.project.speakmate.domain.repository.SpeakingAssessmentRepository
 import com.project.speakmate.domain.rules.PracticeCompletionRules
-import com.project.speakmate.domain.rules.TrainingProgressTestFixtures
 import com.project.speakmate.test.FakeAuthRepository
+import com.project.speakmate.test.FakeSpeakingAssessmentRepository
+import com.project.speakmate.test.TrainingTestFixtures
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -421,7 +422,7 @@ class PracticeCompletionManagerTest {
     @Test
     fun passAdvancesTheCurrentUnitOnlyOnceWhenTheCommitAcknowledgementIsLost() = runTest {
         val history = FakeHistoryRepository()
-        history.path = TrainingProgressTestFixtures.getPath()
+        history.path = TrainingTestFixtures.getProgressPath()
         history.progress = TrainingProgress(currentGoalOrder = 0, currentUnitOrder = 0, stage = TrainingStage.UNIT)
         history.shouldFailAfterCommit = true
         val assessment = FakeSpeakingAssessmentRepository()
@@ -457,7 +458,7 @@ class PracticeCompletionManagerTest {
     @Test
     fun replayUsesTheProgressAtSaveTimeAndDoesNotAdvanceIt() = runTest {
         val history = FakeHistoryRepository()
-        history.path = TrainingProgressTestFixtures.getPath()
+        history.path = TrainingTestFixtures.getProgressPath()
         history.progress = TrainingProgress(currentGoalOrder = 0, currentUnitOrder = 0, stage = TrainingStage.UNIT)
         val assessment = FakeSpeakingAssessmentRepository()
         assessment.gate = CompletableDeferred()
@@ -501,7 +502,7 @@ class PracticeCompletionManagerTest {
         val expected = listOf(AssessmentResult.PARTIAL, AssessmentResult.FAIL, null)
         outcomes.forEachIndexed { index, outcome ->
             val history = FakeHistoryRepository()
-            history.path = TrainingProgressTestFixtures.getPath()
+            history.path = TrainingTestFixtures.getProgressPath()
             val progress = TrainingProgress(currentGoalOrder = 0, currentUnitOrder = 0, stage = TrainingStage.UNIT)
             history.progress = progress
             val assessment = FakeSpeakingAssessmentRepository()
@@ -906,7 +907,6 @@ class PracticeCompletionManagerTest {
         assertEquals(id, manager.completePractice(practice))
         runCurrent()
         val first = assessment.evidence.single()
-        assertEquals(id, first.operationId)
         assertTrue(history.attempts.isEmpty())
         assertTrue(assessment.clearedAudioIds.isEmpty())
         assessment.outcome = PracticeCompletionTestFixtures.evaluated()
@@ -930,7 +930,7 @@ class PracticeCompletionManagerTest {
         val progress = TrainingProgress(currentGoalOrder = 0, currentUnitOrder = 0, stage = TrainingStage.UNIT)
         val history =
             FakeHistoryRepository().also {
-                it.path = TrainingProgressTestFixtures.getPath()
+                it.path = TrainingTestFixtures.getProgressPath()
                 it.progress = progress
             }
         val assessment =
@@ -1354,5 +1354,37 @@ class PracticeCompletionManagerTest {
         assertTrue(retained.first() is PracticeCompletionState.Saved)
         auth.signOut()
         assertEquals(PracticeCompletionState.Unavailable, retained.first())
+    }
+
+    @Test
+    fun saveUnassessedPublishesSavingStatusImmediately() = runTest {
+        val history = FakeHistoryRepository().also { it.gate = CompletableDeferred() }
+        val assessment =
+            FakeSpeakingAssessmentRepository().also {
+                it.outcome = AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.EVALUATION_FAILED)
+            }
+        val manager =
+            PracticeCompletionManager(
+                applicationScope = backgroundScope,
+                authRepository = FakeAuthRepository(),
+                historyRepository = history,
+                assessmentRepository = assessment,
+                clock = clock
+            )
+        val id = requireNotNull(manager.completePractice(PracticeCompletionTestFixtures.practice()))
+        runCurrent()
+        assertEquals(
+            PracticeCompletionStatus.AWAITING_GRADING,
+            manager.observePendingCompletions().first().single().status
+        )
+
+        manager.saveUnassessed(id)
+
+        assertEquals(
+            PracticeCompletionStatus.SAVING,
+            manager.observePendingCompletions().first().single().status
+        )
+        history.gate?.complete(Unit)
+        runCurrent()
     }
 }

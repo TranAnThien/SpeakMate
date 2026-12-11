@@ -30,8 +30,7 @@ import com.project.speakmate.ui.theme.DesignColor
 fun CallTranscriptPeekBar(
     latestMessage: CallTranscriptMessageUiState?,
     onOpenTranscript: () -> Unit,
-    modifier: Modifier = Modifier,
-    isEnabled: Boolean = true
+    modifier: Modifier = Modifier
 ) {
     val previewText =
         when {
@@ -51,7 +50,6 @@ fun CallTranscriptPeekBar(
             modifier =
                 Modifier.fillMaxWidth()
                     .clickable(
-                        enabled = isEnabled,
                         role = Role.Button,
                         onClickLabel = stringResource(R.string.call_transcript),
                         onClick = onOpenTranscript

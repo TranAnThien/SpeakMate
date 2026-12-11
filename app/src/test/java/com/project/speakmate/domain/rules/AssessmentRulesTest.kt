@@ -5,6 +5,7 @@ import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.AssessmentResult
 import com.project.speakmate.domain.model.CallFailure
 import com.project.speakmate.domain.model.CallOutcome
+import com.project.speakmate.domain.model.EvaluationRejection
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.RequiredAction
 import com.project.speakmate.domain.model.RequiredActionJudgement
@@ -277,6 +278,48 @@ class AssessmentRulesTest {
         val sample = AssessmentTestFixtures.getInsufficientEvidenceSet()
         assertEquals(AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE),
             AssessmentRules.assess(sample.first, sample.second))
+    }
+
+    @Test
+    fun findEvaluationRejectionIdentifiesEveryRejectionReason() {
+        assertNull(AssessmentRules.findEvaluationRejection(evidence, evaluation))
+        assertEquals(
+            EvaluationRejection.CRITERION_QUOTE_MISMATCH,
+            AssessmentRules.findEvaluationRejection(
+                evidence,
+                evaluation.copy(range = evaluation.range.copy(userQuote = "Unspoken quote"))
+            )
+        )
+        assertEquals(
+            EvaluationRejection.FLUENCY_INTERVAL_INVALID,
+            AssessmentRules.findEvaluationRejection(
+                evidence,
+                evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = -1L))
+            )
+        )
+        assertEquals(
+            EvaluationRejection.FLUENCY_INTERVAL_PARTIAL,
+            AssessmentRules.findEvaluationRejection(
+                evidence,
+                evaluation.copy(fluency = evaluation.fluency.copy(audioEndMillis = null))
+            )
+        )
+        assertEquals(
+            EvaluationRejection.REQUIRED_ACTIONS_MISMATCH,
+            AssessmentRules.findEvaluationRejection(
+                evidence.copy(requiredActions = listOf(requiredAction)),
+                evaluation
+            )
+        )
+        assertEquals(
+            EvaluationRejection.REQUIRED_ACTION_QUOTE_MISMATCH,
+            AssessmentRules.findEvaluationRejection(
+                evidence.copy(requiredActions = listOf(requiredAction)),
+                evaluation.copy(
+                    requiredActions = mapOf(requiredAction.requiredActionId to RequiredActionJudgement(true, ""))
+                )
+            )
+        )
     }
 
     private fun assertThreshold(expected: AssessmentResult, vararg values: Boolean) {

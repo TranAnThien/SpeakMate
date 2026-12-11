@@ -16,6 +16,7 @@ import com.project.speakmate.domain.rules.AssessmentTestFixtures
 import com.project.speakmate.domain.rules.PlacementRules
 import com.project.speakmate.domain.rules.PlacementTestFixtures
 import com.project.speakmate.test.FakeAuthRepository
+import com.project.speakmate.test.TestFixtures
 import io.mockk.coEvery
 import io.mockk.mockk
 import java.time.Clock
@@ -39,7 +40,6 @@ import org.junit.rules.TemporaryFolder
 class SpeakingAssessmentRepositoryImplTest {
     companion object {
         private const val AUDIO_BYTES = 320_000
-        private const val TEST_KEY = "synthetic-key"
         private const val WAIT_SECONDS = 5L
     }
 
@@ -247,8 +247,12 @@ class SpeakingAssessmentRepositoryImplTest {
             audioFiles = files,
             client =
                 GeminiAssessmentClient(
-                    OkHttpClient.Builder().addInterceptor(fake).build().also { httpClients += it },
-                    TEST_KEY
+                    OkHttpClient.Builder()
+                        .addInterceptor(fake)
+                        .eventListener(fake.eventListener)
+                        .build()
+                        .also { httpClients += it },
+                    TestFixtures.SYNTHETIC_API_KEY
                 ),
             authRepository = FakeAuthRepository(),
             clock = Clock.systemUTC()

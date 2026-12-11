@@ -7,6 +7,7 @@ import androidx.navigation.toRoute
 import com.project.speakmate.app.AppRoute
 import com.project.speakmate.domain.repository.AuthRepository
 import com.project.speakmate.domain.repository.PracticeRepository
+import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.ui.practice.state.ScenarioPreparationLoadError
 import com.project.speakmate.ui.practice.state.ScenarioPreparationPresentation
 import com.project.speakmate.ui.practice.state.ScenarioPreparationUiState
@@ -27,6 +28,7 @@ import kotlinx.coroutines.launch
 class ScenarioPreparationViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val practiceRepository: PracticeRepository,
+    private val scenarioRepository: ScenarioRepository,
     private val authRepository: AuthRepository
 ) : ViewModel() {
     private val route = try { savedStateHandle.toRoute<AppRoute.ScenarioPreparation>() } catch (_: IllegalArgumentException) { null }
@@ -44,19 +46,24 @@ class ScenarioPreparationViewModel @Inject constructor(
         cancelStart()
         preparationJob?.cancel()
         preparationJob = viewModelScope.launch {
-            _uiState.update { if (it.scenario != null) it.copy(hasRefreshError = false) else ScenarioPreparationUiState(practiceId = practiceId) }
+            _uiState.update { if (it.scenario != null) it.copy(hasRefreshError = false) else ScenarioPreparationUiState() }
             try {
                 val uid = authRepository.requireCurrentUserId()
                 val practice = practiceRepository.getScenarioCatalog(requireServer = shouldRequireServer).getOrThrow().firstOrNull { it.practiceId == practiceId }
                 if (practice == null) throw NoSuchElementException()
-                val scenario = practiceRepository.getScenario(practice.scenarioId, requireServer = shouldRequireServer).getOrThrow()
+                val scenario =
+                    checkNotNull(
+                        scenarioRepository.getScenario(practice.scenarioId, requireServer = shouldRequireServer)
+                    ) {
+                        "Scenario '${practice.scenarioId}' is missing or invalid."
+                    }
                 check(scenario.scenarioId == practice.scenarioId && scenario.name.isNotBlank() && scenario.promptTemplate.isNotBlank())
                 val metadata = practiceRepository.getScenarioPreparationMetadata(scenario.scenarioId).getOrThrow()
                 check(metadata.aiRole.isNotBlank())
                 ensureActive()
                 check(authRepository.requireCurrentUserId() == uid)
                 preparedUserId = uid
-                _uiState.update { it.copy(presentation = ScenarioPreparationPresentation.SUCCESS, loadError = null, practiceId = practiceId,
+                _uiState.update { it.copy(presentation = ScenarioPreparationPresentation.SUCCESS, loadError = null,
                     scenarioId = scenario.scenarioId, title = scenario.name, imageUrl = metadata.imageUrl,
                     context = metadata.uiContext.ifBlank { scenario.description }, aiRole = metadata.aiRole, preCallHint = metadata.preCallHint,
                     scenario = scenario, isStarting = false, hasRefreshError = false,
@@ -69,7 +76,7 @@ class ScenarioPreparationViewModel @Inject constructor(
     fun prepareCall() {
         val state = _uiState.value
         val scenario = state.scenario ?: return
-        val uid = try { authRepository.requireCurrentUserId() } catch (_: IllegalStateException) { return }
+        val uid = authRepository.getCurrentUserId() ?: return
         if (uid != preparedUserId || state.isStarting || state.isStartReady || state.hasRefreshError ||
             state.presentation != ScenarioPreparationPresentation.SUCCESS || scenario.scenarioId != state.scenarioId ||
             scenario.scenarioId.isBlank() || scenario.name.isBlank() || scenario.promptTemplate.isBlank()) return
@@ -78,7 +85,7 @@ class ScenarioPreparationViewModel @Inject constructor(
 
     fun consumeStartReady(): Boolean {
         val state = _uiState.value
-        val uid = try { authRepository.requireCurrentUserId() } catch (_: IllegalStateException) { return false }
+        val uid = authRepository.getCurrentUserId() ?: return false
         return uid == preparedUserId && state.isStartReady && _uiState.compareAndSet(state, state.copy(isStartReady = false))
     }
 

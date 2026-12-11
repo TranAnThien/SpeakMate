@@ -9,7 +9,7 @@ import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
 import com.project.speakmate.domain.model.User
 import com.project.speakmate.domain.rules.PracticeCompletionRules
-import com.project.speakmate.domain.rules.TrainingProgressTestFixtures
+import com.project.speakmate.test.TrainingTestFixtures
 
 object UnitResultTestFixtures {
     private const val UNIT_ID_ARGUMENT = "unitId"
@@ -20,7 +20,7 @@ object UnitResultTestFixtures {
     const val ATTEMPT_ID = "unit-result-attempt"
     const val VIEW_MODEL_KEY = "unit-result"
     const val LAST_UNIT_INDEX = 2
-    val path = TrainingProgressTestFixtures.getPath(listOf(LAST_UNIT_INDEX + 1, 1)).copy(
+    val path = TrainingTestFixtures.getProgressPath(listOf(LAST_UNIT_INDEX + 1, 1)).copy(
         targetLevel = PracticeCompletionTestFixtures.training.targetLevel
     )
 

@@ -10,12 +10,13 @@ import com.project.speakmate.domain.model.SpeakingCriteriaResult
 import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
-import com.project.speakmate.domain.repository.UserRepository
 import com.project.speakmate.test.FakeAuthRepository
+import com.project.speakmate.test.FakeTrainingRepository
 import com.project.speakmate.test.FakeUserRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.test.SavedStateHandleRule
 import com.project.speakmate.ui.training.state.UnitResultPresentation
+import com.project.speakmate.ui.training.state.UnitResultUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,12 +28,19 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class UnitResultReplayViewModelTest {
-    private companion object {
-        const val CURRENT_UNIT_INDEX = 1
-        const val CURRENT_UNIT_NUMBER = CURRENT_UNIT_INDEX + 1
+@RunWith(Parameterized::class)
+class UnitResultReplayViewModelTest(private val stage: TrainingStage) {
+    companion object {
+        private const val CURRENT_UNIT_INDEX = 1
+        private const val CURRENT_UNIT_NUMBER = CURRENT_UNIT_INDEX + 1
+
+        @JvmStatic
+        @Parameterized.Parameters(name = "{0}")
+        fun stages(): List<Array<Any>> = listOf(arrayOf(TrainingStage.UNIT), arrayOf(TrainingStage.GOAL_ASSESSMENT))
     }
 
     @get:Rule val mainDispatcherRule = MainDispatcherRule()
@@ -40,13 +48,22 @@ class UnitResultReplayViewModelTest {
 
     private val store = ViewModelStore()
     private val completion = FakePracticeCompletionRepository()
-    private val training = FakeUnitResultTrainingRepository()
+    private val training =
+        FakeTrainingRepository(
+            path = UnitResultTestFixtures.path,
+            imageResult = Result.failure(IllegalStateException())
+        )
     private val auth = FakeAuthRepository()
-    private val progress = TrainingProgress(
-        currentGoalOrder = 0,
-        currentUnitOrder = CURRENT_UNIT_INDEX,
-        stage = TrainingStage.UNIT
-    )
+    private val progress =
+        if (stage == TrainingStage.UNIT) {
+            TrainingProgress(currentGoalOrder = 0, currentUnitOrder = CURRENT_UNIT_INDEX, stage = TrainingStage.UNIT)
+        } else {
+            TrainingProgress(
+                currentGoalOrder = 0,
+                currentUnitOrder = UnitResultTestFixtures.LAST_UNIT_INDEX,
+                stage = TrainingStage.GOAL_ASSESSMENT
+            )
+        }
     private val users = FakeUserRepository(UnitResultTestFixtures.user(progress))
     private val graded = UnitResultTestFixtures.completion(unitIndex = 0)
 
@@ -56,58 +73,47 @@ class UnitResultReplayViewModelTest {
     }
 
     @Test
-    fun savedReplayNamesTheCurrentUnitFromServerProgressWithoutOpeningOrSavingAnything() = runTest {
-        val userServerRequests = mutableListOf<Boolean>()
-        val repository = object : UserRepository by users {
-            override suspend fun getUser(userId: String, requireServer: Boolean) =
-                users.getUser(userId = userId, requireServer = requireServer).also {
-                    userServerRequests += requireServer
-                }
-        }
+    fun savedReplayNamesTheCurrentActivityFromServerProgressWithoutOpeningOrSavingAnything() = runTest {
         completion.state.value = PracticeCompletionState.Saved(graded)
-        val state = createViewModel(userRepository = repository).uiState.value
+        val state = createViewModel().uiState.value
         assertTrue(state.isReplay)
         assertTrue(state.isSaved)
-        assertEquals(CURRENT_UNIT_NUMBER, state.currentUnitNumber)
-        assertEquals(training.path.goals[0].units[CURRENT_UNIT_INDEX].title, state.currentUnitTitle)
+        assertExpectedCurrentActivity(state)
         assertTrue(state.openedUnitTitle.isEmpty())
         assertTrue(state.openedGoalAssessmentTitle.isEmpty())
         assertEquals(listOf(true), training.serverRequests)
-        assertEquals(listOf(true), userServerRequests)
+        assertEquals(listOf(true), users.getUserServerRequests)
         assertEquals(0, users.saveCalls)
         assertTrue(completion.retriedIds.isEmpty())
     }
 
     @Test
-    fun replayDoesNotReadOrNameTheCurrentUnitUntilTheSaveIsConfirmed() = runTest {
+    fun replayDoesNotReadOrNameTheCurrentActivityUntilTheSaveIsConfirmed() = runTest {
         completion.state.value = PracticeCompletionState.Saving(graded)
         val viewModel = createViewModel()
-        assertTrue(viewModel.uiState.value.currentUnitTitle.isEmpty())
+        assertTrue(currentTitle(viewModel.uiState.value).isEmpty())
         completion.state.value = PracticeCompletionState.SaveFailed(graded, reason = PracticeSaveFailure.NETWORK)
         runCurrent()
-        assertTrue(viewModel.uiState.value.currentUnitTitle.isEmpty())
+        assertTrue(currentTitle(viewModel.uiState.value).isEmpty())
         assertTrue(training.serverRequests.isEmpty())
         completion.state.value = PracticeCompletionState.Saved(graded)
         runCurrent()
-        assertEquals(CURRENT_UNIT_NUMBER, viewModel.uiState.value.currentUnitNumber)
+        assertExpectedCurrentActivity(viewModel.uiState.value)
         assertEquals(listOf(true), training.serverRequests)
     }
 
     @Test
-    fun savedReplayWaitsForTheServerProfileBeforeNamingTheCurrentUnit() = runTest {
+    fun savedReplayWaitsForTheServerProfileBeforeNamingTheCurrentActivity() = runTest {
         val profileGate = CompletableDeferred<Unit>()
-        val repository = object : UserRepository by users {
-            override suspend fun getUser(userId: String, requireServer: Boolean) =
-                profileGate.await().let { users.getUser(userId = userId, requireServer = requireServer) }
-        }
+        users.getUserGate = profileGate
         completion.state.value = PracticeCompletionState.Saved(graded)
-        val viewModel = createViewModel(userRepository = repository)
+        val viewModel = createViewModel()
         assertTrue(viewModel.uiState.value.isSaved)
         assertEquals(0, viewModel.uiState.value.currentUnitNumber)
-        assertTrue(viewModel.uiState.value.currentUnitTitle.isEmpty())
+        assertTrue(currentTitle(viewModel.uiState.value).isEmpty())
         profileGate.complete(Unit)
         runCurrent()
-        assertEquals(CURRENT_UNIT_NUMBER, viewModel.uiState.value.currentUnitNumber)
+        assertExpectedCurrentActivity(viewModel.uiState.value)
     }
 
     @Test
@@ -117,26 +123,49 @@ class UnitResultReplayViewModelTest {
         val viewModel = createViewModel()
         assertTrue(viewModel.uiState.value.isSaved)
         assertFalse(viewModel.uiState.value.isUnavailable)
-        assertTrue(viewModel.uiState.value.currentUnitTitle.isEmpty())
+        assertTrue(currentTitle(viewModel.uiState.value).isEmpty())
         training.failure = null
         viewModel.retry()
         runCurrent()
-        assertEquals(CURRENT_UNIT_NUMBER, viewModel.uiState.value.currentUnitNumber)
+        assertExpectedCurrentActivity(viewModel.uiState.value)
         assertEquals(listOf(true, true), training.serverRequests)
         assertTrue(completion.retriedIds.isEmpty())
         assertEquals(0, users.saveCalls)
     }
 
     @Test
-    fun replayDoesNotNameAUnitWhenProgressIsAtAnAssessmentOrThePathIsComplete() = runTest {
+    fun failedProfileReadKeepsTheSavedResultAndRetryDoesNotSaveAgain() = runTest {
+        users.getUserFailure = IllegalStateException()
         completion.state.value = PracticeCompletionState.Saved(graded)
-        for (stage in listOf(TrainingStage.GOAL_ASSESSMENT, TrainingStage.PATH_COMPLETED)) {
-            users.setUser(UnitResultTestFixtures.user(progress.copy(stage = stage)))
+        val viewModel = createViewModel()
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertFalse(viewModel.uiState.value.isUnavailable)
+        assertTrue(currentTitle(viewModel.uiState.value).isEmpty())
+        users.getUserFailure = null
+        viewModel.retry()
+        runCurrent()
+        assertExpectedCurrentActivity(viewModel.uiState.value)
+        assertEquals(listOf(true, true), training.serverRequests)
+        assertEquals(0, users.saveCalls)
+        assertTrue(completion.retriedIds.isEmpty())
+    }
+
+    @Test
+    fun otherStagesDoNotClaimThisReplayActivity() = runTest {
+        completion.state.value = PracticeCompletionState.Saved(graded)
+        val otherStages =
+            if (stage == TrainingStage.UNIT) listOf(TrainingStage.GOAL_ASSESSMENT, TrainingStage.PATH_COMPLETED)
+            else listOf(TrainingStage.UNIT, TrainingStage.PATH_COMPLETED)
+        for (otherStage in otherStages) {
+            users.setUser(UnitResultTestFixtures.user(progress.copy(stage = otherStage)))
             val state = createViewModel().uiState.value
             assertTrue(state.isSaved)
-            assertEquals(0, state.currentUnitNumber)
-            assertTrue(state.currentUnitTitle.isEmpty())
+            assertTrue(currentTitle(state).isEmpty())
             assertTrue(state.openedGoalAssessmentTitle.isEmpty())
+            if (stage == TrainingStage.UNIT) assertEquals(0, state.currentUnitNumber)
+            if (stage == TrainingStage.GOAL_ASSESSMENT && otherStage == TrainingStage.UNIT) {
+                assertEquals(training.path.goals[0].units.last().title, state.currentUnitTitle)
+            }
         }
     }
 
@@ -146,6 +175,7 @@ class UnitResultReplayViewModelTest {
         for (invalidProgress in listOf(
             null,
             progress.copy(currentGoalOrder = training.path.goals.size),
+            progress.copy(currentGoalOrder = -1),
             progress.copy(currentUnitOrder = -1),
             progress.copy(currentUnitOrder = training.path.goals[0].units.size)
         )) {
@@ -154,43 +184,47 @@ class UnitResultReplayViewModelTest {
             assertTrue(state.isSaved)
             assertFalse(state.isUnavailable)
             assertEquals(0, state.currentUnitNumber)
-            assertTrue(state.currentUnitTitle.isEmpty())
+            assertTrue(currentTitle(state).isEmpty())
         }
     }
 
     @Test
-    fun aReplayFlagForTheCurrentActivityDoesNotClaimAnotherUnitIsBeingStudied() = runTest {
-        users.setUser(UnitResultTestFixtures.user(progress.copy(currentUnitOrder = 0)))
+    fun replayUsesTheActualCurrentActivityInsteadOfAssumingTheReplayedOne() = runTest {
         completion.state.value = PracticeCompletionState.Saved(graded)
-        val state = createViewModel().uiState.value
-        assertTrue(state.isSaved)
-        assertEquals(0, state.currentUnitNumber)
-        assertTrue(state.currentUnitTitle.isEmpty())
+        if (stage == TrainingStage.UNIT) {
+            users.setUser(UnitResultTestFixtures.user(progress.copy(currentUnitOrder = 0)))
+            val sameUnitState = createViewModel().uiState.value
+            assertTrue(sameUnitState.isSaved)
+            assertEquals(0, sameUnitState.currentUnitNumber)
+            assertTrue(sameUnitState.currentUnitTitle.isEmpty())
+
+            users.setUser(
+                UnitResultTestFixtures.user(progress.copy(currentUnitOrder = UnitResultTestFixtures.LAST_UNIT_INDEX))
+            )
+            val laterUnitState = createViewModel().uiState.value
+            assertEquals(UnitResultTestFixtures.LAST_UNIT_INDEX + 1, laterUnitState.currentUnitNumber)
+            assertEquals(training.path.goals[0].units.last().title, laterUnitState.currentUnitTitle)
+        } else {
+            users.setUser(UnitResultTestFixtures.user(progress.copy(currentGoalOrder = 1, currentUnitOrder = 0)))
+            val state = createViewModel().uiState.value
+            assertEquals(training.path.goals[1].title, state.currentGoalAssessmentTitle)
+            assertTrue(state.currentUnitTitle.isEmpty())
+            assertTrue(state.openedGoalAssessmentTitle.isEmpty())
+        }
     }
 
     @Test
-    fun replayUsesTheActualCurrentUnitInsteadOfAssumingItIsTheNextUnit() = runTest {
-        users.setUser(UnitResultTestFixtures.user(progress.copy(
-            currentUnitOrder = UnitResultTestFixtures.LAST_UNIT_INDEX
-        )))
-        completion.state.value = PracticeCompletionState.Saved(graded)
-        val state = createViewModel().uiState.value
-        assertEquals(UnitResultTestFixtures.LAST_UNIT_INDEX + 1, state.currentUnitNumber)
-        assertEquals(training.path.goals[0].units.last().title, state.currentUnitTitle)
-    }
-
-    @Test
-    fun mismatchedPathOrUserLevelDoesNotNameTheCurrentUnit() = runTest {
+    fun mismatchedPathOrUserLevelDoesNotNameTheCurrentActivity() = runTest {
         completion.state.value = PracticeCompletionState.Saved(graded)
         training.path = UnitResultTestFixtures.path.copy(targetLevel = SpeakingLevel.B2)
-        assertTrue(createViewModel().uiState.value.currentUnitTitle.isEmpty())
+        assertTrue(currentTitle(createViewModel().uiState.value).isEmpty())
         training.path = UnitResultTestFixtures.path
         users.setUser(UnitResultTestFixtures.user(progress).copy(level = SpeakingLevel.B2))
-        assertTrue(createViewModel().uiState.value.currentUnitTitle.isEmpty())
+        assertTrue(currentTitle(createViewModel().uiState.value).isEmpty())
     }
 
     @Test
-    fun nonPassingReplayResultsDoNotReadOrNameTheCurrentUnit() = runTest {
+    fun nonPassingReplayResultsDoNotReadOrNameTheCurrentActivity() = runTest {
         for (outcome in listOf(
             PracticeCompletionTestFixtures.evaluated(
                 criteria = SpeakingCriteriaResult(
@@ -209,22 +243,45 @@ class UnitResultReplayViewModelTest {
             )
             val state = createViewModel().uiState.value
             assertTrue(state.isSaved)
-            assertTrue(state.currentUnitTitle.isEmpty())
+            assertTrue(currentTitle(state).isEmpty())
         }
         assertTrue(training.serverRequests.isEmpty())
     }
 
     @Test
-    fun aNewCompletionStateClearsTheCurrentUnitDetails() = runTest {
+    fun aNewCompletionStateClearsTheCurrentActivityDetails() = runTest {
         completion.state.value = PracticeCompletionState.Saved(graded)
         val viewModel = createViewModel()
-        assertEquals(CURRENT_UNIT_NUMBER, viewModel.uiState.value.currentUnitNumber)
+        assertExpectedCurrentActivity(viewModel.uiState.value)
         completion.state.value = PracticeCompletionState.Grading
         runCurrent()
         assertEquals(UnitResultPresentation.PROCESSING, viewModel.uiState.value.presentation)
         assertEquals(0, viewModel.uiState.value.currentUnitNumber)
-        assertTrue(viewModel.uiState.value.currentUnitTitle.isEmpty())
+        assertTrue(currentTitle(viewModel.uiState.value).isEmpty())
         assertTrue(viewModel.uiState.value.isReplay)
+
+        completion.state.value = PracticeCompletionState.Saved(graded)
+        runCurrent()
+        assertExpectedCurrentActivity(viewModel.uiState.value)
+        completion.state.value = PracticeCompletionState.SaveFailed(graded, reason = PracticeSaveFailure.NETWORK)
+        runCurrent()
+        assertTrue(currentTitle(viewModel.uiState.value).isEmpty())
+        assertFalse(viewModel.uiState.value.isSaved)
+        assertTrue(viewModel.uiState.value.saveFailed)
+    }
+
+    @Test
+    fun retryClearsThePreviousActivityUntilProgressIsReadAgain() = runTest {
+        completion.state.value = PracticeCompletionState.Saved(graded)
+        val viewModel = createViewModel()
+        assertExpectedCurrentActivity(viewModel.uiState.value)
+        training.pathGate = CompletableDeferred()
+        viewModel.retry()
+        runCurrent()
+        assertTrue(currentTitle(viewModel.uiState.value).isEmpty())
+        training.pathGate?.complete(Unit)
+        runCurrent()
+        assertExpectedCurrentActivity(viewModel.uiState.value)
     }
 
     @Test
@@ -238,8 +295,23 @@ class UnitResultReplayViewModelTest {
         training.pathGate?.complete(Unit)
         runCurrent()
         assertEquals(0, training.activeRequests)
-        assertTrue(viewModel.uiState.value.currentUnitTitle.isEmpty())
+        assertTrue(currentTitle(viewModel.uiState.value).isEmpty())
         assertFalse(viewModel.uiState.value.isSaved)
+    }
+
+    @Test
+    fun aNewCompletionStateCancelsThePendingProfileRead() = runTest {
+        val profileGate = CompletableDeferred<Unit>()
+        users.getUserGate = profileGate
+        completion.state.value = PracticeCompletionState.Saved(graded)
+        val viewModel = createViewModel()
+        completion.state.value = PracticeCompletionState.Grading
+        runCurrent()
+        profileGate.complete(Unit)
+        runCurrent()
+        assertTrue(currentTitle(viewModel.uiState.value).isEmpty())
+        assertFalse(viewModel.uiState.value.isSaved)
+        assertFalse(viewModel.uiState.value.isUnavailable)
     }
 
     @Test
@@ -253,7 +325,7 @@ class UnitResultReplayViewModelTest {
         runCurrent()
         assertEquals(0, training.activeRequests)
         assertTrue(viewModel.uiState.value.isUnavailable)
-        assertTrue(viewModel.uiState.value.currentUnitTitle.isEmpty())
+        assertTrue(currentTitle(viewModel.uiState.value).isEmpty())
     }
 
     @Test
@@ -263,7 +335,7 @@ class UnitResultReplayViewModelTest {
         val state = createViewModel().uiState.value
         assertTrue(state.isSaved)
         assertFalse(state.isUnavailable)
-        assertTrue(state.currentUnitTitle.isEmpty())
+        assertTrue(currentTitle(state).isEmpty())
     }
 
     @Test
@@ -277,11 +349,28 @@ class UnitResultReplayViewModelTest {
         assertEquals(listOf(UnitResultTestFixtures.ATTEMPT_ID), completion.releasedIds)
     }
 
-    private fun createViewModel(userRepository: UserRepository = users) = UnitResultViewModel(
-        savedStateHandle = UnitResultTestFixtures.arguments(unitIndex = 0, isReplay = true),
-        completionRepository = completion,
-        trainingRepository = training,
-        authRepository = auth,
-        userRepository = userRepository
-    ).also { store.put(UnitResultTestFixtures.VIEW_MODEL_KEY, it) }
+    private fun currentTitle(state: UnitResultUiState): String =
+        if (stage == TrainingStage.UNIT) state.currentUnitTitle else state.currentGoalAssessmentTitle
+
+    private fun assertExpectedCurrentActivity(state: UnitResultUiState) {
+        if (stage == TrainingStage.UNIT) {
+            assertEquals(CURRENT_UNIT_NUMBER, state.currentUnitNumber)
+            assertEquals(training.path.goals[0].units[CURRENT_UNIT_INDEX].title, state.currentUnitTitle)
+            assertTrue(state.currentGoalAssessmentTitle.isEmpty())
+        } else {
+            assertEquals(training.path.goals[0].title, state.currentGoalAssessmentTitle)
+            assertEquals(0, state.currentUnitNumber)
+            assertTrue(state.currentUnitTitle.isEmpty())
+        }
+    }
+
+    private fun createViewModel() =
+        UnitResultViewModel(
+            savedStateHandle = UnitResultTestFixtures.arguments(unitIndex = 0, isReplay = true),
+            completionRepository = completion,
+            trainingRepository = training,
+            authRepository = auth,
+            userRepository = users
+        )
+            .also { store.put(UnitResultTestFixtures.VIEW_MODEL_KEY, it) }
 }

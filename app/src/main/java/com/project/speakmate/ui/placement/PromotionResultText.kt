@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import com.project.speakmate.R
 import com.project.speakmate.domain.model.ReassessmentTransition
 import com.project.speakmate.domain.model.ReassessmentStep
+import com.project.speakmate.domain.rules.PlacementRules
 import com.project.speakmate.ui.placement.state.PromotionResultUiState
 
 @Composable
@@ -52,6 +53,10 @@ fun rememberPromotionResultDescription(state: PromotionResultUiState): String {
             )
         )
     }
+    if (transition is ReassessmentTransition.Stopped &&
+        transition.reason == ReassessmentTransition.StopReason.TECHNICAL_RETRY_LIMIT) {
+        return stringResource(R.string.promotion_runtime_retry_limit, PlacementRules.MAX_TECHNICAL_RETRIES)
+    }
     return stringResource(
         when (transition) {
             is ReassessmentTransition.Promoted ->
@@ -59,9 +64,7 @@ fun rememberPromotionResultDescription(state: PromotionResultUiState): String {
                 else R.string.promotion_runtime_qualified_description
             is ReassessmentTransition.NotPromoted -> R.string.promotion_runtime_maintained_description
             is ReassessmentTransition.Stopped ->
-                if (transition.reason == ReassessmentTransition.StopReason.TECHNICAL_RETRY_LIMIT) {
-                    R.string.promotion_runtime_retry_limit
-                } else if (transition.reason == ReassessmentTransition.StopReason.NO_TASK_AVAILABLE)
+                if (transition.reason == ReassessmentTransition.StopReason.NO_TASK_AVAILABLE)
                     R.string.assessment_content_missing
                 else R.string.promotion_step_changed_description
             is ReassessmentTransition.NotEligible ->

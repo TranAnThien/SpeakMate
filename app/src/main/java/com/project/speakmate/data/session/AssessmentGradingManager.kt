@@ -1,5 +1,8 @@
 package com.project.speakmate.data.session
 
+import android.util.Log
+import com.project.speakmate.BuildConfig
+import com.project.speakmate.data.remote.ai.GeminiConfig
 import com.project.speakmate.di.ApplicationScope
 import com.project.speakmate.domain.model.AssessmentEvidence
 import com.project.speakmate.domain.model.AssessmentGradingState
@@ -12,6 +15,7 @@ import com.project.speakmate.domain.repository.SpeakingAssessmentRepository
 import com.project.speakmate.domain.rules.PracticeCompletionRules
 import dagger.hilt.android.scopes.ViewModelScoped
 import java.time.Clock
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +35,10 @@ class AssessmentGradingManager @Inject constructor(
     private val authRepository: AuthRepository,
     private val clock: Clock
 ) {
+    companion object {
+        private const val FLOW_TYPE = "ASSESSMENT"
+    }
+
     private val lock = Any()
     private val _gradingState = MutableStateFlow(AssessmentGradingState())
     val gradingState = _gradingState.asStateFlow()
@@ -75,20 +83,19 @@ class AssessmentGradingManager @Inject constructor(
 
     private suspend fun evaluate(current: GradingEntry): AssessmentOutcome {
         val input = current.evidence
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                GeminiConfig.GRADING_LOG_TAG,
+                "AssessmentGradingManager start flow=$FLOW_TYPE targetLevel=${input.targetLevel} " +
+                    "transcriptTurns=${input.transcript.size}"
+            )
+        }
         val job = synchronized(lock) {
-            if (entry !== current || _gradingState.value.isGrading) return unavailable()
-            try { ensureOwner(input) }
-            catch (stale: AssessmentOwnershipException) {
-                clearEntry()
-                throw stale
-            }
-            if (isExpired(current)) {
-                expire()
-                return unavailable()
-            }
+            if (_gradingState.value.isGrading || !isStillCurrent(current)) return unavailable()
             _gradingState.value = AssessmentGradingState(isGrading = true)
             applicationScope.async(start = CoroutineStart.LAZY) {
                 try {
+                    current.evaluateCallCount.incrementAndGet()
                     assessmentRepository.evaluate(input)
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (stale: AssessmentOwnershipException) { throw stale }
@@ -98,29 +105,32 @@ class AssessmentGradingManager @Inject constructor(
         job.start()
         try {
             val outcome = job.await()
-            val pending = synchronized(lock) {
-                if (entry !== current) return unavailable()
-                ensureOwner(input)
-                if (isExpired(current)) {
-                    expire()
-                    return unavailable()
-                }
-                val reason = (outcome as? AssessmentOutcome.InsufficientEvidence)?.reason
-                val canRetry = reason?.let(PracticeCompletionRules::canRetryGrading) == true && input.hasUserSpeech &&
-                    input.callOutcome == CallOutcome.COMPLETED && input.failure == null && input.assessmentAudioId != null
-                if (!canRetry) startCleanup(current)
-                canRetry to current.cleanupJob
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    GeminiConfig.GRADING_LOG_TAG,
+                    "AssessmentGradingManager finished flow=$FLOW_TYPE " +
+                        "evaluateCalls=${current.evaluateCallCount.get()} finalOutcome=$outcome"
+                )
             }
-            pending.second?.join()
+            var canRetry = false
+            var cleanupJob: Job? = null
+            synchronized(lock) {
+                if (!isStillCurrent(current)) return unavailable()
+                val reason = (outcome as? AssessmentOutcome.InsufficientEvidence)?.reason
+                canRetry =
+                    reason?.let(PracticeCompletionRules::canRetryGrading) == true &&
+                        input.hasUserSpeech &&
+                        input.callOutcome == CallOutcome.COMPLETED &&
+                        input.failure == null &&
+                        input.assessmentAudioId != null
+                if (!canRetry) startCleanup(current)
+                cleanupJob = current.cleanupJob
+            }
+            cleanupJob?.join()
             return synchronized(lock) {
-                if (entry !== current) return@synchronized unavailable()
-                ensureOwner(input)
-                if (isExpired(current)) {
-                    expire()
-                    return@synchronized unavailable()
-                }
-                if (!pending.first) clearEntry()
-                _gradingState.value = AssessmentGradingState(outcome = outcome, canRetry = pending.first)
+                if (!isStillCurrent(current)) return@synchronized unavailable()
+                if (!canRetry) clearEntry()
+                _gradingState.value = AssessmentGradingState(outcome = outcome, canRetry = canRetry)
                 outcome
             }
         } catch (cancelled: CancellationException) {
@@ -133,6 +143,21 @@ class AssessmentGradingManager @Inject constructor(
         } finally {
             synchronized(lock) { if (current.gradingJob === job) current.gradingJob = null }
         }
+    }
+
+    private fun isStillCurrent(current: GradingEntry): Boolean {
+        if (entry !== current) return false
+        try {
+            ensureOwner(current.evidence)
+        } catch (stale: AssessmentOwnershipException) {
+            clearEntry()
+            throw stale
+        }
+        if (isExpired(current)) {
+            expire()
+            return false
+        }
+        return true
     }
 
     private fun clearEntry() {
@@ -150,7 +175,7 @@ class AssessmentGradingManager @Inject constructor(
     }
 
     private fun ensureOwner(input: AssessmentEvidence) {
-        val uid = try { authRepository.requireCurrentUserId() } catch (_: IllegalStateException) { null }
+        val uid = authRepository.getCurrentUserId()
         if (uid == null || input.userId != uid) throw AssessmentOwnershipException()
     }
 
@@ -176,5 +201,6 @@ class AssessmentGradingManager @Inject constructor(
         var expiryJob: Job? = null
         var gradingJob: Deferred<AssessmentOutcome>? = null
         var cleanupJob: Job? = null
+        val evaluateCallCount = AtomicInteger(0)
     }
 }

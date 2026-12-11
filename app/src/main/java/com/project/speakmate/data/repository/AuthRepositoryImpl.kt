@@ -22,12 +22,7 @@ constructor(
     }
 
     override suspend fun signOut(): Result<Unit> = suspendRunCatching {
-        val userId =
-            try {
-                authDataSource.requireCurrentUserId()
-            } catch (_: IllegalStateException) {
-                null
-            }
+        val userId = authDataSource.getCurrentUserId()
         authDataSource.signOut()
         userId?.let(callMarkers::removeUserCall)
         Unit
@@ -38,6 +33,8 @@ constructor(
     }
 
     override fun isNetworkAvailable(): Boolean = networkStatus.isConnected()
+
+    override fun getCurrentUserId(): String? = authDataSource.getCurrentUserId()
 
     override fun requireCurrentUserId(): String = authDataSource.requireCurrentUserId()
 }

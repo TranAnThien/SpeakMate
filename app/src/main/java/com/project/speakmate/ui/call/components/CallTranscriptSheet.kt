@@ -37,7 +37,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -59,7 +58,6 @@ fun CallTranscriptSheet(
     onSaveDictionaryWord: () -> Unit,
     onRetryDictionary: () -> Unit,
     modifier: Modifier = Modifier,
-    initialDictionaryAnchorTop: Dp = 0.dp,
     onStopPronunciation: () -> Unit = {},
     hasReachedTranscriptLimit: Boolean = false,
     hintWord: String? = null,
@@ -124,37 +122,88 @@ fun CallTranscriptSheet(
             var sheetPosition by remember { mutableStateOf(Offset.Zero) }
             var anchor by remember { mutableStateOf<Rect?>(null) }
             var popupHeight by remember { mutableIntStateOf(0) }
-            var isFollowing by remember(listState) { mutableStateOf(listState.layoutInfo.visibleItemsInfo.isEmpty() || !listState.canScrollForward) }
-            var isAutoScrolling by remember(listState) { mutableStateOf(false) }
-            var hasNewMessages by remember(listState) { mutableStateOf(false) }
-            var hasObservedInitialMessages by remember(listState) { mutableStateOf(false) }
+            var followMode by remember(listState) {
+                mutableStateOf(
+                    if (listState.layoutInfo.visibleItemsInfo.isEmpty() || !listState.canScrollForward)
+                        TranscriptFollowMode.INITIAL_FOLLOWING
+                    else TranscriptFollowMode.INITIAL_DETACHED
+                )
+            }
+            val hasNewMessages = followMode == TranscriptFollowMode.DETACHED_UNREAD
             LaunchedEffect(listState) {
                 snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }.collect { (scrolling, canScroll) ->
-                    if (scrolling && !isAutoScrolling) isFollowing = !canScroll
-                    if (!canScroll && latestDictionary == null) { hasNewMessages = false; isFollowing = true }
+                    if (scrolling && followMode != TranscriptFollowMode.AUTO_SCROLLING) {
+                        followMode =
+                            if (!canScroll) {
+                                when (followMode) {
+                                    TranscriptFollowMode.INITIAL_DETACHED -> TranscriptFollowMode.INITIAL_FOLLOWING
+                                    TranscriptFollowMode.DETACHED -> TranscriptFollowMode.FOLLOWING
+                                    else -> followMode
+                                }
+                            } else {
+                                when (followMode) {
+                                    TranscriptFollowMode.INITIAL_FOLLOWING -> TranscriptFollowMode.INITIAL_DETACHED
+                                    TranscriptFollowMode.FOLLOWING -> TranscriptFollowMode.DETACHED
+                                    else -> followMode
+                                }
+                            }
+                    }
+                    if (!canScroll && latestDictionary == null) {
+                        followMode =
+                            if (followMode == TranscriptFollowMode.INITIAL_FOLLOWING ||
+                                followMode == TranscriptFollowMode.INITIAL_DETACHED)
+                                TranscriptFollowMode.INITIAL_FOLLOWING
+                            else TranscriptFollowMode.FOLLOWING
+                    }
                 }
             }
-            LaunchedEffect(dictionary != null) { if (dictionary != null) isFollowing = false }
+            LaunchedEffect(dictionary != null) {
+                if (dictionary != null) {
+                    followMode =
+                        when (followMode) {
+                            TranscriptFollowMode.INITIAL_FOLLOWING -> TranscriptFollowMode.INITIAL_DETACHED
+                            TranscriptFollowMode.FOLLOWING,
+                            TranscriptFollowMode.AUTO_SCROLLING -> TranscriptFollowMode.DETACHED
+                            else -> followMode
+                        }
+                }
+            }
             val last = visibleMessages.lastOrNull()
             LaunchedEffect(last?.id, last?.text, last?.isPartial) {
+                val wasInitial =
+                    followMode == TranscriptFollowMode.INITIAL_FOLLOWING ||
+                        followMode == TranscriptFollowMode.INITIAL_DETACHED
+                val canFollow =
+                    followMode == TranscriptFollowMode.INITIAL_FOLLOWING ||
+                        followMode == TranscriptFollowMode.FOLLOWING
                 if (last != null) {
-                    if (isFollowing && dictionary == null && !listState.isScrollInProgress) {
-                        isAutoScrolling = true
+                    if (canFollow && dictionary == null && !listState.isScrollInProgress) {
+                        followMode = TranscriptFollowMode.AUTO_SCROLLING
                         try {
                             listState.scrollToItem(visibleMessages.lastIndex)
                             listState.layoutInfo.visibleItemsInfo.lastOrNull()?.let { listState.scrollBy(it.size.toFloat()) }
-                        } finally { isAutoScrolling = false }
-                    } else if (hasObservedInitialMessages) {
-                        hasNewMessages = true
+                        } finally {
+                            if (followMode == TranscriptFollowMode.AUTO_SCROLLING) {
+                                followMode = TranscriptFollowMode.FOLLOWING
+                            }
+                        }
+                    } else if (!wasInitial) {
+                        followMode = TranscriptFollowMode.DETACHED_UNREAD
+                    } else {
+                        followMode =
+                            if (followMode == TranscriptFollowMode.INITIAL_FOLLOWING) TranscriptFollowMode.FOLLOWING
+                            else TranscriptFollowMode.DETACHED
                     }
+                } else if (wasInitial) {
+                    followMode =
+                        if (followMode == TranscriptFollowMode.INITIAL_FOLLOWING) TranscriptFollowMode.FOLLOWING
+                        else TranscriptFollowMode.DETACHED
                 }
-                hasObservedInitialMessages = true
             }
             val goToLatest = remember(onCloseDictionary, visibleMessages, listState) {
                 {
                     onCloseDictionary()
-                    isFollowing = true
-                    hasNewMessages = false
+                    followMode = TranscriptFollowMode.FOLLOWING
                     scope.launch {
                         if (visibleMessages.isNotEmpty()) {
                             listState.animateScrollToItem(visibleMessages.lastIndex)
@@ -196,12 +245,11 @@ fun CallTranscriptSheet(
                 val availableHeight = with(density) { maxHeight.roundToPx() }
                 val availableWidth = with(density) { maxWidth.roundToPx() }
                 val gap = with(density) { 8.dp.roundToPx() }
-                val initialY = with(density) { initialDictionaryAnchorTop.roundToPx() }
                 Box(Modifier.width(width).offset {
                     val bounds = anchor
                     val center = bounds?.center?.x?.minus(sheetPosition.x) ?: availableWidth / 2f
-                    val below = bounds?.bottom?.minus(sheetPosition.y)?.roundToInt()?.plus(gap) ?: initialY
-                    val above = bounds?.top?.minus(sheetPosition.y)?.roundToInt()?.minus(popupHeight + gap) ?: initialY
+                    val below = bounds?.bottom?.minus(sheetPosition.y)?.roundToInt()?.plus(gap) ?: 0
+                    val above = bounds?.top?.minus(sheetPosition.y)?.roundToInt()?.minus(popupHeight + gap) ?: 0
                     IntOffset((center - widthPx / 2f).roundToInt().coerceIn(0, (availableWidth - widthPx).coerceAtLeast(0)),
                         (if (below + popupHeight <= availableHeight) below else above).coerceIn(0, (availableHeight - popupHeight).coerceAtLeast(0)))
                 }) {
@@ -220,4 +268,13 @@ fun CallTranscriptSheet(
             }
         }
     }
+}
+
+private enum class TranscriptFollowMode {
+    INITIAL_FOLLOWING,
+    INITIAL_DETACHED,
+    FOLLOWING,
+    AUTO_SCROLLING,
+    DETACHED,
+    DETACHED_UNREAD
 }

@@ -1,6 +1,5 @@
 package com.project.speakmate.ui.training
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,11 +34,11 @@ fun GoalAssessmentResultScreen(
     onOpenNextGoal: () -> Unit,
     onViewCompletedPath: () -> Unit,
     onReturnToPath: () -> Unit,
-    modifier: Modifier = Modifier,
-    scrollState: ScrollState = rememberScrollState(),
-    onRetrySave: () -> Unit = {},
-    onRetryProgress: () -> Unit = {}
+    onRetrySave: () -> Unit,
+    onRetryProgress: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val scrollState = rememberScrollState()
     val title = rememberGoalAssessmentResultTitle(state)
     val description = rememberGoalAssessmentResultDescription(state)
     val isProcessing = state.presentation == GoalAssessmentPresentation.PROCESSING
@@ -83,9 +82,10 @@ fun GoalAssessmentResultScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 GoalAssessmentOutcome(presentation = state.presentation, title = title, description = description)
+                val (feedbackTitle, feedbackText) = rememberGoalAssessmentResultFeedback(state)
                 GoalAssessmentTextCard(
-                    title = rememberGoalAssessmentResultFeedbackTitle(state),
-                    text = rememberGoalAssessmentResultFeedback(state),
+                    title = feedbackTitle,
+                    text = feedbackText,
                     isHighlighted = true
                 )
                 GoalAssessmentResultDetails(
@@ -97,27 +97,27 @@ fun GoalAssessmentResultScreen(
             val isSaveBlocked = state.isSaveFailed && !state.canRetrySave
             val isPendingSave = !state.isSaved
             val returnsToPath = isSaveBlocked || state.presentation == GoalAssessmentPresentation.REPLAY_COMPLETED
-            val primaryText = when {
-                isSaveBlocked -> R.string.goal_assessment_return_to_path
-                state.isSaveFailed && state.isSaving -> R.string.goal_assessment_confirming_save_action
-                isPendingSave -> R.string.unit_result_retry_save
-                state.isReadingProgress -> R.string.goal_assessment_updating_progress
-                state.hasLoadError -> R.string.goal_assessment_reload_progress
-                state.presentation == GoalAssessmentPresentation.NEXT_GOAL -> R.string.goal_assessment_open_next_goal
-                state.presentation == GoalAssessmentPresentation.PATH_COMPLETED ->
-                    R.string.goal_assessment_view_completed_path
-                returnsToPath -> R.string.goal_assessment_return_to_path
-                else -> R.string.goal_assessment_retry
-            }
-            val onPrimaryAction = when {
-                isSaveBlocked -> onReturnToPath
-                isPendingSave -> onRetrySave
-                state.hasLoadError -> onRetryProgress
-                state.presentation == GoalAssessmentPresentation.NEXT_GOAL -> onOpenNextGoal
-                state.presentation == GoalAssessmentPresentation.PATH_COMPLETED -> onViewCompletedPath
-                returnsToPath -> onReturnToPath
-                else -> onRetryAssessment
-            }
+            val (primaryText, onPrimaryAction, isPrimaryEnabled) =
+                when {
+                    isSaveBlocked -> Triple(R.string.goal_assessment_return_to_path, onReturnToPath, true)
+                    state.isSaveFailed && state.isSaving ->
+                        Triple(R.string.goal_assessment_confirming_save_action, onRetrySave, state.canContinue)
+                    isPendingSave -> Triple(R.string.unit_result_retry_save, onRetrySave, state.canContinue)
+                    state.isReadingProgress ->
+                        Triple(R.string.goal_assessment_updating_progress, onRetryAssessment, state.canContinue)
+                    state.hasLoadError ->
+                        Triple(
+                            R.string.goal_assessment_reload_progress,
+                            onRetryProgress,
+                            state.canContinue || state.isSaved
+                        )
+                    state.presentation == GoalAssessmentPresentation.NEXT_GOAL ->
+                        Triple(R.string.goal_assessment_open_next_goal, onOpenNextGoal, state.canContinue)
+                    state.presentation == GoalAssessmentPresentation.PATH_COMPLETED ->
+                        Triple(R.string.goal_assessment_view_completed_path, onViewCompletedPath, state.canContinue)
+                    returnsToPath -> Triple(R.string.goal_assessment_return_to_path, onReturnToPath, state.canContinue)
+                    else -> Triple(R.string.goal_assessment_retry, onRetryAssessment, state.canContinue)
+                }
             val shouldReturnToPath = !isSaveBlocked &&
                 (isPendingSave || state.isReadingProgress || state.hasLoadError ||
                     state.presentation == GoalAssessmentPresentation.NEXT_GOAL ||
@@ -132,7 +132,7 @@ fun GoalAssessmentResultScreen(
                     PrimaryButton(
                         text = stringResource(primaryText),
                         onClick = onPrimaryAction,
-                        enabled = isSaveBlocked || state.canContinue || state.hasLoadError && state.isSaved,
+                        enabled = isPrimaryEnabled,
                         isLoading = !isSaveBlocked && (state.isSaving || state.isReadingProgress)
                     )
                     SecondaryButton(

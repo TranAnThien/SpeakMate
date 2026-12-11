@@ -48,7 +48,6 @@ constructor(
     private val _uiState = MutableStateFlow(TrainingPathUiState())
     val uiState: StateFlow<TrainingPathUiState> = _uiState.asStateFlow()
     private var userObservationJob: Job? = null
-    private var activityJob: Job? = null
     private var hasShownRequestedGoal = false
     private var observedUserId: String? = null
 
@@ -72,7 +71,7 @@ constructor(
         _uiState.update { it.copy(activeDialog = TrainingPathDialog.Goal(goalId)) }
     }
 
-    fun hideGoal() {
+    fun dismissDialog() {
         _uiState.update { it.copy(activeDialog = null, noticeDialog = null) }
     }
 
@@ -87,10 +86,6 @@ constructor(
 
     fun showLevelInformation() {
         _uiState.update { it.copy(activeDialog = TrainingPathDialog.LevelInformation, noticeDialog = null) }
-    }
-
-    fun hideLevelInformation() {
-        _uiState.update { it.copy(activeDialog = null) }
     }
 
     fun continuePath() {
@@ -115,12 +110,11 @@ constructor(
     fun openActivity(destination: TrainingActivityDestination?) {
         val uid = observedUserId ?: return
         val state = _uiState.value
-        if (activityJob?.isActive == true || state.isOpeningActivity || state.pendingNavigation != null) return
-        val preview =
-            state.goals.asSequence().flatMap { it.units.asSequence() }.firstOrNull { it.destination == destination }
+        if (state.pendingNavigation != null) return
+        val shownUnit = state.goals.allUnits().firstOrNull { it.destination == destination }
         if (state.isStale || state.isRefreshing) {
             _uiState.update {
-                it.copy(noticeDialog = TrainingPathNoticeUiState(notice = TrainingPathNotice.STALE, unit = preview))
+                it.copy(noticeDialog = TrainingPathNoticeUiState(notice = TrainingPathNotice.STALE, unit = shownUnit))
             }
             return
         }
@@ -129,54 +123,25 @@ constructor(
             _uiState.update { it.copy(activeDialog = TrainingPathDialog.Goal(shownGoal.id)) }
             return
         }
-        val shownUnit =
-            state.goals.asSequence().flatMap { it.units.asSequence() }.firstOrNull { it.destination == destination }
         if (destination != null && shownUnit?.status == TrainingProgressStatus.LOCKED) {
             _uiState.update {
                 it.copy(noticeDialog = TrainingPathNoticeUiState(notice = TrainingPathNotice.LOCKED, unit = shownUnit))
             }
             return
         }
-        _uiState.update { it.copy(isOpeningActivity = true) }
-        activityJob =
-            viewModelScope.launch {
-                try {
-                    check(isCurrentUser(uid))
-                    val snapshot = _uiState.value
-                    if (snapshot.status != TrainingContentStatus.CONTENT ||
-                        snapshot.isStale ||
-                        snapshot.isRefreshing ||
-                        snapshot.isUnassessed)
-                        return@launch
-                    val target =
-                        destination
-                            ?: snapshot.goals
-                                .asSequence()
-                                .flatMap { it.units.asSequence() }
-                                .firstOrNull { it.status == TrainingProgressStatus.CURRENT && it.canOpen }
-                                ?.destination
-                    val item =
-                        snapshot.goals
-                            .asSequence()
-                            .filter { it.isConfigured }
-                            .flatMap { it.units.asSequence() }
-                            .firstOrNull { it.destination == target && it.canOpen }
-                    if (item == null) {
-                        _uiState.update { it.copy(noticeDialog = TrainingPathNoticeUiState(TrainingPathNotice.LOCKED)) }
-                        return@launch
-                    }
-                    currentCoroutineContext().ensureActive()
-                    if (target != null && isCurrentUser(uid)) {
-                        _uiState.update { it.copy(pendingNavigation = target) }
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    if (isCurrentUser(uid)) publishFailure(TrainingPathFailure.PROFILE)
-                } finally {
-                    if (isCurrentUser(uid)) _uiState.update { it.copy(isOpeningActivity = false) }
-                }
-            }
+        if (!isCurrentUser(uid) || state.status != TrainingContentStatus.CONTENT || state.isUnassessed) return
+        val target =
+            destination
+                ?: state.goals
+                    .allUnits()
+                    .firstOrNull { it.status == TrainingProgressStatus.CURRENT && it.canOpen }
+                    ?.destination
+        val item = state.goals.allUnits(configuredOnly = true).firstOrNull { it.destination == target && it.canOpen }
+        if (item == null) {
+            _uiState.update { it.copy(noticeDialog = TrainingPathNoticeUiState(TrainingPathNotice.LOCKED)) }
+            return
+        }
+        if (target != null) _uiState.update { it.copy(pendingNavigation = target) }
     }
 
     fun consumePendingNavigation(): TrainingActivityDestination? {
@@ -191,12 +156,10 @@ constructor(
 
     private fun observeCurrentUser() {
         userObservationJob?.cancel()
-        activityJob?.cancel()
         _uiState.update {
             it.copy(
                 isRefreshing = it.status == TrainingContentStatus.CONTENT,
-                isStale = it.status == TrainingContentStatus.CONTENT,
-                isOpeningActivity = false
+                isStale = it.status == TrainingContentStatus.CONTENT
             )
         }
         userObservationJob =
@@ -205,17 +168,16 @@ constructor(
                     authRepository.observeSignedInUserId().distinctUntilChanged().collectLatest { uid ->
                         if (observedUserId != uid) {
                             observedUserId = uid
+                            hasShownRequestedGoal = false
                             _uiState.update { TrainingPathUiState() }
                         }
                         if (uid == null) return@collectLatest
                         try {
                             userRepository.observeUser(uid).collectLatest { profile ->
-                                activityJob?.cancel()
                                 _uiState.update {
                                     it.copy(
                                         isRefreshing = it.status == TrainingContentStatus.CONTENT,
-                                        isStale = it.status == TrainingContentStatus.CONTENT,
-                                        isOpeningActivity = false
+                                        isStale = it.status == TrainingContentStatus.CONTENT
                                     )
                                 }
                                 if (profile == null || profile.userId != uid) {
@@ -287,11 +249,7 @@ constructor(
                     val old = if (samePath) previous.goals.firstOrNull { it.id == goal.id } else null
                     if (old != null) goal.copy(isExpanded = old.isExpanded) else goal
                 }
-            val current =
-                goals
-                    .asSequence()
-                    .flatMap { it.units.asSequence() }
-                    .firstOrNull { it.status == TrainingProgressStatus.CURRENT }
+            val current = goals.allUnits().firstOrNull { it.status == TrainingProgressStatus.CURRENT }
             previous.copy(
                 status = TrainingContentStatus.CONTENT,
                 level = profile.level.name,
@@ -312,10 +270,7 @@ constructor(
                 pendingNavigation =
                     if (samePath) {
                         previous.pendingNavigation?.takeIf { destination ->
-                            goals
-                                .asSequence()
-                                .flatMap { goal -> goal.units.asSequence() }
-                                .any { unit -> unit.destination == destination && unit.canOpen }
+                            goals.allUnits().any { unit -> unit.destination == destination && unit.canOpen }
                         }
                     } else null
             )
@@ -330,19 +285,16 @@ constructor(
                 failure = failure,
                 isStale = hasContent,
                 isRefreshing = false,
-                isOpeningActivity = false,
                 canContinue = false,
                 pendingNavigation = null
             )
         }
     }
 
-    private fun isCurrentUser(uid: String): Boolean =
-        try {
-            observedUserId == uid && authRepository.requireCurrentUserId() == uid
-        } catch (_: IllegalStateException) {
-            false
-        }
+    private fun List<TrainingGoalUiState>.allUnits(configuredOnly: Boolean = false): Sequence<TrainingUnitUiState> =
+        asSequence().filter { !configuredOnly || it.isConfigured }.flatMap { it.units.asSequence() }
+
+    private fun isCurrentUser(uid: String): Boolean = observedUserId == uid && authRepository.getCurrentUserId() == uid
 
     private fun mapGoal(path: TrainingPath, progress: TrainingProgress, goalIndex: Int): TrainingGoalUiState {
         val goal = path.goals[goalIndex]
@@ -392,7 +344,6 @@ constructor(
             status = goalStatus,
             isExpanded = goalStatus == TrainingProgressStatus.CURRENT,
             units = units + assessment,
-            order = goalIndex,
             isConfigured = isConfigured
         )
     }

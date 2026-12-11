@@ -20,7 +20,6 @@ import com.project.speakmate.data.remote.firebase.FirestoreCollection
 import com.project.speakmate.data.remote.firebase.FirestoreDocumentId
 import com.project.speakmate.data.remote.firebase.FirestoreField
 import com.project.speakmate.data.remote.firebase.isServerConfirmed
-import com.project.speakmate.data.remote.firebase.toFirestoreSource
 import com.project.speakmate.domain.model.HistoryReadException
 import com.project.speakmate.domain.model.HistoryReadFailure
 import com.project.speakmate.domain.model.InvalidUserProfileException
@@ -40,7 +39,6 @@ import com.project.speakmate.domain.rules.TrainingProgressRules
 import com.project.speakmate.utils.extension.suspendRunCatching
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
@@ -199,8 +197,6 @@ constructor(
             if (dto.startedAt == null || dto.endedAt == null || dto.attemptId != snapshot.id)
                 throw PracticeSaveException(PracticeSaveFailure.CONFLICT)
             dto.toDomain(messages) ?: throw PracticeSaveException(PracticeSaveFailure.CONFLICT)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } catch (failure: RuntimeException) {
             throw PracticeSaveException(PracticeSaveFailure.CONFLICT, failure)
         }
@@ -216,8 +212,6 @@ constructor(
                 legacyInterrupted = snapshot.get(FirestoreField.INTERRUPTED) as? Boolean
             )
                 ?: throw PracticeSaveException(PracticeSaveFailure.CONFLICT)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } catch (failure: RuntimeException) {
             throw PracticeSaveException(PracticeSaveFailure.CONFLICT, failure)
         }
@@ -298,8 +292,6 @@ constructor(
                 val startedAt =
                     try {
                         document.getTimestamp(FirestoreField.STARTED_AT)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
                     } catch (_: RuntimeException) {
                         null
                     }
@@ -309,8 +301,6 @@ constructor(
                     else
                         try {
                             decodeAttempt(document, emptyList())
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
                         } catch (_: Exception) {
                             Log.w(TAG, INVALID_ATTEMPT_MESSAGE)
                             null
@@ -331,7 +321,7 @@ constructor(
         )
     }
 
-    override suspend fun getPracticeAttempt(attemptId: String, requireServer: Boolean): Result<PracticeAttempt> =
+    override suspend fun getPracticeAttempt(attemptId: String): Result<PracticeAttempt> =
         withContext(Dispatchers.IO) {
             suspendRunCatching {
                 require(FirestoreDocumentId.isValid(attemptId))
@@ -342,10 +332,10 @@ constructor(
                         .document(uid)
                         .collection(FirestoreCollection.PRACTICE_ATTEMPTS)
                         .document(attemptId)
-                        .get(requireServer.toFirestoreSource())
+                        .get(Source.SERVER)
                         .await()
                 check(authDataSource.requireCurrentUserId() == uid)
-                if (requireServer && (!snapshot.metadata.isServerConfirmed()))
+                if (!snapshot.metadata.isServerConfirmed())
                     throw HistoryReadException(HistoryReadFailure.NETWORK)
                 HistoryAttemptMapper.toAttempt(
                     requestedId = attemptId,
@@ -359,10 +349,7 @@ constructor(
                 )
         }
 
-    override suspend fun getSessionMessages(
-        attemptId: String,
-        requireServer: Boolean
-    ): Result<List<TranscriptMessage>> =
+    override suspend fun getSessionMessages(attemptId: String): Result<List<TranscriptMessage>> =
         withContext(Dispatchers.IO) {
             suspendRunCatching {
                 require(FirestoreDocumentId.isValid(attemptId))
@@ -375,10 +362,10 @@ constructor(
                         .document(attemptId)
                         .collection(FirestoreCollection.MESSAGES)
                         .orderBy(FirestoreField.ORDER_INDEX)
-                        .get(requireServer.toFirestoreSource())
+                        .get(Source.SERVER)
                         .await()
                 check(authDataSource.requireCurrentUserId() == uid)
-                if (requireServer && (!snapshot.metadata.isServerConfirmed()))
+                if (!snapshot.metadata.isServerConfirmed())
                     throw HistoryReadException(HistoryReadFailure.NETWORK)
                 HistoryTranscriptMapper.toMessages(snapshot.documents.map(::decodeMessage))
             }
@@ -388,15 +375,19 @@ constructor(
                 )
         }
 
-    override suspend fun getSessionDetail(attemptId: String, requireServer: Boolean): Result<PracticeAttempt> =
+    override suspend fun getSessionDetail(attemptId: String): Result<PracticeAttempt> =
         withContext(Dispatchers.IO) {
             suspendRunCatching {
                 val uid = authDataSource.requireCurrentUserId()
-                val attempt = getPracticeAttempt(attemptId, requireServer).getOrThrow()
-                val messages = getSessionMessages(attemptId, requireServer).getOrThrow()
+                val attempt = getPracticeAttempt(attemptId).getOrThrow()
+                val messages = getSessionMessages(attemptId).getOrThrow()
                 check(authDataSource.requireCurrentUserId() == uid)
                 attempt.copy(transcripts = messages)
             }
+                .fold(
+                    onSuccess = { Result.success(it) },
+                    onFailure = { failure -> Result.failure(toReadException(failure)) }
+                )
         }
 
     private fun toReadException(failure: Throwable): HistoryReadException {

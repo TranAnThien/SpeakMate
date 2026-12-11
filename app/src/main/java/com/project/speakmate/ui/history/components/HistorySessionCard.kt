@@ -1,11 +1,9 @@
 package com.project.speakmate.ui.history.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -18,8 +16,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
 import com.project.speakmate.domain.model.PracticeType
+import com.project.speakmate.ui.components.StatusBadge
 import com.project.speakmate.ui.components.card.SpeakMateCard
-import com.project.speakmate.ui.components.text.CaptionText
 import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.components.text.TitleText
 import com.project.speakmate.ui.history.historyResultText
@@ -28,8 +26,6 @@ import com.project.speakmate.ui.history.rememberHistoryTime
 import com.project.speakmate.ui.history.state.HistoryResultPresentation
 import com.project.speakmate.ui.history.state.HistorySessionUiState
 import com.project.speakmate.ui.theme.DesignColor
-import com.project.speakmate.ui.theme.DesignTypography
-import com.project.speakmate.utils.AppConstant
 
 @Composable
 fun HistorySessionCard(session: HistorySessionUiState, onOpenSession: () -> Unit, modifier: Modifier = Modifier) {
@@ -54,17 +50,7 @@ fun HistorySessionCard(session: HistorySessionUiState, onOpenSession: () -> Unit
                 session.title.ifBlank { stringResource(R.string.history_content_unavailable) },
                 metadata
             )
-            CaptionText(
-                text = resultLabel,
-                style = DesignTypography.Badge,
-                color = statusColor,
-                modifier =
-                    Modifier.background(
-                        statusColor.copy(alpha = AppConstant.STATUS_CONTAINER_ALPHA),
-                        RoundedCornerShape(16.dp)
-                    )
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-            )
+            StatusBadge(text = resultLabel, color = statusColor, shape = RoundedCornerShape(16.dp))
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -89,17 +75,7 @@ fun HistorySessionCard(session: HistorySessionUiState, onOpenSession: () -> Unit
                     metadata = metadata,
                     modifier = Modifier.weight(1f)
                 )
-                CaptionText(
-                    text = resultLabel,
-                    style = DesignTypography.Badge,
-                    color = statusColor,
-                    modifier =
-                        Modifier.background(
-                            statusColor.copy(alpha = AppConstant.STATUS_CONTAINER_ALPHA),
-                            RoundedCornerShape(16.dp)
-                        )
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                )
+                StatusBadge(text = resultLabel, color = statusColor, shape = RoundedCornerShape(16.dp))
             }
         }
     }

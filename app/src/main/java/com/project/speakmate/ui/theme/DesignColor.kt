@@ -37,23 +37,11 @@ object DesignColor {
     val Tertiary = Color(0xFF8A4B00)
     val TertiaryContainer = Color(0xFFFFE8C7)
     val WarningContainer = Color(0xFFFFF1D6)
-    val ResultWarningSurface = WarningContainer
     val ResultWarning = OnWarningContainer
     val RoutingBackground = Background
     val SecondaryButton = SecondaryContainer
-    val Placeholder = Outline
-    val Skeleton = Color(0xFFE8EDF5)
-    val SkeletonButton = Color(0xFFE8EEF6)
     val NeutralSurface = SurfaceContainerLow
-    val IllustrationSurface = SurfaceContainer
-    val CurrentBorder = Color(0xFFADC3E3)
     val ExampleSurface = Color(0xFFF5F7FA)
     val ScrollIndicator = Color(0xFFCBD5E1)
-    val CallActive = Color(0xFF22C55E)
-    val CallBusy = Color(0xFF3B82F6)
-    val CallWarning = Color(0xFFF59E0B)
-    val CallMuted = Color(0xFFEF4444)
-    val TranscriptUser = Color(0xFFE6F0FF)
     val DictionarySelection = Color(0xFFFEF3C7)
-    val DictionaryBorder = Color(0xFFB8CAE4)
 }

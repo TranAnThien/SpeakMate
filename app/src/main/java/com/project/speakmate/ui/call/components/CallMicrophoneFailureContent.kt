@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.project.speakmate.R
+import com.project.speakmate.domain.rules.CallTimingRules
 import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.utils.AppConstant
 
@@ -21,10 +22,15 @@ fun CallMicrophoneFailureContent(
             if (hasRecoveryExpired) R.string.call_permission_expired_title
             else R.string.call_permission_start_failed_title
         ),
-        description = stringResource(
-            if (hasRecoveryExpired) R.string.call_permission_expired_description
-            else R.string.call_permission_start_failed_description
-        ),
+        description =
+            if (hasRecoveryExpired) {
+                stringResource(
+                    R.string.call_permission_expired_description,
+                    CallTimingRules.MICROPHONE_WINDOW_MILLIS / AppConstant.MILLIS_PER_SECOND
+                )
+            } else {
+                stringResource(R.string.call_permission_start_failed_description)
+            },
         marker = if (hasRecoveryExpired) AppConstant.CALL_MASCOT_ERROR_MARKER
             else AppConstant.CALL_MASCOT_MUTED_MARKER,
         modifier = modifier

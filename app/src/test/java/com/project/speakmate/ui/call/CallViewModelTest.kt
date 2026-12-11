@@ -35,6 +35,7 @@ import com.project.speakmate.domain.rules.AssessmentRules
 import com.project.speakmate.domain.rules.PracticeCompletionRules
 import com.project.speakmate.test.FakeAuthRepository
 import com.project.speakmate.test.MainDispatcherRule
+import com.project.speakmate.test.TestFixtures
 import com.project.speakmate.ui.call.state.CallPresentation
 import com.project.speakmate.ui.call.state.CallDictionaryStatus
 import com.project.speakmate.ui.call.state.CallVocabularySaveStatus
@@ -69,7 +70,6 @@ import org.junit.rules.TemporaryFolder
 @OptIn(ExperimentalCoroutinesApi::class)
 class CallViewModelTest {
     companion object {
-        private const val EPOCH_START_MILLIS = 1_700_000_000_000L
         private const val ORDER_ACTION_ID = "order_drink"
     }
 
@@ -531,7 +531,7 @@ class CallViewModelTest {
     fun dictionaryLookupRetriesErrorsAndKeepsTheSelectedSentence() = runTest {
         openDictionarySession()
         coEvery { dictionaryRepository.lookUp("coffee", "Want coffee?") } returns
-            DictionaryLookupResult.Error(IllegalStateException())
+            DictionaryLookupResult.Error
         viewModel.selectWord("message", 12, "coffee")
         advanceUntilIdle()
         assertEquals(CallDictionaryStatus.ERROR, viewModel.uiState.value.dictionary?.status)
@@ -599,15 +599,20 @@ class CallViewModelTest {
         viewModel.selectWord("message", 12, "coffee")
         advanceUntilIdle()
         viewModel.playDictionaryWord()
-        assertTrue(viewModel.uiState.value.dictionary?.isPronunciationLoading == true)
+        assertEquals(
+            com.project.speakmate.domain.model.PronunciationState.LOADING,
+            viewModel.uiState.value.dictionary?.pronunciation
+        )
         verify(exactly = 1) { callRepository.playPronunciation("coffee") }
         sessionStateFlow.value = sessionStateFlow.value.copy(
             pronunciation = com.project.speakmate.domain.model.PronunciationState.PLAYING,
             pronunciationText = "coffee"
         )
         runCurrent()
-        assertTrue(viewModel.uiState.value.dictionary?.isPronouncing == true)
-        Assert.assertFalse(viewModel.uiState.value.dictionary?.isPronunciationLoading == true)
+        assertEquals(
+            com.project.speakmate.domain.model.PronunciationState.PLAYING,
+            viewModel.uiState.value.dictionary?.pronunciation
+        )
         viewModel.stopDictionaryWord()
         viewModel.closeTranscript()
         assertNull(viewModel.uiState.value.dictionary)
@@ -884,7 +889,7 @@ class CallViewModelTest {
                 session.hasUserSpeech -> CallOutcome.COMPLETED
                 else -> CallOutcome.CANCELLED
             },
-            startedAtEpochMillis = EPOCH_START_MILLIS
+            startedAtEpochMillis = TestFixtures.EPOCH_START_MILLIS
         )
     }
 

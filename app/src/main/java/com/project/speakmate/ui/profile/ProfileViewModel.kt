@@ -60,7 +60,10 @@ constructor(
                                     launch {
                                         savedVocabularyRepository
                                             .observeSavedVocabularies()
-                                            .catch { failure -> if (failure is CancellationException) throw failure }
+                                            .catch { failure ->
+                                                if (failure is CancellationException) throw failure
+                                                _uiState.update { it.copy(savedVocabularyCount = null) }
+                                            }
                                             .collect { vocabulary ->
                                                 _uiState.update {
                                                     it.copy(
@@ -100,12 +103,7 @@ constructor(
     fun retryProfile() = observeCurrentUser()
 
     private fun showProfileLoadFailure() {
-        val uid =
-            try {
-                authRepository.requireCurrentUserId()
-            } catch (_: IllegalStateException) {
-                null
-            }
+        val uid = authRepository.getCurrentUserId()
         if (uid != null && uid == observedUserId) {
             _uiState.update { it.copy(isLoading = false, isProfileLoadFailed = true) }
         } else {

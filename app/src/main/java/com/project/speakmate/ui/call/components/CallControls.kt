@@ -50,7 +50,6 @@ fun CallControls(
     onToggleTranscript: () -> Unit,
     modifier: Modifier = Modifier,
     isTranscriptAvailable: Boolean = true,
-    isEnabled: Boolean = true,
     isReady: Boolean = false,
     isMicrophoneAvailable: Boolean = true,
     isTranscriptVisible: Boolean = false
@@ -79,8 +78,7 @@ fun CallControls(
                 onClick = onToggleMute,
                 modifier = Modifier.width(88.dp),
                 isToggled = isMuted,
-                toggleDescription = stringResource(R.string.call_mute),
-                isEnabled = isEnabled
+                toggleDescription = stringResource(R.string.call_mute)
             )
         }
         CallControlItem(
@@ -99,8 +97,7 @@ fun CallControls(
             buttonSize = 72.dp,
             iconSize = 24.dp,
             onClick = onEndCall,
-            modifier = Modifier.width(88.dp),
-            isEnabled = isEnabled
+            modifier = Modifier.width(88.dp)
         )
         if (!isSingleEndButton && isTranscriptAvailable) {
             CallControlItem(
@@ -113,8 +110,7 @@ fun CallControls(
                 iconSize = 24.dp,
                 onClick = onToggleTranscript,
                 modifier = Modifier.width(88.dp),
-                isToggled = isTranscriptVisible,
-                isEnabled = isEnabled
+                isToggled = isTranscriptVisible
             )
         }
     }
@@ -132,8 +128,7 @@ private fun CallControlItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isToggled: Boolean? = null,
-    toggleDescription: String? = null,
-    isEnabled: Boolean = true
+    toggleDescription: String? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val actionModifier =
@@ -141,7 +136,6 @@ private fun CallControlItem(
             modifier.clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                enabled = isEnabled,
                 role = Role.Button,
                 onClick = onClick
             )
@@ -150,7 +144,6 @@ private fun CallControlItem(
                 value = isToggled,
                 interactionSource = interactionSource,
                 indication = null,
-                enabled = isEnabled,
                 role = Role.Switch,
                 onValueChange = { onClick() }
             )

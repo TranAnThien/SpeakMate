@@ -41,10 +41,10 @@ fun PracticeSummaryScreen(
     onViewTranscript: () -> Unit,
     onGoHome: () -> Unit,
     onOpenHistory: () -> Unit,
-    modifier: Modifier = Modifier,
-    onRetrySave: () -> Unit = {},
-    onCloseTranscript: () -> Unit = {},
-    onRetry: () -> Unit = {}
+    onRetrySave: () -> Unit,
+    onCloseTranscript: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val isSaved = state.presentation == PracticeSummaryPresentation.SAVED
     Column(
