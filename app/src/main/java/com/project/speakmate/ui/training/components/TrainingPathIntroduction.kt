@@ -37,10 +37,10 @@ fun TrainingPathIntroduction(
     isRefreshing: Boolean,
     isStale: Boolean,
     onContinue: () -> Unit,
+    modifier: Modifier = Modifier,
     onViewCompletedPath: () -> Unit = {},
     onStartPromotion: () -> Unit = onViewCompletedPath,
-    showCta: Boolean = true,
-    modifier: Modifier = Modifier
+    showCta: Boolean = true
 ) {
     val nextLevel =
         if (isPathCompleted) runCatching { SpeakingLevel.valueOf(level) }.getOrNull()?.getNextLevel()

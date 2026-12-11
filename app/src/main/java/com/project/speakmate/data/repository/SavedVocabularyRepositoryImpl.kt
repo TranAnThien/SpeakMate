@@ -4,6 +4,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
 import com.project.speakmate.di.ApplicationScope
 import com.project.speakmate.domain.model.SavedVocabularyIdentity
+import com.project.speakmate.domain.model.SavedVocabularySnapshot
 import com.project.speakmate.data.remote.firebase.FirebaseAuthDataSource
 import com.project.speakmate.data.remote.firebase.FirestoreCollection
 import com.project.speakmate.data.remote.firebase.FirestoreField
@@ -16,6 +17,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,7 +36,10 @@ class SavedVocabularyRepositoryImpl @Inject constructor(
         private const val WRITE_TIMEOUT_MILLIS = 30_000L
     }
 
-    override fun observeSavedVocabularies(): Flow<List<VocabularyItem>> = callbackFlow {
+    override fun observeSavedVocabularies(): Flow<List<VocabularyItem>> =
+        observeSavedVocabularySnapshot().map { it.items }
+
+    override fun observeSavedVocabularySnapshot(): Flow<SavedVocabularySnapshot> = callbackFlow {
         val uid = try {
             authDataSource.requireCurrentUserId()
         } catch (failure: IllegalStateException) {
@@ -52,7 +57,7 @@ class SavedVocabularyRepositoryImpl @Inject constructor(
                 check(authDataSource.requireCurrentUserId() == uid)
                 if (snapshot.metadata.hasPendingWrites()) return@addSnapshotListener
                 val fields = checkNotNull(snapshot.data)
-                trySend(SavedVocabularyMapper.getRaw(fields).mapNotNull(SavedVocabularyMapper::toItem))
+                trySend(SavedVocabularyMapper.toSnapshot(fields))
             } catch (failure: Exception) {
                 close(failure)
             }

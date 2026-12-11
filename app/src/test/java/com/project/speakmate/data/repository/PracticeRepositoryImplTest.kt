@@ -5,8 +5,10 @@ import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.SnapshotMetadata
 import com.google.firebase.firestore.Source
 import com.project.speakmate.domain.model.FreePractice
+import com.project.speakmate.domain.repository.ScenarioCatalogSnapshot
 import com.project.speakmate.domain.repository.ScenarioRepository
 import io.mockk.every
 import io.mockk.mockk
@@ -14,8 +16,10 @@ import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PracticeRepositoryImplTest {
@@ -23,6 +27,7 @@ class PracticeRepositoryImplTest {
     private val collection = mockk<CollectionReference>()
     private val task = mockk<Task<QuerySnapshot>>()
     private val snapshot = mockk<QuerySnapshot>()
+    private val metadata = mockk<SnapshotMetadata>()
     private val scenarioRepository = mockk<ScenarioRepository>()
     private val repository = PracticeRepositoryImpl(firestore, scenarioRepository)
 
@@ -33,6 +38,9 @@ class PracticeRepositoryImplTest {
         every { task.isCanceled } returns false
         every { task.exception } returns null
         every { task.result } returns snapshot
+        every { snapshot.metadata } returns metadata
+        every { metadata.isFromCache } returns false
+        every { metadata.hasPendingWrites() } returns false
     }
 
     @Test
@@ -59,6 +67,19 @@ class PracticeRepositoryImplTest {
                 document(id = "blank", practiceId = " ", scenario = "s2", category = "Cafe")
             )
         assertEquals(listOf("missing", "blank"), repository.getScenarioCatalog().getOrThrow().map { it.practiceId })
+    }
+
+    @Test
+    fun whitespaceAroundIdsAndCategoriesIsTrimmed() = runTest {
+        every { snapshot.documents } returns
+            listOf(
+                document(id = "doc-1", practiceId = " cafe ", scenario = " s-cafe ", category = " Đời sống ")
+            )
+
+        assertEquals(
+            listOf(FreePractice(practiceId = "cafe", scenarioId = "s-cafe", category = "Đời sống")),
+            repository.getScenarioCatalog().getOrThrow()
+        )
     }
 
     @Test
@@ -95,6 +116,28 @@ class PracticeRepositoryImplTest {
         assertEquals(emptyList<FreePractice>(), repository.getScenarioCatalog(requireServer = true).getOrThrow())
         verify(exactly = 1) { collection.get(Source.SERVER) }
         verify(exactly = 0) { collection.get(Source.DEFAULT) }
+    }
+
+    @Test
+    fun catalogSnapshotExposesCacheFlagWithoutRequireServer() = runTest {
+        every { snapshot.documents } returns emptyList()
+        every { metadata.isFromCache } returns true
+
+        val result = repository.getScenarioCatalogSnapshot(requireServer = false).getOrThrow()
+
+        assertEquals(ScenarioCatalogSnapshot(practices = emptyList(), isFromCache = true), result)
+        assertTrue(result.isFromCache)
+    }
+
+    @Test
+    fun serverCatalogSnapshotFailsWhenMetadataIsFromCache() = runTest {
+        every { snapshot.documents } returns emptyList()
+        every { metadata.isFromCache } returns true
+
+        val result = repository.getScenarioCatalogSnapshot(requireServer = true)
+
+        assertTrue(result.isFailure)
+        assertFalse(result.isSuccess)
     }
 
     @Test

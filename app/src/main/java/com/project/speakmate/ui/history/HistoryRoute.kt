@@ -24,6 +24,7 @@ fun HistoryRoute(
     onOpenPractice: () -> Unit,
     onOpenTrainingPath: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPendingSession: (String) -> Unit = onOpenSession,
     viewModel: HistoryViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -75,6 +76,7 @@ fun HistoryRoute(
         state = state,
         onSelectFilter = viewModel::selectFilter,
         onOpenSession = onOpenSession,
+        onOpenPendingSession = onOpenPendingSession,
         onStartPractice = viewModel::startPractice,
         onRetry = viewModel::reload,
         onRetrySave = viewModel::retrySave,

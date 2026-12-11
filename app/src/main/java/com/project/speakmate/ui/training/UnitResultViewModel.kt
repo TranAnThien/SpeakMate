@@ -70,7 +70,6 @@ constructor(
 
     override fun onCleared() {
         completionRepository.releaseCompletion(attemptId)
-        super.onCleared()
     }
 
     fun retryGrading() {

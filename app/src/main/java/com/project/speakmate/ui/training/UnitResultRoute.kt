@@ -31,8 +31,8 @@ fun UnitResultRoute(
     onReplayUnit: () -> Unit,
     onRetryUnit: () -> Unit,
     onReviewLesson: () -> Unit,
-    onOpenHistory: () -> Unit = onContinuePath,
     modifier: Modifier = Modifier,
+    onOpenHistory: () -> Unit = onContinuePath,
     viewModel: UnitResultViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()

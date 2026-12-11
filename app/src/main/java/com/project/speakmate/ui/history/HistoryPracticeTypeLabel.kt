@@ -10,7 +10,7 @@ fun rememberHistoryPracticeTypeLabel(type: PracticeType?): String =
     stringResource(
         when (type) {
             PracticeType.FREE_PRACTICE -> R.string.history_type_free_practice
-            PracticeType.GOAL_ASSESSMENT -> R.string.goal_assessment_header
+            PracticeType.GOAL_ASSESSMENT -> R.string.history_filter_goal
             PracticeType.TRAINING_UNIT -> R.string.history_type_unit
             null -> R.string.history_recovery_title
         }

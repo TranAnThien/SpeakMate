@@ -1,6 +1,7 @@
 package com.project.speakmate.ui.call.components
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -14,11 +15,12 @@ import com.project.speakmate.ui.theme.DesignColor
 fun CallNoticeHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
     SnackbarHost(hostState = hostState, modifier = modifier) { data ->
         Snackbar(
-            modifier = Modifier.padding(horizontal = 24.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(4.dp),
             containerColor = DesignColor.Text,
-            contentColor = DesignColor.OnPrimary
+            contentColor = DesignColor.Surface
         ) {
-            BodyText(text = data.visuals.message, color = DesignColor.OnPrimary)
+            BodyText(text = data.visuals.message, color = DesignColor.Surface)
         }
     }
 }

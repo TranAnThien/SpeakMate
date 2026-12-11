@@ -32,12 +32,12 @@ import com.project.speakmate.ui.theme.DesignColor
 fun TrainingUnavailableContent(
     isLoading: Boolean,
     onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
     @StringRes loadingTitleRes: Int = R.string.training_loading_title,
     @StringRes loadingDescriptionRes: Int = R.string.training_loading_description,
     @StringRes errorTitleRes: Int = R.string.training_error_title,
     @StringRes errorDescriptionRes: Int = R.string.training_error_description,
-    @StringRes retryTextRes: Int = R.string.content_retry,
-    modifier: Modifier = Modifier
+    @StringRes retryTextRes: Int = R.string.content_retry
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val contentHeight = maxHeight

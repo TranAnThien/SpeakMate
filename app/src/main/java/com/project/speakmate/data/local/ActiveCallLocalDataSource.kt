@@ -1,6 +1,7 @@
 package com.project.speakmate.data.local
 
 import android.content.Context
+import androidx.core.content.edit
 import com.project.speakmate.data.remote.firebase.FirebaseAuthDataSource
 import com.project.speakmate.di.ApplicationScope
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -40,7 +41,7 @@ constructor(
         enqueueWrite {
             if (currentUserId() == userId) {
                 val marker = JSONObject().put(OWNER_FIELD, ownerId).put(PROCESS_FIELD, processId).toString()
-                preferences.edit().putString(USER_PREFIX + userId, marker).commit()
+                preferences.edit(commit = true) { putString(USER_PREFIX + userId, marker) }
             }
         }
     }
@@ -56,13 +57,13 @@ constructor(
                     null
                 }
             if (markerOwner == null || markerOwner == ownerId) {
-                preferences.edit().remove(key).commit()
+                preferences.edit(commit = true) { remove(key) }
             }
         }
     }
 
     fun removeUserCall(userId: String) {
-        enqueueWrite { preferences.edit().remove(USER_PREFIX + userId).commit() }
+        enqueueWrite { preferences.edit(commit = true) { remove(USER_PREFIX + userId) } }
     }
 
     suspend fun consumeInterruptedCall(userId: String): Boolean =
@@ -74,7 +75,7 @@ constructor(
                     currentUserId() == userId &&
                         value != null &&
                         JSONObject(value).optString(PROCESS_FIELD) != processId
-                if (isInterrupted) preferences.edit().remove(key).commit()
+                if (isInterrupted) preferences.edit(commit = true) { remove(key) }
                 isInterrupted
             } catch (_: Exception) {
                 false

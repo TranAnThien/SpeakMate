@@ -38,6 +38,18 @@ class HistoryPageMapperTest {
         assertTrue(page.attempts.isEmpty())
         assertEquals("attempt-19", page.nextCursor?.attemptId)
         assertTrue(page.hasMore)
+        assertEquals(10, page.unreadableCount)
+    }
+
+    @Test
+    fun pendingWritesDoNotCountAsUnreadableRecords() {
+        val entries = listOf(
+            HistoryPageEntry("pending-1", 1L, 0, null, hasPendingWrites = true),
+            HistoryPageEntry("valid-1", 1L, 1, attempt.copy(attemptId = "valid-1"), hasPendingWrites = false)
+        )
+        val page = HistoryPageMapper.toPage(entries, "user", null, PAGE_SIZE)
+        assertEquals(1, page.attempts.size)
+        assertEquals(0, page.unreadableCount)
     }
 
     @Test

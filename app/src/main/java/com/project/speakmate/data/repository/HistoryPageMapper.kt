@@ -14,6 +14,12 @@ object HistoryPageMapper {
                 checkNotNull(it.startedAtNanoseconds), it.attemptId) }
         } else null
         val attempts = entries.filterNot { it.hasPendingWrites }.mapNotNull { it.attempt }
-        return PracticeHistoryPage(attempts, cursor, hasMore && cursor != null)
+        val unreadableCount = entries.count { !it.hasPendingWrites && it.attempt == null }
+        return PracticeHistoryPage(
+            attempts = attempts,
+            nextCursor = cursor,
+            hasMore = hasMore && cursor != null,
+            unreadableCount = unreadableCount
+        )
     }
 }

@@ -164,7 +164,6 @@ constructor(
     override fun onCleared() {
         cancelResultExpiry()
         assessmentRepository.clear()
-        super.onCleared()
     }
 
     fun retryGrading() {

@@ -109,7 +109,6 @@ constructor(
         if (!_uiState.value.hasHandedOffCompletion)
             _uiState.value.completionAttemptId?.let(completionRepository::releaseCompletion)
         repository.close()
-        super.onCleared()
     }
 
     fun setForeground(isForeground: Boolean, isMicrophoneSettingsOpen: Boolean = false) {

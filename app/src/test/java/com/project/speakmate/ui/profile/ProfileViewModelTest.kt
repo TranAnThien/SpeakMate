@@ -8,11 +8,16 @@ import com.project.speakmate.domain.model.AssessmentResult
 import com.project.speakmate.domain.model.CallOutcome
 import com.project.speakmate.domain.model.CallSessionState
 import com.project.speakmate.domain.model.CallState
+import com.project.speakmate.domain.model.LearningExample
 import com.project.speakmate.domain.model.SpeakingCriteriaResult
 import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
 import com.project.speakmate.domain.model.User
+import com.project.speakmate.domain.model.VocabularyItem
+import com.project.speakmate.domain.repository.SavedVocabularyRepository
+import com.project.speakmate.domain.model.SavedVocabularyIdentity
+import com.project.speakmate.domain.model.VocabularySaveResult
 import com.project.speakmate.domain.rules.PlacementTestFixtures
 import com.project.speakmate.domain.rules.ReassessmentTestFixtures
 import com.project.speakmate.test.FakeAuthRepository
@@ -27,6 +32,7 @@ import com.project.speakmate.ui.placement.FakeScenarioRepository
 import com.project.speakmate.ui.placement.ReassessmentViewModel
 import com.project.speakmate.ui.placement.state.ReassessmentNavigation
 import com.project.speakmate.ui.placement.state.ReassessmentPhase
+import com.project.speakmate.ui.profile.state.SavedVocabularyCountState
 import io.mockk.every
 import io.mockk.mockk
 import java.time.Clock
@@ -35,6 +41,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -403,6 +410,141 @@ class ProfileViewModelTest {
     }
 
     @Test
+    fun vocabularyCountTransitionsFromCountingToCounted() = runTest {
+        val vocabFlow = MutableSharedFlow<List<VocabularyItem>>(replay = 0)
+        val vocabRepo = object : SavedVocabularyRepository {
+            override fun observeSavedVocabularies(): Flow<List<VocabularyItem>> = vocabFlow
+            override suspend fun saveVocabulary(item: VocabularyItem): Result<VocabularySaveResult> =
+                Result.success(VocabularySaveResult.SAVED)
+            override suspend fun removeVocabulary(word: String, partOfSpeech: String): Result<Unit> =
+                Result.success(Unit)
+            override suspend fun removeVocabularies(
+                userId: String,
+                identities: List<SavedVocabularyIdentity>
+            ): Result<Unit> = Result.success(Unit)
+        }
+        val viewModel =
+            ProfileViewModel(
+                authRepository = auth,
+                userRepository = users,
+                savedVocabularyRepository = vocabRepo
+            )
+        advanceUntilIdle()
+
+        assertEquals(SavedVocabularyCountState.Counting, viewModel.uiState.value.savedVocabularyCountState)
+
+        vocabFlow.emit(
+            listOf(
+                VocabularyItem(
+                    word = "coffee",
+                    mean = "cà phê",
+                    phonetic = "",
+                    partOfSpeech = "noun",
+                    example = LearningExample("", "")
+                ),
+                VocabularyItem(
+                    word = "Coffee ",
+                    mean = "cà phê",
+                    phonetic = "",
+                    partOfSpeech = "noun",
+                    example = LearningExample("", "")
+                ),
+                VocabularyItem(
+                    word = "order",
+                    mean = "đặt món",
+                    phonetic = "",
+                    partOfSpeech = "verb",
+                    example = LearningExample("", "")
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(SavedVocabularyCountState.Counted(2), viewModel.uiState.value.savedVocabularyCountState)
+    }
+
+    @Test
+    fun vocabularyObservationFailureMarksUnknownAndAllowsRetry() = runTest {
+        var shouldFail = true
+        var subscriptions = 0
+        val vocabRepo = object : SavedVocabularyRepository {
+            override fun observeSavedVocabularies(): Flow<List<VocabularyItem>> = flow {
+                subscriptions++
+                if (shouldFail) throw IllegalStateException("vocab error")
+                emit(
+                    listOf(
+                        VocabularyItem(
+                            word = "hello",
+                            mean = "xin chào",
+                            phonetic = "",
+                            partOfSpeech = "interjection",
+                            example = LearningExample("", "")
+                        )
+                    )
+                )
+            }
+            override suspend fun saveVocabulary(item: VocabularyItem): Result<VocabularySaveResult> =
+                Result.success(VocabularySaveResult.SAVED)
+            override suspend fun removeVocabulary(word: String, partOfSpeech: String): Result<Unit> =
+                Result.success(Unit)
+            override suspend fun removeVocabularies(
+                userId: String,
+                identities: List<SavedVocabularyIdentity>
+            ): Result<Unit> = Result.success(Unit)
+        }
+        val viewModel =
+            ProfileViewModel(
+                authRepository = auth,
+                userRepository = users,
+                savedVocabularyRepository = vocabRepo
+            )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.hasLoaded)
+        assertFalse(viewModel.uiState.value.isProfileLoadFailed)
+        assertTrue(viewModel.uiState.value.isSavedVocabularyCountFailed)
+        assertEquals(SavedVocabularyCountState.Unknown, viewModel.uiState.value.savedVocabularyCountState)
+
+        shouldFail = false
+        viewModel.retryVocabularyCount()
+        advanceUntilIdle()
+
+        assertEquals(2, subscriptions)
+        assertFalse(viewModel.uiState.value.isSavedVocabularyCountFailed)
+        assertEquals(SavedVocabularyCountState.Counted(1), viewModel.uiState.value.savedVocabularyCountState)
+    }
+
+    @Test
+    fun staleFailureAfterLoadPreservesHasLoadedAndAllowsUpdatingRetry() = runTest {
+        val viewModel =
+            ProfileViewModel(
+                authRepository = auth,
+                userRepository = users,
+                savedVocabularyRepository = FakeSavedVocabularyRepository()
+            )
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.hasLoaded)
+        assertFalse(viewModel.uiState.value.isProfileLoadFailed)
+
+        users.shouldFailObservation = true
+        viewModel.retryProfile()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.hasLoaded)
+        assertTrue(viewModel.uiState.value.isProfileLoadFailed)
+        assertFalse(viewModel.uiState.value.isLoading)
+
+        users.shouldFailObservation = false
+        viewModel.retryProfile()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.hasLoaded)
+        assertFalse(viewModel.uiState.value.isProfileLoadFailed)
+    }
+
+    private fun user() = User(userId = "user-1", displayName = "Student", email = "student@example.com", photoUrl = "")
+
+    @Test
     fun savedVocabularyErrorClearsCountAndKeepsProfile() = runTest {
         val vocabulary =
             object : com.project.speakmate.domain.repository.SavedVocabularyRepository by FakeSavedVocabularyRepository() {
@@ -434,6 +576,4 @@ class ProfileViewModelTest {
         assertFalse(viewModel.uiState.value.isProfileLoadFailed)
         assertNull(viewModel.uiState.value.savedVocabularyCount)
     }
-
-    private fun user() = User(userId = "user-1", displayName = "Student", email = "student@example.com", photoUrl = "")
 }

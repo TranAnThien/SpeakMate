@@ -49,5 +49,5 @@ sealed interface AppRoute {
 
     @Serializable data class PracticeSummary(val attemptId: String, val scenarioTitle: String = "") : AppRoute
 
-    @Serializable data class SessionDetail(val attemptId: String) : AppRoute
+    @Serializable data class SessionDetail(val attemptId: String, val isPending: Boolean = false) : AppRoute
 }

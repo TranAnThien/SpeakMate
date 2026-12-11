@@ -53,7 +53,6 @@ fun PromotionIntroductionScreen(
         overviewDescription =
             stringResource(
                 R.string.promotion_runtime_introduction_description,
-                state.currentLevel.name,
                 state.nextLevel.name
             ),
         onBack = onBack,

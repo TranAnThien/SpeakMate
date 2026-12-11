@@ -57,6 +57,7 @@ constructor(
         val nextCursor: PracticeHistoryCursor? = null,
         val hasMore: Boolean = false,
         val isLoaded: Boolean = false,
+        val hasUnreadable: Boolean = false,
         val groups: List<HistoryGroupUiState> = emptyList()
     )
 
@@ -180,12 +181,19 @@ constructor(
             savedState.update {
                 HistoryUiMapper.initial(
                     presentation =
-                        if (cached.attempts.isEmpty() && !cached.hasMore) HistoryPresentation.EMPTY
-                        else HistoryPresentation.POPULATED,
+                        when {
+                            cached.attempts.isEmpty() && cached.hasUnreadable -> HistoryPresentation.ALL_UNREADABLE
+                            cached.attempts.isEmpty() && !cached.hasMore -> HistoryPresentation.EMPTY
+                            else -> HistoryPresentation.POPULATED
+                        },
                     selectedFilterId = filterId,
                     refreshVersion = it.refreshVersion
                 )
-                    .copy(groups = cached.groups, hasMore = cached.hasMore)
+                    .copy(
+                        groups = cached.groups,
+                        hasMore = cached.hasMore,
+                        hasPartialUnreadable = cached.attempts.isNotEmpty() && cached.hasUnreadable
+                    )
             }
             currentUserId?.let { uid ->
                 resolveTitles(uid = uid, generation = historyGeneration, shouldRefresh = false)
@@ -281,15 +289,20 @@ constructor(
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
-                    showPageError(uid = uid, generation = generation, isRefresh = isRefresh)
+                } catch (failure: Exception) {
+                    showPageError(uid = uid, generation = generation, isRefresh = isRefresh, failure = failure)
                 } finally {
                     if (generation == historyGeneration && shouldRefreshPending && isStarted) retry()
                 }
             }
     }
 
-    private fun showPageError(uid: String, generation: Int, isRefresh: Boolean) {
+    private fun showPageError(
+        uid: String,
+        generation: Int,
+        isRefresh: Boolean,
+        failure: Throwable? = null
+    ) {
         val filterId = savedState.value.selectedFilterId
         val currentTab = tabCaches[filterId]
         val hasLoaded = currentTab?.isLoaded == true
@@ -298,7 +311,8 @@ constructor(
                 HistoryUiMapper.toPageFailure(
                     state = it,
                     hasLoadedHistory = hasLoaded,
-                    isRefresh = isRefresh
+                    isRefresh = isRefresh,
+                    failure = failure
                 )
             }
         shouldRefreshPending = false
@@ -324,6 +338,9 @@ constructor(
             cursor = cursor,
             isRefresh = isRefresh
         )
+        val hasUnreadable =
+            if (isRefresh) page.unreadableCount > 0
+            else (currentTab?.hasUnreadable == true || page.unreadableCount > 0)
         val groups = HistoryUiMapper.toGroups(merged.attempts, scenarioTitles)
 
         tabCaches[filterId] = TabPagingCache(
@@ -331,6 +348,7 @@ constructor(
             nextCursor = merged.nextCursor,
             hasMore = merged.hasMore,
             isLoaded = true,
+            hasUnreadable = hasUnreadable,
             groups = groups
         )
 
@@ -340,7 +358,8 @@ constructor(
                     state = it,
                     page = merged,
                     groups = groups,
-                    isPageEmpty = page.attempts.isEmpty()
+                    isPageEmpty = page.attempts.isEmpty(),
+                    hasUnreadable = hasUnreadable
                 )
             }
         }

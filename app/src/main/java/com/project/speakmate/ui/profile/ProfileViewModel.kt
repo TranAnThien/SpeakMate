@@ -14,11 +14,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
@@ -38,6 +36,7 @@ constructor(
 
     private var observedUserId: String? = null
     private var profileObservationJob: Job? = null
+    private var vocabularyObservationJob: Job? = null
 
     init {
         observeCurrentUser()
@@ -51,37 +50,31 @@ constructor(
                     authRepository.observeSignedInUserId().distinctUntilChanged().collectLatest { uid ->
                         if (uid != observedUserId) {
                             observedUserId = uid
-                            _uiState.value = ProfileUiState()
+                            vocabularyObservationJob?.cancel()
+                            vocabularyObservationJob = null
+                            _uiState.value = ProfileUiState(isLoading = uid != null)
                         }
                         _uiState.update { it.copy(isLoading = uid != null, isProfileLoadFailed = false) }
                         if (uid != null) {
+                            if (vocabularyObservationJob?.isActive != true ||
+                                _uiState.value.isSavedVocabularyCountFailed) {
+                                startVocabularyObservation(uid)
+                            }
                             try {
-                                coroutineScope {
-                                    launch {
-                                        savedVocabularyRepository
-                                            .observeSavedVocabularies()
-                                            .catch { failure ->
-                                                if (failure is CancellationException) throw failure
-                                                _uiState.update { it.copy(savedVocabularyCount = null) }
+                                userRepository.observeUser(uid).collect { user ->
+                                    if (authRepository.getCurrentUserId() == uid && observedUserId == uid) {
+                                        if (user != null && user.userId == uid) {
+                                            _uiState.update { current ->
+                                                toUiState(
+                                                    user = user,
+                                                    savedVocabularyCount = current.savedVocabularyCount,
+                                                    isSavedVocabularyCountFailed = current.isSavedVocabularyCountFailed
+                                                )
                                             }
-                                            .collect { vocabulary ->
-                                                _uiState.update {
-                                                    it.copy(
-                                                        savedVocabularyCount =
-                                                            vocabulary
-                                                                .distinctBy(SavedVocabularyRules::getIdentity)
-                                                                .size
-                                                    )
-                                                }
+                                        } else {
+                                            _uiState.update {
+                                                it.copy(isLoading = false, isProfileLoadFailed = true)
                                             }
-                                    }
-                                    userRepository.observeUser(uid).collect { user ->
-                                        if (authRepository.requireCurrentUserId() == uid && observedUserId == uid) {
-                                            if (user != null && user.userId == uid) _uiState.value = toUiState(user)
-                                            else
-                                                _uiState.update {
-                                                    it.copy(isLoading = false, isProfileLoadFailed = true)
-                                                }
                                         }
                                     }
                                 }
@@ -102,17 +95,58 @@ constructor(
 
     fun retryProfile() = observeCurrentUser()
 
+    fun retryVocabularyCount() {
+        val uid = observedUserId ?: authRepository.getCurrentUserId() ?: return
+        _uiState.update { it.copy(savedVocabularyCount = null, isSavedVocabularyCountFailed = false) }
+        startVocabularyObservation(uid)
+    }
+
+    private fun startVocabularyObservation(uid: String) {
+        vocabularyObservationJob?.cancel()
+        _uiState.update { it.copy(isSavedVocabularyCountFailed = false) }
+        vocabularyObservationJob =
+            viewModelScope.launch {
+                try {
+                    savedVocabularyRepository.observeSavedVocabularies().collect { vocabulary ->
+                        if (authRepository.getCurrentUserId() == uid && observedUserId == uid) {
+                            _uiState.update {
+                                it.copy(
+                                    savedVocabularyCount =
+                                        vocabulary.distinctBy(SavedVocabularyRules::getIdentity).size,
+                                    isSavedVocabularyCountFailed = false
+                                )
+                            }
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (authRepository.getCurrentUserId() == uid && observedUserId == uid) {
+                        _uiState.update {
+                            it.copy(savedVocabularyCount = null, isSavedVocabularyCountFailed = true)
+                        }
+                    }
+                }
+            }
+    }
+
     private fun showProfileLoadFailure() {
         val uid = authRepository.getCurrentUserId()
         if (uid != null && uid == observedUserId) {
             _uiState.update { it.copy(isLoading = false, isProfileLoadFailed = true) }
         } else {
             observedUserId = null
+            vocabularyObservationJob?.cancel()
+            vocabularyObservationJob = null
             _uiState.value = ProfileUiState(isLoading = false, isProfileLoadFailed = true)
         }
     }
 
-    private fun toUiState(user: User): ProfileUiState {
+    private fun toUiState(
+        user: User,
+        savedVocabularyCount: Int?,
+        isSavedVocabularyCountFailed: Boolean
+    ): ProfileUiState {
         val criteria = user.latestAssessmentCriteria
         val isAssessed = user.level != SpeakingLevel.NOT_ASSESSED
         val promotedAtMillis =
@@ -126,7 +160,8 @@ constructor(
             hasLoaded = true,
             lastAssessedAtMillis = user.lastAssessedAt?.time.takeIf { isAssessed },
             lastPromotedAtMillis = promotedAtMillis,
-            savedVocabularyCount = _uiState.value.savedVocabularyCount,
+            savedVocabularyCount = savedVocabularyCount,
+            isSavedVocabularyCountFailed = isSavedVocabularyCountFailed,
             skills = AssessmentCriteriaUiMapper.toCriteria(criteria.takeIf { isAssessed })
         )
     }

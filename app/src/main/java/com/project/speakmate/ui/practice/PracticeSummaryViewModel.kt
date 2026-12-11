@@ -61,7 +61,6 @@ constructor(
 
     override fun onCleared() {
         if (isRouteValid) completionRepository.releaseCompletion(attemptId)
-        super.onCleared()
     }
 
     fun retry() {

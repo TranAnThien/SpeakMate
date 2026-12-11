@@ -36,6 +36,7 @@ constructor(
         private const val SIGN_OUT_CONFIRMATION = "sign_out_confirmation"
         private const val SIGN_OUT_USER_ID = "sign_out_user_id"
         private const val SIGN_OUT_PENDING_COUNT = "sign_out_pending_count"
+        private const val SIGN_OUT_PREVIOUS_PENDING_COUNT = "sign_out_previous_pending_count"
         private const val LANGUAGE_SELECTION = "language_selection"
     }
 
@@ -50,7 +51,8 @@ constructor(
                             SettingsDialog.SignOutConfirmation
                         else -> null
                     },
-                pendingCompletionCount = savedStateHandle.get<Int>(SIGN_OUT_PENDING_COUNT)
+                pendingCompletionCount = savedStateHandle.get<Int>(SIGN_OUT_PENDING_COUNT),
+                previousPendingCompletionCount = savedStateHandle.get<Int>(SIGN_OUT_PREVIOUS_PENDING_COUNT)
             )
         )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
@@ -59,6 +61,7 @@ constructor(
     private var languageJob: Job? = null
     private var pendingJob: Job? = null
     private var hasPendingObserverError = false
+    private var lastConfirmedPendingCount: Int? = null
 
     init {
         retryLanguage()
@@ -126,14 +129,27 @@ constructor(
     fun showLanguageNotice() {
         if (_uiState.value.isSigningOut) return
         savedStateHandle[SIGN_OUT_CONFIRMATION] = false
+        savedStateHandle[SIGN_OUT_PREVIOUS_PENDING_COUNT] = null
         savedStateHandle[LANGUAGE_SELECTION] = true
-        _uiState.update { it.copy(activeDialog = SettingsDialog.LanguageSelection, isLanguageSaveFailed = false) }
+        _uiState.update {
+            it.copy(
+                activeDialog = SettingsDialog.LanguageSelection,
+                isLanguageSaveFailed = false,
+                failedLanguage = null
+            )
+        }
     }
 
     fun hideLanguageSelection() {
         if (_uiState.value.isLanguageSaving) return
         savedStateHandle[LANGUAGE_SELECTION] = false
-        _uiState.update { it.copy(activeDialog = null) }
+        _uiState.update {
+            it.copy(
+                activeDialog = null,
+                isLanguageSaveFailed = false,
+                failedLanguage = null
+            )
+        }
     }
 
     fun retryLanguage() {
@@ -169,7 +185,13 @@ constructor(
             !state.isLanguageSelectionVisible ||
             state.selectedLanguage == language)
             return
-        _uiState.update { it.copy(isLanguageSaving = true, isLanguageSaveFailed = false) }
+        _uiState.update {
+            it.copy(
+                isLanguageSaving = true,
+                isLanguageSaveFailed = false,
+                failedLanguage = null
+            )
+        }
         viewModelScope.launch {
             try {
                 languageRepository.saveLanguage(language).getOrThrow()
@@ -177,17 +199,32 @@ constructor(
                     it.copy(
                         selectedLanguage = language,
                         isLanguageSaving = false,
+                        isLanguageSaveFailed = false,
+                        failedLanguage = null,
                         isRecreateRequired = true
                     )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                _uiState.update { it.copy(isLanguageSaveFailed = true) }
+                _uiState.update {
+                    it.copy(
+                        isLanguageSaving = false,
+                        isLanguageSaveFailed = true,
+                        failedLanguage = language
+                    )
+                }
             } finally {
                 _uiState.update { it.copy(isLanguageSaving = false) }
             }
         }
+    }
+
+    fun retrySaveLanguage() {
+        val state = _uiState.value
+        if (!state.isLanguageSaveFailed) return
+        val target = state.failedLanguage ?: return
+        changeLanguage(target)
     }
 
     fun consumeRecreateRequired(): Boolean {
@@ -213,13 +250,15 @@ constructor(
         savedStateHandle[SIGN_OUT_USER_ID] = uid
         val pendingCount = if (pendingCompletionUserId == uid) latestPendingCompletionCount else null
         savedStateHandle[SIGN_OUT_PENDING_COUNT] = pendingCount
+        savedStateHandle[SIGN_OUT_PREVIOUS_PENDING_COUNT] = null
         savedStateHandle[LANGUAGE_SELECTION] = false
         savedStateHandle[SIGN_OUT_CONFIRMATION] = true
         _uiState.update {
             it.copy(
                 activeDialog = SettingsDialog.SignOutConfirmation,
                 isSignOutFailed = false,
-                pendingCompletionCount = pendingCount
+                pendingCompletionCount = pendingCount,
+                previousPendingCompletionCount = null
             )
         }
     }
@@ -227,7 +266,8 @@ constructor(
     fun cancelSignOut() {
         if (_uiState.value.isSigningOut) return
         savedStateHandle[SIGN_OUT_CONFIRMATION] = false
-        _uiState.update { it.copy(activeDialog = null) }
+        savedStateHandle[SIGN_OUT_PREVIOUS_PENDING_COUNT] = null
+        _uiState.update { it.copy(activeDialog = null, previousPendingCompletionCount = null) }
     }
 
     fun confirmSignOut() {
@@ -240,12 +280,61 @@ constructor(
         val confirmedCount = _uiState.value.pendingCompletionCount
         val pendingCount = if (pendingCompletionUserId == uid) latestPendingCompletionCount else null
         if (confirmedCount != null && (pendingCount == null || pendingCount > confirmedCount)) {
+            val previousCount = if (pendingCount != null && pendingCount > confirmedCount) confirmedCount else null
+            savedStateHandle[SIGN_OUT_PREVIOUS_PENDING_COUNT] = previousCount
             savedStateHandle[SIGN_OUT_PENDING_COUNT] = pendingCount
-            _uiState.update { it.copy(pendingCompletionCount = pendingCount) }
+            _uiState.update {
+                it.copy(
+                    pendingCompletionCount = pendingCount,
+                    previousPendingCompletionCount = previousCount
+                )
+            }
             return
         }
+        lastConfirmedPendingCount = confirmedCount
         savedStateHandle[SIGN_OUT_CONFIRMATION] = false
-        _uiState.update { it.copy(activeDialog = null, isSigningOut = true, isSignOutFailed = false) }
+        savedStateHandle[SIGN_OUT_PREVIOUS_PENDING_COUNT] = null
+        executeSignOut(uid)
+    }
+
+    fun retrySignOut() {
+        if (!_uiState.value.isSignOutFailed || _uiState.value.isSigningOut) return
+        val uid = authRepository.getCurrentUserId()
+        if (uid == null) {
+            _uiState.value = SettingsUiState()
+            return
+        }
+        val confirmedCount = lastConfirmedPendingCount
+        val pendingCount = if (pendingCompletionUserId == uid) latestPendingCompletionCount else null
+        if (confirmedCount != null && (pendingCount == null || pendingCount > confirmedCount)) {
+            val previousCount = if (pendingCount != null && pendingCount > confirmedCount) confirmedCount else null
+            savedStateHandle[SIGN_OUT_USER_ID] = uid
+            savedStateHandle[SIGN_OUT_PENDING_COUNT] = pendingCount
+            savedStateHandle[SIGN_OUT_PREVIOUS_PENDING_COUNT] = previousCount
+            savedStateHandle[LANGUAGE_SELECTION] = false
+            savedStateHandle[SIGN_OUT_CONFIRMATION] = true
+            _uiState.update {
+                it.copy(
+                    activeDialog = SettingsDialog.SignOutConfirmation,
+                    isSignOutFailed = false,
+                    pendingCompletionCount = pendingCount,
+                    previousPendingCompletionCount = previousCount
+                )
+            }
+            return
+        }
+        executeSignOut(uid)
+    }
+
+    private fun executeSignOut(uid: String) {
+        _uiState.update {
+            it.copy(
+                activeDialog = null,
+                isSigningOut = true,
+                isSignOutFailed = false,
+                previousPendingCompletionCount = null
+            )
+        }
         viewModelScope.launch {
             try {
                 if (authRepository.getCurrentUserId() != uid) {
@@ -282,6 +371,12 @@ constructor(
         if (_uiState.value.isSigningOut) return
         savedStateHandle[LANGUAGE_SELECTION] = false
         savedStateHandle[SIGN_OUT_CONFIRMATION] = false
-        _uiState.update { it.copy(activeDialog = SettingsDialog.Notice(notice)) }
+        savedStateHandle[SIGN_OUT_PREVIOUS_PENDING_COUNT] = null
+        _uiState.update {
+            it.copy(
+                activeDialog = SettingsDialog.Notice(notice),
+                previousPendingCompletionCount = null
+            )
+        }
     }
 }

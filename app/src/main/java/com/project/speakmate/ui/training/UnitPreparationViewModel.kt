@@ -67,7 +67,6 @@ constructor(
 
     override fun onCleared() {
         pronunciationRepository.release()
-        super.onCleared()
     }
 
     fun getPreparation(unitId: String, requireServer: Boolean = false) {

@@ -16,10 +16,13 @@ fun ScenarioCatalogRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     ScenarioCatalogScreen(
         state = state,
+        onInfoClick = viewModel::showInfo,
+        onDismissInfo = viewModel::dismissInfo,
         onSelectCategory = viewModel::selectCategory,
         onSelectScenario = onSelectScenario,
         onRetry = viewModel::loadCatalog,
         onReturnToPath = onReturnToPath,
+        onClearFilter = viewModel::clearFilter,
         modifier = modifier
     )
 }

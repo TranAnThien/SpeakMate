@@ -27,7 +27,7 @@ class SpeakMateApplication : Application() {
 
     @Inject lateinit var networkStatus: Provider<NetworkStatusProvider>
 
-    @Inject @field:ApplicationScope lateinit var applicationScope: CoroutineScope
+    @Inject @ApplicationScope lateinit var applicationScope: CoroutineScope
 
     override fun onCreate() {
         super.onCreate()

@@ -2,8 +2,14 @@ package com.project.speakmate.ui.history
 
 import androidx.lifecycle.SavedStateHandle
 import com.project.speakmate.domain.model.AssessmentResult
+import com.project.speakmate.domain.model.HistoryReadException
+import com.project.speakmate.domain.model.HistoryReadFailure
+import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.PracticeAttempt
+import com.project.speakmate.domain.model.PracticeCompletion
 import com.project.speakmate.domain.model.PracticeCompletionState
+import com.project.speakmate.domain.model.PracticeCompletionStatus
+import com.project.speakmate.domain.model.PracticeSaveFailure
 import com.project.speakmate.domain.model.PracticeType
 import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.SenderType
@@ -18,11 +24,13 @@ import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.test.SavedStateHandleRule
 import com.project.speakmate.ui.components.assessment.AssessmentCriterionType.FLUENCY
 import com.project.speakmate.ui.components.assessment.AssessmentCriterionType.RANGE
+import com.project.speakmate.ui.history.state.HistoryResultPresentation.COMPLETED
 import com.project.speakmate.ui.history.state.HistoryResultPresentation.NOT_EVALUATED
 import com.project.speakmate.ui.history.state.SessionDetailPresentation
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import java.util.Date
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +38,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -238,6 +247,425 @@ class SessionDetailViewModelTest {
     }
 
     @Test
+    fun pendingSessionUnavailableTransitionsToPendingUnavailablePresentation() = runTest {
+        val history = mockk<HistoryRepository>()
+        val scenario = mockk<ScenarioRepository>()
+        coEvery { history.getPracticeAttempt(attemptId = "attempt_123") } returns
+            Result.failure(HistoryReadException(HistoryReadFailure.NOT_FOUND))
+
+        val viewModel = createViewModel(
+            arguments = SavedStateHandle(mapOf("attemptId" to "attempt_123", "isPending" to true)),
+            history = history,
+            scenario = scenario
+        )
+        advanceUntilIdle()
+
+        assertEquals(SessionDetailPresentation.PENDING_UNAVAILABLE, viewModel.uiState.value.presentation)
+        assertEquals(HistoryReadFailure.NOT_FOUND, viewModel.uiState.value.loadFailure)
+    }
+
+    @Test
+    fun temporarySessionBecomingUnavailableWithoutPersistedCopyShowsPendingUnavailable() = runTest {
+        val history = mockk<HistoryRepository>()
+        val scenario = mockk<ScenarioRepository>()
+        val completion = mockk<PracticeCompletionRepository>(relaxed = true)
+        val completionState = MutableStateFlow<PracticeCompletionState>(
+            PracticeCompletionState.Saving(PracticeCompletion(attempt = sampleAttempt))
+        )
+        every { completion.observeCompletion("attempt_123") } returns completionState
+        coEvery { scenario.getScenario(any()) } throws RuntimeException("Not found")
+        coEvery { history.getPracticeAttempt(attemptId = "attempt_123") } returns
+            Result.failure(HistoryReadException(HistoryReadFailure.NOT_FOUND))
+
+        val viewModel = SessionDetailViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("attemptId" to "attempt_123")),
+            historyRepository = history,
+            scenarioRepository = scenario,
+            completionRepository = completion,
+            trainingRepository = mockk(relaxed = true),
+            authRepository = FakeAuthRepository()
+        )
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isTemporary)
+
+        completionState.value = PracticeCompletionState.Unavailable
+        advanceUntilIdle()
+
+        assertEquals(SessionDetailPresentation.PENDING_UNAVAILABLE, viewModel.uiState.value.presentation)
+    }
+
+    @Test
+    fun nonPendingNotFoundSetsLoadErrorWithNotFoundFailure() = runTest {
+        val history = mockk<HistoryRepository>()
+        val scenario = mockk<ScenarioRepository>()
+        coEvery { history.getPracticeAttempt(attemptId = "attempt_123") } returns
+            Result.failure(HistoryReadException(HistoryReadFailure.NOT_FOUND))
+
+        val viewModel = createViewModel(
+            arguments = SavedStateHandle(mapOf("attemptId" to "attempt_123")),
+            history = history,
+            scenario = scenario
+        )
+        advanceUntilIdle()
+
+        assertEquals(SessionDetailPresentation.LOAD_ERROR, viewModel.uiState.value.presentation)
+        assertEquals(HistoryReadFailure.NOT_FOUND, viewModel.uiState.value.loadFailure)
+    }
+
+    @Test
+    fun accessDeniedSetsLoadErrorWithAccessDeniedFailure() = runTest {
+        val history = mockk<HistoryRepository>()
+        val scenario = mockk<ScenarioRepository>()
+        coEvery { history.getPracticeAttempt(attemptId = "attempt_123") } returns
+            Result.failure(HistoryReadException(HistoryReadFailure.ACCESS_DENIED))
+
+        val viewModel = createViewModel(
+            arguments = SavedStateHandle(mapOf("attemptId" to "attempt_123")),
+            history = history,
+            scenario = scenario
+        )
+        advanceUntilIdle()
+
+        assertEquals(SessionDetailPresentation.LOAD_ERROR, viewModel.uiState.value.presentation)
+        assertEquals(HistoryReadFailure.ACCESS_DENIED, viewModel.uiState.value.loadFailure)
+    }
+
+    @Test
+    fun transcriptFailureSetsTranscriptErrorAndRetryReloadsMessages() = runTest {
+        val history = mockk<HistoryRepository>()
+        val scenario = mockk<ScenarioRepository>()
+        coEvery { history.getPracticeAttempt(attemptId = "attempt_123") } returns
+            Result.success(sampleAttempt)
+        coEvery { history.getSessionMessages(attemptId = "attempt_123") } returnsMany listOf(
+            Result.failure(HistoryReadException(HistoryReadFailure.NETWORK)),
+            Result.success(sampleAttempt.transcripts)
+        )
+        coEvery { scenario.getScenario(any()) } throws RuntimeException("Not found")
+
+        val viewModel = createViewModel(
+            arguments = SavedStateHandle(mapOf("attemptId" to "attempt_123")),
+            history = history,
+            scenario = scenario
+        )
+        advanceUntilIdle()
+
+        assertEquals(SessionDetailPresentation.TRANSCRIPT_ERROR, viewModel.uiState.value.presentation)
+        assertEquals(HistoryReadFailure.NETWORK, viewModel.uiState.value.transcriptFailure)
+
+        viewModel.retryTranscript()
+        advanceUntilIdle()
+
+        assertEquals(SessionDetailPresentation.COMPLETED, viewModel.uiState.value.presentation)
+        assertNull(viewModel.uiState.value.transcriptFailure)
+        assertEquals(2, viewModel.uiState.value.messages.size)
+    }
+
+    @Test
+    fun freePracticeAttemptPreservesPracticeTypeAndCompletedPresentation() = runTest {
+        val history = mockk<HistoryRepository>()
+        val scenario = mockk<ScenarioRepository>()
+        val freeAttempt = sampleAttempt.copy(
+            practiceType = PracticeType.FREE_PRACTICE,
+            result = null,
+            requiredActionResults = emptyMap(),
+            feedbackSummary = null
+        )
+        coEvery { history.getPracticeAttempt(attemptId = "attempt_123") } returns
+            Result.success(freeAttempt)
+        coEvery { history.getSessionMessages(attemptId = "attempt_123") } returns
+            Result.success(sampleAttempt.transcripts)
+        coEvery { scenario.getScenario(any()) } throws RuntimeException("Not found")
+
+        val viewModel = createViewModel(
+            arguments = SavedStateHandle(mapOf("attemptId" to "attempt_123")),
+            history = history,
+            scenario = scenario
+        )
+        advanceUntilIdle()
+
+        assertEquals(PracticeType.FREE_PRACTICE, viewModel.uiState.value.practiceType)
+        assertEquals(COMPLETED, viewModel.uiState.value.result)
+        assertEquals(false, viewModel.uiState.value.isAssessed)
+    }
+
+    @Test
+    fun awaitingGradingActionsDelegateToCompletionRepository() = runTest {
+        val history = mockk<HistoryRepository>()
+        val scenario = mockk<ScenarioRepository>()
+        val completion = mockk<PracticeCompletionRepository>(relaxed = true)
+        every { completion.observeCompletion("attempt_123") } returns flowOf(
+            PracticeCompletionState.AwaitingGrading(
+                reason = InsufficientEvidenceReason.EVALUATION_FAILED,
+                expiresAtMillis = 999999L
+            )
+        )
+
+        val viewModel = SessionDetailViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("attemptId" to "attempt_123")),
+            historyRepository = history,
+            scenarioRepository = scenario,
+            completionRepository = completion,
+            trainingRepository = mockk(relaxed = true),
+            authRepository = FakeAuthRepository()
+        )
+        advanceUntilIdle()
+
+        assertEquals(SessionDetailPresentation.COMPLETED, viewModel.uiState.value.presentation)
+        assertEquals(PracticeCompletionStatus.AWAITING_GRADING, viewModel.uiState.value.pendingStatus)
+        assertTrue(viewModel.uiState.value.isTemporary)
+
+        viewModel.retryGrading()
+        viewModel.saveUnassessed()
+
+        verify(exactly = 1) { completion.retryGrading("attempt_123") }
+        verify(exactly = 1) { completion.saveUnassessed("attempt_123") }
+    }
+
+    @Test
+    fun saveFailedRetryableShowsAwaitingConfirmationAndRetrySaveCallsRepository() = runTest {
+        val history = mockk<HistoryRepository>()
+        val scenario = mockk<ScenarioRepository>()
+        val completion = mockk<PracticeCompletionRepository>(relaxed = true)
+        every { completion.observeCompletion("attempt_123") } returns flowOf(
+            PracticeCompletionState.SaveFailed(
+                completion = PracticeCompletion(attempt = sampleAttempt),
+                isSaving = false,
+                reason = PracticeSaveFailure.NETWORK
+            )
+        )
+        coEvery { scenario.getScenario(any()) } throws RuntimeException("Not found")
+
+        val viewModel = SessionDetailViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("attemptId" to "attempt_123")),
+            historyRepository = history,
+            scenarioRepository = scenario,
+            completionRepository = completion,
+            trainingRepository = mockk(relaxed = true),
+            authRepository = FakeAuthRepository()
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(PracticeCompletionStatus.SAVE_FAILED, state.pendingStatus)
+        assertEquals(PracticeSaveFailure.NETWORK, state.saveFailure)
+        assertTrue(state.canRetrySave)
+        assertFalse(state.isCheckingSameAttempt)
+        assertTrue(state.isTemporary)
+
+        viewModel.retrySave()
+        verify(exactly = 1) { completion.retrySave("attempt_123") }
+    }
+
+    @Test
+    fun checkingSameAttemptSetsFlagAndSavedConfirmsAfterPersistedLoad() = runTest {
+        val history = mockk<HistoryRepository>()
+        val scenario = mockk<ScenarioRepository>()
+        val completion = mockk<PracticeCompletionRepository>(relaxed = true)
+        val completionState = MutableStateFlow<PracticeCompletionState>(
+            PracticeCompletionState.SaveFailed(
+                completion = PracticeCompletion(attempt = sampleAttempt),
+                isSaving = true,
+                reason = PracticeSaveFailure.NETWORK
+            )
+        )
+        every { completion.observeCompletion("attempt_123") } returns completionState
+        coEvery { scenario.getScenario(any()) } throws RuntimeException("Not found")
+        coEvery { history.getPracticeAttempt(attemptId = "attempt_123") } returns
+            Result.success(sampleAttempt)
+        coEvery { history.getSessionMessages(attemptId = "attempt_123") } returns
+            Result.success(sampleAttempt.transcripts)
+
+        val viewModel = SessionDetailViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("attemptId" to "attempt_123")),
+            historyRepository = history,
+            scenarioRepository = scenario,
+            completionRepository = completion,
+            trainingRepository = mockk(relaxed = true),
+            authRepository = FakeAuthRepository()
+        )
+        advanceUntilIdle()
+
+        val checking = viewModel.uiState.value
+        assertEquals(PracticeCompletionStatus.SAVING, checking.pendingStatus)
+        assertTrue(checking.isCheckingSameAttempt)
+        assertFalse(checking.isSaveConfirmed)
+
+        completionState.value = PracticeCompletionState.Saved(PracticeCompletion(attempt = sampleAttempt))
+        advanceUntilIdle()
+
+        val confirmed = viewModel.uiState.value
+        assertEquals(SessionDetailPresentation.COMPLETED, confirmed.presentation)
+        assertTrue(confirmed.isSaved)
+        assertTrue(confirmed.isSaveConfirmed)
+        assertFalse(confirmed.isCheckingSameAttempt)
+        assertFalse(confirmed.isTemporary)
+    }
+
+    @Test
+    fun writePermissionDeniedDisablesRetryAndDiscardFlowNavigatesBack() = runTest {
+        val history = mockk<HistoryRepository>()
+        val scenario = mockk<ScenarioRepository>()
+        val completion = mockk<PracticeCompletionRepository>(relaxed = true)
+        val completionState = MutableStateFlow<PracticeCompletionState>(
+            PracticeCompletionState.SaveFailed(
+                completion = PracticeCompletion(attempt = sampleAttempt),
+                isSaving = false,
+                reason = PracticeSaveFailure.ACCESS_DENIED
+            )
+        )
+        every { completion.observeCompletion("attempt_123") } returns completionState
+        coEvery { scenario.getScenario(any()) } throws RuntimeException("Not found")
+
+        val viewModel = SessionDetailViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("attemptId" to "attempt_123")),
+            historyRepository = history,
+            scenarioRepository = scenario,
+            completionRepository = completion,
+            trainingRepository = mockk(relaxed = true),
+            authRepository = FakeAuthRepository()
+        )
+        advanceUntilIdle()
+
+        val denied = viewModel.uiState.value
+        assertEquals(PracticeCompletionStatus.SAVE_FAILED, denied.pendingStatus)
+        assertEquals(PracticeSaveFailure.ACCESS_DENIED, denied.saveFailure)
+        assertFalse(denied.canRetrySave)
+
+        viewModel.retrySave()
+        verify(exactly = 0) { completion.retrySave(any()) }
+
+        viewModel.requestDiscard()
+        assertTrue(viewModel.uiState.value.isDiscardConfirmationVisible)
+        viewModel.cancelDiscard()
+        assertFalse(viewModel.uiState.value.isDiscardConfirmationVisible)
+
+        viewModel.requestDiscard()
+        viewModel.confirmDiscard()
+        assertFalse(viewModel.uiState.value.isDiscardConfirmationVisible)
+        assertTrue(viewModel.uiState.value.pendingNavigateBack)
+        verify(exactly = 1) { completion.discardCompletion("attempt_123") }
+
+        completionState.value = PracticeCompletionState.Unavailable
+        advanceUntilIdle()
+        assertEquals(SessionDetailPresentation.COMPLETED, viewModel.uiState.value.presentation)
+        assertTrue(viewModel.consumePendingNavigateBack())
+        assertFalse(viewModel.consumePendingNavigateBack())
+    }
+
+    @Test
+    fun normalPersistedSessionDoesNotSetSaveConfirmedFlag() = runTest {
+        val history = mockk<HistoryRepository>()
+        val scenario = mockk<ScenarioRepository>()
+        coEvery { history.getPracticeAttempt(attemptId = "attempt_123") } returns
+            Result.success(sampleAttempt)
+        coEvery { history.getSessionMessages(attemptId = "attempt_123") } returns
+            Result.success(sampleAttempt.transcripts)
+        coEvery { scenario.getScenario(any()) } throws RuntimeException("Not found")
+
+        val viewModel = createViewModel(
+            arguments = SavedStateHandle(mapOf("attemptId" to "attempt_123")),
+            history = history,
+            scenario = scenario
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertFalse(viewModel.uiState.value.isSaveConfirmed)
+        assertFalse(viewModel.uiState.value.isTemporary)
+    }
+
+    @Test
+    fun freePracticeTemporaryCompletionUsesScenarioTitleWhenScenarioLookupFails() = runTest {
+        val history = mockk<HistoryRepository>()
+        val scenario = mockk<ScenarioRepository>()
+        val completion = mockk<PracticeCompletionRepository>(relaxed = true)
+        val freeAttempt = sampleAttempt.copy(
+            practiceType = PracticeType.FREE_PRACTICE,
+            result = null,
+            requiredActionResults = emptyMap(),
+            feedbackSummary = null
+        )
+        every { completion.observeCompletion("attempt_123") } returns flowOf(
+            PracticeCompletionState.Saving(
+                PracticeCompletion(attempt = freeAttempt, training = null, outcome = null, scenarioTitle = "Văn phòng")
+            )
+        )
+        coEvery { scenario.getScenario(any()) } throws RuntimeException("Offline")
+
+        val viewModel = SessionDetailViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("attemptId" to "attempt_123")),
+            historyRepository = history,
+            scenarioRepository = scenario,
+            completionRepository = completion,
+            trainingRepository = mockk(relaxed = true),
+            authRepository = FakeAuthRepository()
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("Văn phòng", state.title)
+        assertEquals(PracticeType.FREE_PRACTICE, state.practiceType)
+        assertTrue(state.isTemporary)
+        assertEquals(PracticeCompletionStatus.SAVING, state.pendingStatus)
+    }
+
+    @Test
+    fun discardDialogClosesWhenPendingTransitionsToSaving() = runTest {
+        val history = mockk<HistoryRepository>()
+        val scenario = mockk<ScenarioRepository>()
+        val completion = mockk<PracticeCompletionRepository>(relaxed = true)
+        val completionState = MutableStateFlow<PracticeCompletionState>(
+            PracticeCompletionState.SaveFailed(
+                completion = PracticeCompletion(attempt = sampleAttempt),
+                isSaving = false,
+                reason = PracticeSaveFailure.NETWORK
+            )
+        )
+        every { completion.observeCompletion("attempt_123") } returns completionState
+        coEvery { scenario.getScenario(any()) } throws RuntimeException("Not found")
+
+        val viewModel = SessionDetailViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("attemptId" to "attempt_123")),
+            historyRepository = history,
+            scenarioRepository = scenario,
+            completionRepository = completion,
+            trainingRepository = mockk(relaxed = true),
+            authRepository = FakeAuthRepository()
+        )
+        advanceUntilIdle()
+
+        viewModel.requestDiscard()
+        assertTrue(viewModel.uiState.value.isDiscardConfirmationVisible)
+
+        completionState.value = PracticeCompletionState.SaveFailed(
+            completion = PracticeCompletion(attempt = sampleAttempt),
+            isSaving = true,
+            reason = PracticeSaveFailure.NETWORK
+        )
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isDiscardConfirmationVisible)
+        assertTrue(viewModel.uiState.value.isCheckingSameAttempt)
+    }
+
+    private fun createViewModel(
+        arguments: SavedStateHandle,
+        history: HistoryRepository,
+        scenario: ScenarioRepository
+    ): SessionDetailViewModel {
+        val completion = mockk<PracticeCompletionRepository>(relaxed = true)
+        every { completion.observeCompletion(any()) } returns flowOf(PracticeCompletionState.Unavailable)
+        return SessionDetailViewModel(
+            savedStateHandle = arguments,
+            historyRepository = history,
+            scenarioRepository = scenario,
+            completionRepository = completion,
+            trainingRepository = mockk<TrainingRepository>(relaxed = true),
+            authRepository = FakeAuthRepository()
+        )
+    }
+
+    @Test
     fun ownershipMismatchDoesNotTerminateAuthObserver() = runTest {
         val history = mockk<HistoryRepository>()
         val scenario = mockk<ScenarioRepository>()
@@ -275,22 +703,5 @@ class SessionDetailViewModelTest {
         advanceUntilIdle()
 
         assertEquals(SessionDetailPresentation.COMPLETED, viewModel.uiState.value.presentation)
-    }
-
-    private fun createViewModel(
-        arguments: SavedStateHandle,
-        history: HistoryRepository,
-        scenario: ScenarioRepository
-    ): SessionDetailViewModel {
-        val completion = mockk<PracticeCompletionRepository>(relaxed = true)
-        every { completion.observeCompletion(any()) } returns flowOf(PracticeCompletionState.Unavailable)
-        return SessionDetailViewModel(
-            savedStateHandle = arguments,
-            historyRepository = history,
-            scenarioRepository = scenario,
-            completionRepository = completion,
-            trainingRepository = mockk<TrainingRepository>(relaxed = true),
-            authRepository = FakeAuthRepository()
-        )
     }
 }

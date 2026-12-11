@@ -15,11 +15,19 @@ fun NavGraphBuilder.profileNavigation(actions: AppNavigationActions, navControll
             onOpenSession = {
                 navController.navigate(AppRoute.SessionDetail(it)) { launchSingleTop = true }
             },
+            onOpenPendingSession = {
+                navController.navigate(AppRoute.SessionDetail(it, isPending = true)) { launchSingleTop = true }
+            },
             onOpenPractice = actions::openPractice,
             onOpenTrainingPath = actions::openPath
         )
     }
-    composable<AppRoute.SessionDetail> { SessionDetailRoute(navController::popBackStack) }
+    composable<AppRoute.SessionDetail> {
+        SessionDetailRoute(
+            onBack = navController::popBackStack,
+            onReturnToPath = actions::openPath
+        )
+    }
     composable<AppRoute.Profile> {
         ProfileRoute(
             onOpenSettings = {

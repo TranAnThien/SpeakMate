@@ -108,6 +108,11 @@ object PracticeCompletionRules {
                 }
             })
         )
-        return PracticeCompletion(attempt, training, normalizedOutcome)
+        return PracticeCompletion(
+            attempt = attempt,
+            training = training,
+            outcome = normalizedOutcome,
+            scenarioTitle = practice.context.scenario.name
+        )
     }
 }

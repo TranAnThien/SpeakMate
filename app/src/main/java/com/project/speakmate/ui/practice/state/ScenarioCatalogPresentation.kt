@@ -5,5 +5,7 @@ enum class ScenarioCatalogPresentation {
     LOADING,
     EMPTY,
     UNCONFIGURED,
+    UNVERIFIED_EMPTY_CACHE,
+    FILTER_NO_MATCH,
     LOAD_ERROR
 }
