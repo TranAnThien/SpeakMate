@@ -4,6 +4,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 import com.project.speakmate.data.remote.firebase.FirebaseAuthDataSource
+import com.project.speakmate.data.remote.firebase.FirestoreField
 import com.project.speakmate.domain.model.LearningExample
 import com.project.speakmate.domain.model.VocabularyItem
 import com.project.speakmate.domain.model.VocabularySaveResult
@@ -139,5 +140,22 @@ class SavedVocabularyRepositoryImplTest {
         fakeRepo.observeSavedVocabularies().collect { remaining.addAll(it) }
         assertTrue(remaining.none { it.word == "run" && it.partOfSpeech == "verb" })
         assertTrue(remaining.any { it.word == "run" && it.partOfSpeech == "noun" })
+    }
+
+    @Test
+    fun mapperToSnapshotCountsUnreadableRecordsSeparatelyFromValidItems() {
+        val fields = mapOf<String, Any?>(
+            FirestoreField.SAVED_VOCABULARIES to listOf(
+                mapOf(FirestoreField.WORD to "large", FirestoreField.MEAN to "lớn"),
+                mapOf(FirestoreField.WORD to "", FirestoreField.MEAN to "invalid"),
+                "corrupt-entry"
+            )
+        )
+
+        val snapshot = SavedVocabularyMapper.toSnapshot(fields)
+
+        assertEquals(1, snapshot.items.size)
+        assertEquals("large", snapshot.items.first().word)
+        assertEquals(2, snapshot.unreadableCount)
     }
 }

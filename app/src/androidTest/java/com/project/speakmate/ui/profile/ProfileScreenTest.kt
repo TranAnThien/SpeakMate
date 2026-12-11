@@ -28,6 +28,7 @@ class ProfileScreenTest {
     private var vocabularyCount = 0
     private var startPlacementCount = 0
     private var retryCount = 0
+    private var retryVocabCount = 0
 
     @Test
     fun unassessedStateShowsStartPlacementAction() {
@@ -42,15 +43,52 @@ class ProfileScreenTest {
         )
 
         composeRule
-            .onNodeWithText(
-                targetContext.getString(
-                    R.string.profile_estimated_level,
-                    targetContext.getString(R.string.profile_unassessed_label)
-                )
-            )
+            .onNodeWithText(targetContext.getString(R.string.profile_unassessed_title))
             .assertExists()
-        composeRule.onNodeWithText(targetContext.getString(R.string.profile_start_placement)).performClick()
+        composeRule.onNodeWithText(targetContext.getString(R.string.profile_unassessed_cta)).performClick()
         assertEquals(1, startPlacementCount)
+    }
+
+    @Test
+    fun initialErrorStateShowsRetryAndSettingsActions() {
+        showScreen(
+            ProfileUiState(
+                isLoading = false,
+                hasLoaded = false,
+                isProfileLoadFailed = true
+            )
+        )
+
+        composeRule.onNodeWithText(targetContext.getString(R.string.profile_error_title)).assertExists()
+        composeRule.onNodeWithText(targetContext.getString(R.string.content_retry)).performClick()
+        composeRule.onNodeWithText(targetContext.getString(R.string.settings_header)).performClick()
+
+        assertEquals(1, retryCount)
+        assertEquals(1, settingsCount)
+    }
+
+    @Test
+    fun unknownSavedVocabularyCountShowsRetryButtonAndInvokesCallback() {
+        showScreen(
+            ProfileUiState(
+                displayName = "Đặng Trần Anh Quân",
+                email = "quandang@example.com",
+                level = SpeakingLevel.A2,
+                isLoading = false,
+                hasLoaded = true,
+                savedVocabularyCount = null,
+                isSavedVocabularyCountFailed = true
+            )
+        )
+
+        composeRule
+            .onNodeWithText(targetContext.getString(R.string.profile_saved_vocabulary_unknown))
+            .assertExists()
+        composeRule
+            .onNodeWithText(targetContext.getString(R.string.profile_retry_count_words))
+            .performClick()
+
+        assertEquals(1, retryVocabCount)
     }
 
     @Test
@@ -141,7 +179,8 @@ class ProfileScreenTest {
                     onOpenSettings = { settingsCount++ },
                     onOpenVocabulary = { vocabularyCount++ },
                     onRetryProfile = { retryCount++ },
-                    onStartPlacement = { startPlacementCount++ }
+                    onStartPlacement = { startPlacementCount++ },
+                    onRetryVocabularyCount = { retryVocabCount++ }
                 )
             }
         }
