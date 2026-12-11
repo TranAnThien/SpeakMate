@@ -295,6 +295,34 @@ class TrainingPathViewModelTest {
         assertEquals(GoalAssessment("goal-1"), viewModel.consumePendingNavigation())
     }
 
+    @Test
+    fun switchingUsersResetsRequestedGoalFlag() = runTest {
+        val auth = FakeAuthRepository("user-1")
+        val users = FakeUserRepository(user(TrainingProgress(currentGoalOrder = 0, currentUnitOrder = 0, stage = TrainingStage.UNIT)))
+        val viewModel =
+            TrainingPathViewModel(
+                trainingRepository = FakeTrainingRepository(),
+                authRepository = auth,
+                userRepository = users
+            )
+        advanceUntilIdle()
+
+        viewModel.showRequestedGoal("goal-1")
+        assertEquals(TrainingPathDialog.Goal("goal-1"), viewModel.uiState.value.activeDialog)
+        viewModel.dismissDialog()
+        assertNull(viewModel.uiState.value.activeDialog)
+
+        users.setUser(
+            user(TrainingProgress(currentGoalOrder = 0, currentUnitOrder = 0, stage = TrainingStage.UNIT))
+                .copy(userId = "user-2")
+        )
+        auth.signedInUserId.value = "user-2"
+        advanceUntilIdle()
+
+        viewModel.showRequestedGoal("goal-1")
+        assertEquals(TrainingPathDialog.Goal("goal-1"), viewModel.uiState.value.activeDialog)
+    }
+
     private fun user(progress: TrainingProgress) =
         User(
             userId = "user-1",

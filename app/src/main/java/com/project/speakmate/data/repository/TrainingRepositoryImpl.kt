@@ -1,5 +1,6 @@
 package com.project.speakmate.data.repository
 
+import com.google.firebase.firestore.DocumentSnapshot
 import com.project.speakmate.data.remote.firebase.FirestoreField
 import com.project.speakmate.data.remote.firebase.FirestoreTrainingDataSource
 import com.project.speakmate.data.remote.firebase.requiredActions
@@ -8,21 +9,16 @@ import com.project.speakmate.data.remote.firebase.requiredString
 import com.project.speakmate.data.remote.firebase.requiredStringList
 import com.project.speakmate.data.remote.firebase.stringOrId
 import com.project.speakmate.domain.model.GoalAssessment
-import com.project.speakmate.domain.model.GrammarPoint
-import com.project.speakmate.domain.model.Scenario
-import com.project.speakmate.domain.model.SentencePattern
 import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.domain.model.TrainingGoal
 import com.project.speakmate.domain.model.TrainingPath
 import com.project.speakmate.domain.model.TrainingUnit
 import com.project.speakmate.domain.model.UnitPreparation
-import com.project.speakmate.domain.model.VocabularyItem
 import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.domain.repository.TrainingRepository
 import com.project.speakmate.utils.extension.suspendRunCatching
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -74,21 +70,14 @@ constructor(
         )
     }
 
-    override suspend fun getScenario(scenarioId: String, requireServer: Boolean): Result<Scenario> =
-        suspendRunCatching {
-            checkNotNull(scenarioRepository.getScenario(scenarioId, requireServer)) {
-                "Scenario '$scenarioId' is missing or invalid."
-            }
-        }
-
     override suspend fun getScenarioImageUrl(scenarioId: String): Result<String> = suspendRunCatching {
         scenarioRepository.getScenarioImageUrl(scenarioId)
     }
 
     private suspend fun loadGoal(
         goalId: String,
-        requireServer: Boolean = false,
-        includePreparation: Boolean = true
+        requireServer: Boolean,
+        includePreparation: Boolean
     ): TrainingGoal {
         val document = dataSource.getTrainingGoal(goalId, requireServer)
         val unitIds = document.requiredStringList(FirestoreField.UNITS)
@@ -114,15 +103,15 @@ constructor(
         )
     }
 
-    private suspend fun loadAssessment(assessmentId: String, requireServer: Boolean = false): GoalAssessment {
+    private suspend fun loadAssessment(assessmentId: String, requireServer: Boolean): GoalAssessment {
         val document = dataSource.getAssessment(assessmentId, requireServer)
         return contentMapper.toAssessment(document)
     }
 
     private suspend fun loadUnit(
         unitId: String,
-        requireServer: Boolean = false,
-        includePreparation: Boolean = true
+        requireServer: Boolean,
+        includePreparation: Boolean
     ): TrainingUnit {
         val document = dataSource.getTrainingUnit(unitId, requireServer)
         val loadedPreparation =
@@ -143,9 +132,12 @@ constructor(
         val grammarIds = contentMapper.getPreparationReferenceIds(preparation, FirestoreField.GRAMMAR_POINTS)
         val patternIds = contentMapper.getPreparationReferenceIds(preparation, FirestoreField.SENTENCE_PATTERNS)
         return coroutineScope {
-            val vocabulary = async { vocabularyIds.mapNotNull { id -> loadVocabulary(id) } }
-            val grammar = async { grammarIds.mapNotNull { id -> loadGrammar(id) } }
-            val patterns = async { patternIds.mapNotNull { id -> loadPattern(id) } }
+            val vocabulary =
+                async { vocabularyIds.mapNotNull { loadOrNull(it, dataSource::getVocabulary, contentMapper::toVocabulary) } }
+            val grammar =
+                async { grammarIds.mapNotNull { loadOrNull(it, dataSource::getGrammar, contentMapper::toGrammar) } }
+            val patterns =
+                async { patternIds.mapNotNull { loadOrNull(it, dataSource::getPattern, contentMapper::toPattern) } }
             UnitPreparation(
                 vocabulary = vocabulary.await(),
                 grammarPoints = grammar.await(),
@@ -155,38 +147,14 @@ constructor(
         }
     }
 
-    private suspend fun loadVocabulary(id: String): VocabularyItem? {
-        val document = dataSource.getVocabulary(id) ?: return null
+    private suspend fun <T> loadOrNull(
+        id: String,
+        fetch: suspend (String) -> DocumentSnapshot?,
+        map: (DocumentSnapshot, String) -> T
+    ): T? {
+        val document = fetch(id) ?: return null
         return try {
-            contentMapper.toVocabulary(document, id)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: IllegalStateException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-    }
-
-    private suspend fun loadGrammar(id: String): GrammarPoint? {
-        val document = dataSource.getGrammar(id) ?: return null
-        return try {
-            contentMapper.toGrammar(document, id)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: IllegalStateException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-    }
-
-    private suspend fun loadPattern(id: String): SentencePattern? {
-        val document = dataSource.getPattern(id) ?: return null
-        return try {
-            contentMapper.toPattern(document, id)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
+            map(document, id)
         } catch (_: IllegalStateException) {
             null
         } catch (_: IllegalArgumentException) {

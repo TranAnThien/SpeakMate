@@ -246,7 +246,7 @@ constructor(
     fun requestSignOut() {
         retry()
         if (_uiState.value.isSigningOut) return
-        val uid = currentUserIdOrNull() ?: return
+        val uid = authRepository.getCurrentUserId() ?: return
         savedStateHandle[SIGN_OUT_USER_ID] = uid
         val pendingCount = if (pendingCompletionUserId == uid) latestPendingCompletionCount else null
         savedStateHandle[SIGN_OUT_PENDING_COUNT] = pendingCount
@@ -272,7 +272,7 @@ constructor(
 
     fun confirmSignOut() {
         if (!_uiState.value.isSignOutConfirmationVisible || _uiState.value.isSigningOut) return
-        val uid = currentUserIdOrNull()
+        val uid = authRepository.getCurrentUserId()
         if (uid == null || uid != savedStateHandle.get<String>(SIGN_OUT_USER_ID)) {
             cancelSignOut()
             return
@@ -299,7 +299,7 @@ constructor(
 
     fun retrySignOut() {
         if (!_uiState.value.isSignOutFailed || _uiState.value.isSigningOut) return
-        val uid = currentUserIdOrNull()
+        val uid = authRepository.getCurrentUserId()
         if (uid == null) {
             _uiState.value = SettingsUiState()
             return
@@ -337,35 +337,35 @@ constructor(
         }
         viewModelScope.launch {
             try {
-                if (currentUserIdOrNull() != uid) {
-                    _uiState.value = SettingsUiState()
+                if (authRepository.getCurrentUserId() != uid) {
+                    resetSignOutState()
                     return@launch
                 }
                 val result = authRepository.signOut()
-                val currentUid = currentUserIdOrNull()
+                val currentUid = authRepository.getCurrentUserId()
                 if (currentUid == null || currentUid == uid) {
                     _uiState.update { it.copy(isSigningOut = false, isSignOutFailed = result.isFailure) }
-                } else {
-                    _uiState.value = SettingsUiState()
-                }
+                } else resetSignOutState()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (currentUserIdOrNull() == uid) {
+                if (authRepository.getCurrentUserId() == uid)
                     _uiState.update { it.copy(isSigningOut = false, isSignOutFailed = true) }
-                } else {
-                    _uiState.value = SettingsUiState()
-                }
+                else resetSignOutState()
             }
         }
     }
 
-    private fun currentUserIdOrNull(): String? =
-        try {
-            authRepository.requireCurrentUserId()
-        } catch (_: IllegalStateException) {
-            null
+    private fun resetSignOutState() {
+        _uiState.update {
+            it.copy(
+                activeDialog = null,
+                isSigningOut = false,
+                isSignOutFailed = false,
+                pendingCompletionCount = null
+            )
         }
+    }
 
     private fun showNotice(notice: LegalDocument) {
         if (_uiState.value.isSigningOut) return

@@ -7,6 +7,7 @@ import com.project.speakmate.domain.model.CallState
 import com.project.speakmate.domain.model.DictionaryLookupResult
 import com.project.speakmate.domain.model.InvalidVocabularyException
 import com.project.speakmate.domain.model.LearningExample
+import com.project.speakmate.domain.model.PronunciationState
 import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.SenderType
 import com.project.speakmate.domain.model.TranscriptMessage
@@ -19,6 +20,7 @@ import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.ui.call.state.CallDictionaryStatus
 import com.project.speakmate.ui.call.state.CallVocabularySaveStatus
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
@@ -71,12 +73,13 @@ class CallDictionaryTimingTest {
             completionRepository = completion
         )
         store.put("call", viewModel)
-        viewModel.startCall(CallActivityContext.FreePractice(Scenario(
+        viewModel.bindActivity(CallActivityContext.FreePractice(Scenario(
             scenarioId = "scenario",
             name = "Name",
             description = "Description",
             promptTemplate = "Prompt"
         )))
+        viewModel.startCall()
         sessions.value = CallSessionState(
             state = CallState.ACTIVE,
             transcript = listOf(TranscriptMessage(
@@ -115,7 +118,7 @@ class CallDictionaryTimingTest {
         runCurrent()
         withContext(Dispatchers.Main.immediate) {
             viewModel.playDictionaryWord()
-            assertTrue(viewModel.uiState.value.dictionary?.isPronunciationLoading == true)
+            assertEquals(PronunciationState.LOADING, viewModel.uiState.value.dictionary?.pronunciation)
         }
     }
 
@@ -147,5 +150,29 @@ class CallDictionaryTimingTest {
         runCurrent()
 
         assertEquals(CallVocabularySaveStatus.LIMIT_EXCEEDED, viewModel.uiState.value.dictionary?.saveStatus)
+    }
+
+    @Test
+    fun retryLookupOnlyReRunsWhenStatusIsError() = runTest {
+        runCurrent()
+        coEvery { dictionary.lookUp(any(), any()) } returns found
+        viewModel.selectWord("message", 0, "coffee")
+        runCurrent()
+        assertEquals(CallDictionaryStatus.SUCCESS, viewModel.uiState.value.dictionary?.status)
+
+        viewModel.retryLookup()
+        runCurrent()
+        coVerify(exactly = 1) { dictionary.lookUp(any(), any()) }
+
+        coEvery { dictionary.lookUp(any(), any()) } returns DictionaryLookupResult.Error
+        viewModel.selectWord("message", 0, "coffee")
+        runCurrent()
+        assertEquals(CallDictionaryStatus.ERROR, viewModel.uiState.value.dictionary?.status)
+
+        coEvery { dictionary.lookUp(any(), any()) } returns found
+        viewModel.retryLookup()
+        runCurrent()
+        assertEquals(CallDictionaryStatus.SUCCESS, viewModel.uiState.value.dictionary?.status)
+        coVerify(exactly = 3) { dictionary.lookUp(any(), any()) }
     }
 }

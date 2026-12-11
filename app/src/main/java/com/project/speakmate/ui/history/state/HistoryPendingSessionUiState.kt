@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.project.speakmate.domain.model.PracticeCompletionStatus
 import com.project.speakmate.domain.model.PracticeSaveFailure
 import com.project.speakmate.domain.model.PracticeType
-import com.project.speakmate.domain.rules.PracticeSaveRetryRules
+import com.project.speakmate.utils.extension.canRetrySave
 
 @Immutable
 data class HistoryPendingSessionUiState(
@@ -16,5 +16,5 @@ data class HistoryPendingSessionUiState(
     val saveFailure: PracticeSaveFailure? = null
 ) {
     val canRetrySave: Boolean
-        get() = saveFailure?.let(PracticeSaveRetryRules::canRetry) != false
+        get() = saveFailure.canRetrySave()
 }

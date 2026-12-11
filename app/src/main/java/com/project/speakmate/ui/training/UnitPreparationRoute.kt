@@ -1,7 +1,5 @@
 package com.project.speakmate.ui.training
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,9 +13,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.project.speakmate.R
-import com.project.speakmate.ui.components.header.BackAppBar
-import com.project.speakmate.ui.training.components.TrainingUnavailableContent
-import com.project.speakmate.ui.training.state.PreparationErrorReason
+import com.project.speakmate.ui.training.components.TrainingUnavailableScreen
 import com.project.speakmate.ui.training.state.TrainingContentStatus
 
 @Composable
@@ -49,9 +45,7 @@ fun UnitPreparationRoute(
             onBack = onBack,
             onSelectSection = viewModel::selectSection,
             onStartRoleplay = viewModel::prepareStart,
-            onPlayWord = viewModel::playText,
-            onPlayPattern = viewModel::playText,
-            onPlayExample = viewModel::playText,
+            onPlayText = viewModel::playText,
             modifier = modifier,
             noticeContent = noticeContent
         )
@@ -63,62 +57,18 @@ fun UnitPreparationRoute(
         val loadingDescriptionRes =
             if (state.isRestoringContext) R.string.preparation_restoring_description
             else R.string.preparation_loading_description
-        Column(modifier.fillMaxSize()) {
-            BackAppBar(stringResource(R.string.preparation_title), onBack)
-            TrainingUnavailableContent(
-                isLoading = state.status == TrainingContentStatus.LOADING,
-                onRetry = if (statusCopy.returnsToPath) onBack else viewModel::retry,
-                errorMessage = "",
-                loadingTitleRes = loadingTitleRes,
-                loadingDescriptionRes = loadingDescriptionRes,
-                errorTitleRes = statusCopy.errorTitleRes,
-                errorDescriptionRes = statusCopy.errorDescriptionRes,
-                retryTextRes = statusCopy.ctaLabelRes,
-                modifier = Modifier.weight(1f)
-            )
-            noticeContent()
-        }
+        TrainingUnavailableScreen(
+            title = stringResource(R.string.preparation_title),
+            isLoading = state.status == TrainingContentStatus.LOADING,
+            onBack = onBack,
+            onRetry = if (statusCopy.returnsToPath) onBack else viewModel::retry,
+            modifier = modifier,
+            loadingTitleRes = loadingTitleRes,
+            loadingDescriptionRes = loadingDescriptionRes,
+            errorTitleRes = statusCopy.errorTitleRes,
+            errorDescriptionRes = statusCopy.errorDescriptionRes,
+            retryTextRes = statusCopy.ctaLabelRes,
+            noticeContent = noticeContent
+        )
     }
 }
-
-internal data class PreparationStatusCopy(
-    val errorTitleRes: Int,
-    val errorDescriptionRes: Int,
-    val ctaLabelRes: Int,
-    val returnsToPath: Boolean
-)
-
-internal fun resolvePreparationStatusCopy(
-    errorReason: PreparationErrorReason?,
-    isLocked: Boolean
-): PreparationStatusCopy =
-    when (errorReason) {
-        PreparationErrorReason.UNIT_LOCKED ->
-            PreparationStatusCopy(
-                errorTitleRes = R.string.preparation_unit_locked_title,
-                errorDescriptionRes = R.string.preparation_unit_locked,
-                ctaLabelRes = R.string.preparation_back_to_path,
-                returnsToPath = true
-            )
-        PreparationErrorReason.UNIT_UNAVAILABLE ->
-            PreparationStatusCopy(
-                errorTitleRes = R.string.preparation_unit_unavailable_title,
-                errorDescriptionRes = R.string.preparation_unit_unavailable_description,
-                ctaLabelRes = R.string.preparation_back_to_path,
-                returnsToPath = true
-            )
-        PreparationErrorReason.INCOMPLETE_CONFIGURATION ->
-            PreparationStatusCopy(
-                errorTitleRes = R.string.preparation_incomplete_config_title,
-                errorDescriptionRes = R.string.preparation_incomplete_config_description,
-                ctaLabelRes = R.string.preparation_back_to_path,
-                returnsToPath = true
-            )
-        else ->
-            PreparationStatusCopy(
-                errorTitleRes = R.string.preparation_error_title,
-                errorDescriptionRes = R.string.preparation_error_description,
-                ctaLabelRes = if (isLocked) R.string.preparation_back_to_path else R.string.content_retry,
-                returnsToPath = isLocked
-            )
-    }

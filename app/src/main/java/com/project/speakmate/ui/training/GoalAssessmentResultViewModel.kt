@@ -18,7 +18,6 @@ import com.project.speakmate.domain.repository.UserRepository
 import com.project.speakmate.domain.rules.TrainingProgressRules
 import com.project.speakmate.ui.training.state.GoalAssessmentPresentation
 import com.project.speakmate.ui.training.state.GoalAssessmentResultUiState
-import com.project.speakmate.ui.training.state.UnitResultActionUiState
 import com.project.speakmate.utils.extension.defaultEmpty
 import com.project.speakmate.utils.extension.defaultFalse
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -64,7 +63,6 @@ constructor(
 
     override fun onCleared() {
         completionRepository.releaseCompletion(attemptId)
-        super.onCleared()
     }
 
     fun retryGrading() {
@@ -102,7 +100,13 @@ constructor(
                                 PracticeCompletionState.RetryingGrading ->
                                     _uiState.update { GoalAssessmentResultUiState() }
                                 is PracticeCompletionState.AwaitingGrading ->
-                                    _uiState.update { GoalAssessmentResultUiState(isAwaitingGrading = true) }
+                                    _uiState.update {
+                                        GoalAssessmentResultUiState(
+                                            isReplay = isReplay,
+                                            isAwaitingGrading = true,
+                                            insufficientReason = state.reason
+                                        )
+                                    }
                                 is PracticeCompletionState.Saving ->
                                     _uiState.update { mapCompletion(state.completion).copy(isSaving = true) }
                                 PracticeCompletionState.Unavailable ->
@@ -119,86 +123,11 @@ constructor(
                                 is PracticeCompletionState.Saved -> {
                                     val completion = state.completion
                                     val result = mapCompletion(completion).copy(isSaved = true)
+                                    val needsProgress = completion.attempt.result == AssessmentResult.PASS && !isReplay
                                     _uiState.update {
-                                        if (completion.attempt.result == AssessmentResult.PASS && !isReplay) {
-                                            result.copy(isReadingProgress = true)
-                                        } else result
+                                        if (needsProgress) result.copy(isReadingProgress = true) else result
                                     }
-                                    if (completion.attempt.result == AssessmentResult.PASS && !isReplay) {
-                                        try {
-                                            val training = checkNotNull(completion.training)
-                                            val path =
-                                                trainingRepository
-                                                    .getTrainingPath(level = training.targetLevel, requireServer = true)
-                                                    .getOrThrow()
-                                            currentCoroutineContext().ensureActive()
-                                            check(
-                                                authRepository.requireCurrentUserId() == uid &&
-                                                    path.targetLevel == training.targetLevel
-                                            )
-                                            val activity =
-                                                checkNotNull(
-                                                    training.activity as? TrainingActivity.GoalAssessmentActivity
-                                                )
-                                            check(path.goals.getOrNull(activity.goalIndex)?.goalId == goalId)
-                                            val user =
-                                                checkNotNull(
-                                                    userRepository
-                                                        .getUser(userId = uid, requireServer = true)
-                                                        .getOrThrow()
-                                                )
-                                            currentCoroutineContext().ensureActive()
-                                            check(authRepository.requireCurrentUserId() == uid)
-                                            val progress = checkNotNull(user.trainingProgress)
-                                            if (user.level == training.targetLevel) {
-                                                check(TrainingProgressRules.validate(path, progress) == null)
-                                                _uiState.update { result }
-                                                when {
-                                                    progress.stage == TrainingStage.PATH_COMPLETED &&
-                                                        activity.goalIndex == path.goals.lastIndex ->
-                                                        _uiState.update {
-                                                            result.copy(
-                                                                presentation =
-                                                                    GoalAssessmentPresentation.PATH_COMPLETED,
-                                                                goalCount = path.goals.size
-                                                            )
-                                                        }
-                                                    progress.currentGoalOrder > activity.goalIndex ->
-                                                        _uiState.update {
-                                                            result.copy(
-                                                                presentation = GoalAssessmentPresentation.NEXT_GOAL,
-                                                                nextGoalId =
-                                                                    path.goals
-                                                                        .getOrNull(activity.goalIndex + 1)
-                                                                        ?.goalId,
-                                                                nextGoalTitle =
-                                                                    path.goals
-                                                                        .getOrNull(activity.goalIndex + 1)
-                                                                        ?.title.defaultEmpty()
-                                                            )
-                                                        }
-                                                }
-                                            } else {
-                                                _uiState.update { result }
-                                            }
-                                        } catch (cancelled: CancellationException) {
-                                            throw cancelled
-                                        } catch (_: Exception) {
-                                            currentCoroutineContext().ensureActive()
-                                            val isSameUser =
-                                                try {
-                                                    authRepository.requireCurrentUserId() == uid
-                                                } catch (cancelled: CancellationException) {
-                                                    throw cancelled
-                                                } catch (_: Exception) {
-                                                    false
-                                                }
-                                            _uiState.update {
-                                                if (isSameUser) result.copy(hasLoadError = true)
-                                                else GoalAssessmentResultUiState(isUnavailable = true)
-                                            }
-                                        }
-                                    }
+                                    if (needsProgress) readNextStep(completion = completion, uid = uid, result = result)
                                 }
                             }
                         }
@@ -211,35 +140,69 @@ constructor(
             }
     }
 
+    private suspend fun readNextStep(
+        completion: PracticeCompletion,
+        uid: String,
+        result: GoalAssessmentResultUiState
+    ) {
+        try {
+            val training = checkNotNull(completion.training)
+            val path =
+                trainingRepository
+                    .getTrainingPath(level = training.targetLevel, requireServer = true)
+                    .getOrThrow()
+            currentCoroutineContext().ensureActive()
+            check(authRepository.requireCurrentUserId() == uid && path.targetLevel == training.targetLevel)
+            val activity = checkNotNull(training.activity as? TrainingActivity.GoalAssessmentActivity)
+            check(path.goals.getOrNull(activity.goalIndex)?.goalId == goalId)
+            val user = checkNotNull(userRepository.getUser(userId = uid, requireServer = true).getOrThrow())
+            currentCoroutineContext().ensureActive()
+            check(authRepository.requireCurrentUserId() == uid)
+            val progress = checkNotNull(user.trainingProgress)
+            val next =
+                if (user.level != training.targetLevel) {
+                    result
+                } else {
+                    check(TrainingProgressRules.validate(path, progress) == null)
+                    when {
+                        progress.stage == TrainingStage.PATH_COMPLETED &&
+                            activity.goalIndex == path.goals.lastIndex ->
+                            result.copy(
+                                presentation = GoalAssessmentPresentation.PATH_COMPLETED,
+                                goalCount = path.goals.size
+                            )
+                        progress.currentGoalOrder > activity.goalIndex ->
+                            result.copy(
+                                presentation = GoalAssessmentPresentation.NEXT_GOAL,
+                                nextGoalId = path.goals.getOrNull(activity.goalIndex + 1)?.goalId,
+                                nextGoalTitle = path.goals.getOrNull(activity.goalIndex + 1)?.title.defaultEmpty()
+                            )
+                        else -> result
+                    }
+                }
+            _uiState.update { next }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            val isSameUser = authRepository.getCurrentUserId() == uid
+            _uiState.update {
+                if (isSameUser) result.copy(hasLoadError = true)
+                else GoalAssessmentResultUiState(isUnavailable = true)
+            }
+        }
+    }
+
     private fun mapCompletion(completion: PracticeCompletion): GoalAssessmentResultUiState {
         check(completion.training?.activity is TrainingActivity.GoalAssessmentActivity)
         val evaluated = completion.outcome as? AssessmentOutcome.Evaluated
         return GoalAssessmentResultUiState(
-            presentation =
-                when (completion.attempt.result) {
-                    AssessmentResult.PASS -> GoalAssessmentPresentation.REPLAY_COMPLETED
-                    AssessmentResult.PARTIAL -> GoalAssessmentPresentation.PARTIAL
-                    AssessmentResult.FAIL ->
-                        if (completion.attempt.requiredActionResults.containsValue(false)) {
-                            GoalAssessmentPresentation.FAIL_REQUIRED_ACTION
-                        } else GoalAssessmentPresentation.FAIL_CRITERIA
-                    null -> GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE
-                },
+            presentation = TrainingResultMapper.toGoalPresentation(completion.attempt),
             isReplay = isReplay,
             level = checkNotNull(completion.training).targetLevel,
-            feedback = if (evaluated != null) completion.attempt.feedbackSummary.defaultEmpty() else "",
-            insufficientReason = (completion.outcome as? AssessmentOutcome.InsufficientEvidence)?.reason,
-            resultActions =
-                checkNotNull(completion.training).requiredActions.map { action ->
-                    UnitResultActionUiState(
-                        id = action.requiredActionId,
-                        text = action.description,
-                        evaluation =
-                            TrainingResultMapper.evaluation(
-                                completion.attempt.requiredActionResults[action.requiredActionId]
-                            )
-                    )
-                },
+            feedback = TrainingResultMapper.toFeedback(completion),
+            insufficientReason = TrainingResultMapper.toInsufficientReason(completion),
+            resultActions = TrainingResultMapper.toRequiredActions(completion),
             criteria = TrainingResultMapper.toCriteria(evaluated)
         )
     }

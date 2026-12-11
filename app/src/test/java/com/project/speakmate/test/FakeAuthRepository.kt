@@ -20,5 +20,7 @@ class FakeAuthRepository(userId: String? = "user-1") : AuthRepository {
 
     override fun observeSignedInUserId(): Flow<String?> = signedInUserId
 
+    override fun getCurrentUserId(): String? = signedInUserId.value
+
     override fun requireCurrentUserId(): String = checkNotNull(signedInUserId.value)
 }

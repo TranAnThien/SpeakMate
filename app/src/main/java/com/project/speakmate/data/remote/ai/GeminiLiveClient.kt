@@ -1,7 +1,6 @@
 package com.project.speakmate.data.remote.ai
 
 import com.project.speakmate.domain.model.CallFailure
-import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.utils.AppConstant
 import com.project.speakmate.utils.extension.default
 import java.util.Base64
@@ -23,8 +22,6 @@ class GeminiLiveClient(
     private val onFailure: (CallFailure) -> Unit
 ) {
     companion object {
-        private const val ENDPOINT =
-            "https://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
         private const val MAX_UPLINK_BACKLOG_BYTES = 16_384L
         private const val MAX_CONSECUTIVE_BACKLOG_DROPS = 5
         private const val MAX_FRAME_BYTES = 524_288
@@ -36,8 +33,6 @@ class GeminiLiveClient(
     val isTurnPending = mutableTurnPending.asStateFlow()
     private val socketLock = Any()
     private val audioParser = GeminiLiveAudioParser()
-    private val setupRequest = GeminiLiveSetupRequest()
-    private val failureMapper = GeminiLiveFailureMapper()
     private var socket: WebSocket? = null
     private var isOpen = false
     private var isClosed = false
@@ -50,13 +45,18 @@ class GeminiLiveClient(
     private var hasInputDuringModelTurn = false
     private var consecutiveBacklogDrops = 0
 
-    fun connect(scenario: Scenario, resumptionHandle: String? = null) {
+    fun connect(systemPrompt: String, resumptionHandle: String? = null) {
         if (apiKey.isBlank()) {
             reportFailure(CallFailure.CONFIGURATION)
             return
         }
-        val setup = setupRequest.buildSetup(scenario, resumptionHandle)
-        val url = ENDPOINT.toHttpUrl().newBuilder().addQueryParameter(GeminiWireField.API_KEY_PARAMETER, apiKey).build()
+        val setup = GeminiLiveSetupRequest.buildSetup(systemPrompt, resumptionHandle)
+        val url =
+            GeminiConfig.LIVE_ENDPOINT
+                .toHttpUrl()
+                .newBuilder()
+                .addQueryParameter(GeminiWireField.API_KEY_PARAMETER, apiKey)
+                .build()
         val request = Request.Builder().url(url).build()
         val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -74,15 +74,15 @@ class GeminiLiveClient(
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(NORMAL_CLOSURE, null)
-                reportFailure(failureMapper.getFailure(reason))
+                reportFailure(GeminiLiveFailureMapper.getFailure(reason))
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                reportFailure(failureMapper.getFailure(reason))
+                reportFailure(GeminiLiveFailureMapper.getFailure(reason))
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                reportFailure(failureMapper.getFailure("", response?.code))
+                reportFailure(GeminiLiveFailureMapper.getFailure("", response?.code))
             }
         }
         synchronized(socketLock) {
@@ -115,9 +115,8 @@ class GeminiLiveClient(
 
     fun suspendMedia() {
         synchronized(socketLock) {
-            audioGeneration = null
+            suspendAudio()
             playbackGeneration = null
-            consecutiveBacklogDrops = 0
         }
     }
 
@@ -194,7 +193,7 @@ class GeminiLiveClient(
         try {
             val frame = JSONObject(message)
             frame.optJSONObject(GeminiWireField.ERROR)?.let { error ->
-                reportFailure(failureMapper.getFailure(error.optString(GeminiWireField.STATUS) + " " + error.optString(GeminiWireField.MESSAGE), error.optInt(GeminiWireField.CODE)))
+                reportFailure(GeminiLiveFailureMapper.getFailure(error.optString(GeminiWireField.STATUS) + " " + error.optString(GeminiWireField.MESSAGE), error.optInt(GeminiWireField.CODE)))
                 return
             }
             audioParser.readServerEvents(frame, generation).forEach(::emitEvent)

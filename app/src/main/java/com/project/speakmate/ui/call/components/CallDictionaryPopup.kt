@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.project.speakmate.R
+import com.project.speakmate.domain.model.PronunciationState
 import com.project.speakmate.ui.call.state.CallDictionaryStatus
 import com.project.speakmate.ui.call.state.CallDictionaryUiState
 import com.project.speakmate.ui.call.state.CallVocabularySaveStatus
@@ -70,10 +71,10 @@ fun CallDictionaryPopup(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (state.isPronouncing) {
+        if (state.pronunciation == PronunciationState.LOADING || state.pronunciation == PronunciationState.PLAYING) {
             PronunciationPillBanner(
                 word = state.word,
-                isPreparing = state.isPronunciationLoading,
+                isPreparing = state.pronunciation == PronunciationState.LOADING,
                 onStopPronunciation = onStopPronunciation
             )
         }
@@ -96,7 +97,7 @@ fun CallDictionaryPopup(
                     onStopPronunciation = onStopPronunciation
                 )
 
-                if (state.hasPronunciationError) {
+                if (state.pronunciation == PronunciationState.FAILED) {
                     CaptionText(
                         text = stringResource(R.string.call_pronunciation_unavailable),
                         color = DesignColor.Error
@@ -200,9 +201,12 @@ private fun CallDictionaryHeader(
 
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showPronounceButton) {
+                val isPronouncing =
+                    state.pronunciation == PronunciationState.LOADING ||
+                        state.pronunciation == PronunciationState.PLAYING
                 FilledTonalIconButton(
-                    onClick = if (state.isPronouncing) onStopPronunciation else onPlayPronunciation,
-                    enabled = !state.isPronunciationLoading,
+                    onClick = if (isPronouncing) onStopPronunciation else onPlayPronunciation,
+                    enabled = state.pronunciation != PronunciationState.LOADING,
                     modifier = Modifier.size(48.dp),
                     colors =
                         IconButtonDefaults.filledTonalIconButtonColors(
@@ -212,7 +216,7 @@ private fun CallDictionaryHeader(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                        contentDescription = if (state.isPronouncing) stopLabel else playLabel
+                        contentDescription = if (isPronouncing) stopLabel else playLabel
                     )
                 }
             }

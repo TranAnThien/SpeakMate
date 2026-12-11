@@ -5,6 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object SpeakingEvaluationTestFixtures {
+    const val OVERALL_FEEDBACK = "Overall you spoke clearly."
+
     fun getEvaluationJson(): JSONObject {
         val json = JSONObject()
         listOf("range", "accuracy", "fluency", "interaction", "coherence").forEach { key ->
@@ -13,7 +15,7 @@ object SpeakingEvaluationTestFixtures {
             if (key == "fluency") judgement.put("audioStartMillis", 0L).put("audioEndMillis", AssessmentTestFixtures.AUDIO_DURATION_MILLIS)
             json.put(key, judgement)
         }
-        return json.put("requiredActions", JSONObject())
+        return json.put("requiredActions", JSONObject()).put("overallFeedback", OVERALL_FEEDBACK)
     }
 
     fun getInteractionResponse(json: JSONObject = getEvaluationJson()): String = JSONObject().put("status", "completed")

@@ -15,20 +15,22 @@ import com.project.speakmate.domain.model.TranscriptMessage
 import com.project.speakmate.domain.repository.CallRepository
 import com.project.speakmate.domain.repository.PracticeCompletionRepository
 import com.project.speakmate.domain.rules.CallTimingRules
+import com.project.speakmate.domain.rules.CallTranscriptRules
+import com.project.speakmate.ui.call.state.CallActivityUiState
+import com.project.speakmate.ui.call.state.CallDictionaryStatus
 import com.project.speakmate.ui.call.state.CallDictionaryUiState
 import com.project.speakmate.ui.call.state.CallDialog
 import com.project.speakmate.ui.call.state.CallPresentation
-import com.project.speakmate.ui.call.state.CallTranscriptMessageUiState
+import com.project.speakmate.ui.call.state.CallSessionUiState
 import com.project.speakmate.ui.call.state.CallUiState
-import com.project.speakmate.ui.call.state.MicrophonePermissionPresentation
 import com.project.speakmate.ui.call.state.MicrophonePermissionUiState
+import com.project.speakmate.ui.components.transcript.TranscriptMessageUiState
 import com.project.speakmate.utils.AppConstant
 import com.project.speakmate.utils.extension.defaultEmpty
 import com.project.speakmate.utils.extension.defaultFalse
 import com.project.speakmate.utils.extension.toDurationLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,7 +53,7 @@ constructor(
     private val completionRepository: PracticeCompletionRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(CallUiState(isTranscriptAvailable = false))
+    private val _uiState = MutableStateFlow(CallUiState())
 
     private val currentDictionary = { _uiState.value.dictionary }
     private val updateDictionary: ((CallDictionaryUiState?) -> CallDictionaryUiState?) -> Unit = { transform ->
@@ -61,7 +63,6 @@ constructor(
     val audioLevel: StateFlow<Float> = repository.audioLevel
 
     private var currentContext: CallActivityContext? = null
-    private var shouldSavePractice = true
     private var hasProcessedCurrentSession: Boolean = false
 
     val durationLabel: StateFlow<String> =
@@ -85,12 +86,11 @@ constructor(
     init {
         viewModelScope.launch {
             repository.sessionState.collect { session ->
-                val isCallOpen = CallUiMapper.isCallOpen(session)
                 if (CallUiMapper.shouldComplete(session) && !hasProcessedCurrentSession) {
                     hasProcessedCurrentSession = true
                     completePractice(session)
                 }
-                _uiState.update { CallUiMapper.applySession(state = it, session = session, isCallOpen = isCallOpen) }
+                _uiState.update { CallUiMapper.applySession(state = it, session = session) }
             }
         }
 
@@ -109,7 +109,6 @@ constructor(
         if (!_uiState.value.hasHandedOffCompletion)
             _uiState.value.completionAttemptId?.let(completionRepository::releaseCompletion)
         repository.close()
-        super.onCleared()
     }
 
     fun setForeground(isForeground: Boolean, isMicrophoneSettingsOpen: Boolean = false) {
@@ -119,16 +118,21 @@ constructor(
 
     fun consumeStartReady(): Boolean {
         val state = _uiState.value
-        if (!state.isStartReady ||
-            state.presentation != CallPresentation.READY ||
-            state.microphonePermission != null ||
-            state.finishedSession != null ||
-            state.isExiting)
-            return false
+        val canStart =
+            state.presentation == CallPresentation.READY && state.finishedSession == null ||
+                state.presentation == CallPresentation.FAILED && !state.hasCompletionError
+        if (!state.isStartReady || !canStart || state.microphonePermission != null || state.isExiting) return false
         return _uiState.compareAndSet(state, state.copy(isStartReady = false))
     }
 
-    fun startCall(context: CallActivityContext, shouldSavePractice: Boolean = true) {
+    fun bindActivity(context: CallActivityContext, shouldSavePractice: Boolean = true) {
+        currentContext = context
+        val activity = toActivityUiState(context, shouldSavePractice)
+        _uiState.update { if (it.activity == activity) it else it.copy(activity = activity) }
+    }
+
+    fun startCall() {
+        val context = currentContext ?: return
         if (_uiState.value.isExiting ||
             (_uiState.value.presentation != CallPresentation.READY &&
                 _uiState.value.presentation != CallPresentation.FAILED))
@@ -136,38 +140,19 @@ constructor(
         dictionaryManager.reset()
         if (!_uiState.value.hasHandedOffCompletion)
             _uiState.value.completionAttemptId?.let(completionRepository::releaseCompletion)
-        currentContext = context
-        this.shouldSavePractice = shouldSavePractice
         hasProcessedCurrentSession = false
-        val activityType = context.activityType
-        val trainingContext = context as? CallActivityContext.Training
         _uiState.update {
             it.copy(
                 microphonePermission = null,
                 isSettingsUnavailableNoticeReady = false,
-                hasMicrophoneRecoveryFailed = false,
-                hasMicrophoneRecoveryExpired = false,
-                hasCallStarted = false,
-                hasUserSpeech = false,
-                hasInterimOnlySpeech = false,
-                hasNetworkRecoveredWhilePaused = false,
-                presentation = CallUiMapper.getPresentation(repository.sessionState.value),
+                session = CallSessionUiState(),
+                sessionPresentation = CallUiMapper.getPresentation(repository.sessionState.value),
                 isStartReady = false,
                 dictionary = null,
                 messages = emptyList(),
-                hasReachedTranscriptLimit = false,
                 transcriptHintWord = null,
                 isTranscriptVisible = false,
                 hasCompletionError = false,
-                activityType = activityType,
-                activityIndex =
-                    (trainingContext?.activityScenario?.activity as? TrainingActivity.UnitActivity)
-                        ?.unitIndex
-                        ?.plus(1),
-                goalNumber = trainingContext?.goalNumber,
-                goalTitle = trainingContext?.goalTitle.defaultEmpty(),
-                isReplay = trainingContext?.isReplay.defaultFalse(),
-                isTranscriptAvailable = activityType.isTranscriptAvailable,
                 activeDialog = null,
                 isFinishedSessionReady = false,
                 hasConsumedExit = false,
@@ -185,18 +170,11 @@ constructor(
         return _uiState.compareAndSet(state, state.copy(hasHandedOffCompletion = true))
     }
 
-    fun consumeFinishedSession(
-        hasCallResultConsumer: Boolean = false,
-        hasPracticeResultConsumer: Boolean = false
-    ): Boolean {
+    fun consumeFinishedSession(): CallSessionState? {
         val state = _uiState.value
-        val session = state.finishedSession ?: return false
-        if (!state.isFinishedSessionReady || state.isExiting) return false
-        val shouldDeliver =
-            hasCallResultConsumer && !hasPracticeResultConsumer ||
-                session.outcome == CallOutcome.CANCELLED ||
-                !hasCallResultConsumer && !hasPracticeResultConsumer && session.outcome == CallOutcome.COMPLETED
-        return shouldDeliver && _uiState.compareAndSet(state, state.copy(isFinishedSessionReady = false))
+        val session = state.finishedSession ?: return null
+        if (!state.isFinishedSessionReady || state.isExiting) return null
+        return if (_uiState.compareAndSet(state, state.copy(isFinishedSessionReady = false))) session else null
     }
 
     fun consumeExit(): Boolean {
@@ -213,16 +191,29 @@ constructor(
         _uiState.update { if (it.activeDialog == CallDialog.Title) it.copy(activeDialog = null) else it }
     }
 
+    fun dismissDialog() {
+        _uiState.update { if (it.activeDialog != null) it.copy(activeDialog = null) else it }
+    }
+
+    fun retry() {
+        val state = _uiState.value
+        if (state.isExiting) return
+        if (state.hasCompletionError) {
+            retryCompletion()
+        } else if (state.presentation == CallPresentation.FAILED) {
+            _uiState.update { it.copy(isStartReady = true) }
+        }
+    }
+
     fun retryCompletion() {
         val session = _uiState.value.finishedSession ?: return
         if (!_uiState.value.hasCompletionError) return
-        _uiState.update { it.copy(hasCompletionError = false, presentation = CallPresentation.FINALIZING) }
+        _uiState.update { it.copy(hasCompletionError = false) }
         completePractice(session)
-        if (_uiState.value.hasCompletionError) _uiState.update { it.copy(presentation = CallPresentation.FAILED) }
     }
 
     fun openTranscript() {
-        _uiState.update { it.copy(isTranscriptVisible = it.isTranscriptAvailable) }
+        _uiState.update { it.copy(isTranscriptVisible = currentContext != null && it.isTranscriptAvailable) }
     }
 
     fun closeTranscript() {
@@ -241,9 +232,7 @@ constructor(
         val session = repository.sessionState.value
         if (session.isFinalizing || session.state != CallState.ACTIVE && session.state != CallState.PAUSED) return
         if (!_uiState.value.isTranscriptAvailable ||
-            word.isBlank() ||
-            selectionStart !in message.text.indices ||
-            !message.text.regionMatches(selectionStart, word, 0, word.length))
+            !CallTranscriptRules.isValidSelection(message.text, selectionStart, word))
             return
         _uiState.update { it.copy(transcriptHintWord = null) }
         dictionaryManager.selectWord(
@@ -264,7 +253,8 @@ constructor(
     fun closeDictionary() = dictionaryManager.close(updateDictionary)
 
     fun retryLookup() {
-        val currentDict = dictionaryManager.retryLookup(currentDictionary, updateDictionary) ?: return
+        val currentDict = currentDictionary() ?: return
+        if (currentDict.status != CallDictionaryStatus.ERROR) return
         selectWord(
             messageId = currentDict.messageId,
             selectionStart = currentDict.selectionStart,
@@ -274,14 +264,10 @@ constructor(
 
     fun playDictionaryWord() = dictionaryManager.playWord(currentDictionary, updateDictionary)
 
-    fun showConfigurationError() {
-        _uiState.update { it.copy(presentation = CallPresentation.FAILED, failure = CallFailure.CONFIGURATION) }
-    }
-
     fun stopDictionaryWord() = dictionaryManager.stopWord()
 
-    fun showMicrophonePermission(presentation: MicrophonePermissionPresentation) {
-        _uiState.update { it.copy(microphonePermission = MicrophonePermissionUiState(presentation)) }
+    fun showMicrophonePermission(isDenied: Boolean) {
+        _uiState.update { it.copy(microphonePermission = MicrophonePermissionUiState(isDenied = isDenied)) }
     }
 
     fun dismissMicrophonePermission() {
@@ -292,7 +278,7 @@ constructor(
         _uiState.update {
             it.copy(
                 microphonePermission = MicrophonePermissionUiState(
-                    presentation = MicrophonePermissionPresentation.DENIED,
+                    isDenied = true,
                     hasRecheckFailed = true
                 )
             )
@@ -309,11 +295,9 @@ constructor(
     }
 
     fun consumeSettingsUnavailableNotice(): Boolean {
-        while (true) {
-            val state = _uiState.value
-            if (!state.isSettingsUnavailableNoticeReady) return false
-            if (_uiState.compareAndSet(state, state.copy(isSettingsUnavailableNoticeReady = false))) return true
-        }
+        val state = _uiState.value
+        if (!state.isSettingsUnavailableNoticeReady) return false
+        return _uiState.compareAndSet(state, state.copy(isSettingsUnavailableNoticeReady = false))
     }
 
     fun toggleMute() {
@@ -321,6 +305,10 @@ constructor(
     }
 
     fun requestEndCall() {
+        if (_uiState.value.hasCompletionError) {
+            exitCall()
+            return
+        }
         val session = repository.sessionState.value
         if (session.isFinalizing) return
 
@@ -329,6 +317,7 @@ constructor(
                 repository.endCall()
                 exitCall()
             }
+            CallState.FAILED -> exitCall()
             CallState.CALLING -> repository.endCall()
             CallState.ACTIVE,
             CallState.PAUSED -> {
@@ -364,12 +353,10 @@ constructor(
 
     private fun completePractice(session: CallSessionState) {
         val context = currentContext ?: return
-        if (!shouldSavePractice || context is CallActivityContext.Assessment) return
+        if (!_uiState.value.activity.shouldSavePractice || context is CallActivityContext.Assessment) return
         val attemptId =
             try {
                 completionRepository.completePractice(CompletedPractice(context, session))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             } catch (_: Exception) {
                 null
             }
@@ -380,13 +367,33 @@ constructor(
         _uiState.update { it.copy(completionAttemptId = attemptId, hasCompletionError = false) }
     }
 
-    private fun toMessageUiState(message: TranscriptMessage): CallTranscriptMessageUiState =
-        CallTranscriptMessageUiState(
+    private fun toActivityUiState(context: CallActivityContext, shouldSavePractice: Boolean): CallActivityUiState {
+        val assessmentContext = context as? CallActivityContext.Assessment
+        val trainingContext = context as? CallActivityContext.Training
+        return CallActivityUiState(
+            type = context.activityType,
+            title = context.scenario.name,
+            index =
+                assessmentContext?.step
+                    ?: (trainingContext?.activityScenario?.activity as? TrainingActivity.UnitActivity)
+                        ?.unitIndex
+                        ?.plus(1),
+            goalNumber = trainingContext?.goalNumber,
+            goalTitle = trainingContext?.goalTitle.defaultEmpty(),
+            isReplay = trainingContext?.isReplay.defaultFalse(),
+            level = assessmentContext?.targetLevel,
+            role = assessmentContext?.role,
+            shouldSavePractice = shouldSavePractice
+        )
+    }
+
+    private fun toMessageUiState(message: TranscriptMessage): TranscriptMessageUiState =
+        TranscriptMessageUiState(
             id = message.messageId,
             text = message.content,
             isUser = message.senderType == SenderType.USER,
-            isPartial = !message.isFinal,
-            isInterrupted = message.isInterrupted
+            isInterrupted = message.isInterrupted,
+            isPartial = !message.isFinal
         )
 
     private fun formatDuration(session: CallSessionState): String {

@@ -2,69 +2,93 @@ package com.project.speakmate.data.session
 
 import com.project.speakmate.utils.AppConstant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class CallPronunciationHold {
+    private var job: Job? = null
+    private var revision = 0L
+
+    var isPronouncing = false
+        private set
+
+    var isCallAudioHeld = false
+        private set
+
     fun play(
-        current: CallSession,
+        scope: CoroutineScope,
+        media: CallSessionMedia,
         text: String,
-        revision: Long,
-        sendCommand: (() -> Unit) -> Unit,
-        isCurrent: () -> Boolean,
-        isLoading: () -> Boolean,
+        dispatch: (() -> Unit) -> Unit,
         onStarted: () -> Unit,
-        onFinished: (Boolean) -> Unit,
-        onTimeout: () -> Unit
+        onFinished: (Boolean) -> Unit
     ) {
-        current.pronunciationJob =
-            current.scope.launch {
+        val currentRevision = ++revision
+        isPronouncing = true
+        job?.cancel()
+        job =
+            scope.launch {
                 delay(AppConstant.PRONUNCIATION_START_TIMEOUT_MILLIS)
-                sendCommand {
-                    if (isCurrent() &&
-                        current.pronunciationRevision == revision &&
-                        isLoading()) {
-                        onTimeout()
+                dispatch {
+                    if (revision == currentRevision && job != null) {
+                        cancel()
+                        try {
+                            media.stopPronunciation()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                        }
+                        onFinished(false)
                     }
                 }
             }
         try {
-            current.media.speakPronunciation(
+            media.speakPronunciation(
                 text,
                 onStarted = {
-                    sendCommand {
-                        if (isCurrent() &&
-                            current.pronunciationRevision == revision &&
-                            current.isPronouncing) {
-                            current.pronunciationJob?.cancel()
-                            current.pronunciationJob = null
+                    dispatch {
+                        if (revision == currentRevision && isPronouncing) {
+                            job?.cancel()
+                            job = null
                             onStarted()
                         }
                     }
                 }
             ) { isSuccess ->
-                sendCommand {
-                    if (isCurrent() && current.pronunciationRevision == revision)
+                dispatch {
+                    if (revision == currentRevision) {
+                        cancel()
                         onFinished(isSuccess)
+                    }
                 }
             }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
+        } catch (cancelled: CancellationException) {
+            cancel()
+            throw cancelled
         } catch (_: Exception) {
+            cancel()
             onFinished(false)
         }
     }
 
-    fun beginHold(current: CallSession) {
-        current.isCallAudioHeld = true
+    fun beginHold() {
+        isCallAudioHeld = true
     }
 
-    fun releaseHold(current: CallSession) {
-        current.isCallAudioHeld = false
+    fun releaseHold(): Boolean {
+        if (!isCallAudioHeld) return false
+        isCallAudioHeld = false
+        return true
     }
 
-    fun cancelPronunciation(current: CallSession) {
-        current.pronunciationRevision++
-        current.isPronouncing = false
+    fun cancel(): Boolean {
+        job?.cancel()
+        job = null
+        if (!isPronouncing && !isCallAudioHeld) return false
+        revision++
+        isPronouncing = false
+        return true
     }
 }

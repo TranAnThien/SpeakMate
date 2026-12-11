@@ -167,7 +167,7 @@ class UserRepositoryImplTest {
         val assessedAtMillis = 25_000L
         coEvery { firestoreDataSource.saveAssessedLevel(any(), any(), any(), any(), any()) } returns Unit
 
-        val result = repository.saveAssessedLevel(SpeakingLevel.A2, criteria, assessedAtMillis, progress)
+        val result = repository.saveAssessedLevel(SpeakingLevel.A2, criteria, assessedAtMillis, progress, isPromotion = false)
 
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) {
@@ -205,7 +205,8 @@ class UserRepositoryImplTest {
             SpeakingLevel.B1,
             SpeakingCriteriaResult(true, true, true, true, true),
             25_000L,
-            TrainingProgress(0, 0, TrainingStage.UNIT)
+            TrainingProgress(0, 0, TrainingStage.UNIT),
+            isPromotion = false
         )
 
         assertTrue(result.isFailure)

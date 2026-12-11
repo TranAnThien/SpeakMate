@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,13 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
-import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallFailure
-import com.project.speakmate.domain.model.PlacementRole
-import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.ui.call.components.CallAvatar
 import com.project.speakmate.ui.call.components.CallControls
 import com.project.speakmate.ui.call.components.CallEndConfirmation
@@ -51,7 +46,6 @@ import com.project.speakmate.ui.theme.DesignColor
 @Composable
 fun CallScreen(
     state: CallUiState,
-    onReturnToPreparation: () -> Unit,
     onToggleMute: () -> Unit,
     onEndCall: () -> Unit,
     onConfirmEndCall: () -> Unit,
@@ -65,64 +59,54 @@ fun CallScreen(
     onPlayDictionaryWord: () -> Unit,
     onSaveDictionaryWord: () -> Unit,
     modifier: Modifier = Modifier,
-    transcriptListState: LazyListState = rememberLazyListState(),
     onResumeCall: () -> Unit = {},
     onRetryDictionary: () -> Unit = {},
-    initialDictionaryAnchorTop: Dp = 0.dp,
     durationContent: @Composable () -> Unit = {},
     audioMeter: @Composable (Modifier) -> Unit = {},
     onShowTitle: () -> Unit = {},
     onHideTitle: () -> Unit = {},
     onStopDictionaryWord: () -> Unit = {},
-    title: String = "",
-    activityIndex: Int? = state.activityIndex,
-    activityLevel: SpeakingLevel? = null,
-    activityRole: PlacementRole? = null,
-    goalNumber: Int? = state.goalNumber,
-    goalTitle: String = state.goalTitle,
-    isReplay: Boolean = state.isReplay,
     onOpenMicrophoneSettings: () -> Unit = {},
-    onShowTranscriptWordHint: (String) -> Unit = {},
-    shouldSavePractice: Boolean = true
+    onShowTranscriptWordHint: (String) -> Unit = {}
 ) {
+    val transcriptListState = rememberLazyListState()
     BoxWithConstraints(modifier.fillMaxSize().background(DesignColor.RoutingBackground)) {
+        val session = state.session
+        val activity = state.activity
         if (state.presentation == CallPresentation.FAILED &&
-            state.failure == CallFailure.MICROPHONE_PERMISSION &&
+            session.failure == CallFailure.MICROPHONE_PERMISSION &&
             !state.hasCompletionError) {
             CallMicrophoneFailureContent(
-                title = title,
-                hasRecoveryExpired = state.hasMicrophoneRecoveryExpired,
+                title = activity.title,
+                hasRecoveryExpired = session.hasMicrophoneRecoveryExpired,
                 onRetry = onRetry,
                 onExit = onExit
             )
         } else if (state.presentation == CallPresentation.FAILED) {
             CallFailureContent(
-                screenTitle = title,
-                failure = state.failure,
-                hasCallStarted = state.hasCallStarted,
+                activity = activity,
+                failure = session.failure,
+                hasCallStarted = session.hasCallStarted,
                 hasCompletionError = state.hasCompletionError,
                 onRetry = onRetry,
-                onExit = onExit,
-                isUnitReplay = state.activityType == CallActivityType.TRAINING_UNIT && isReplay,
-                activityIndex = activityIndex,
-                goalNumber = goalNumber
+                onExit = onExit
             )
         } else if (state.presentation == CallPresentation.FINALIZING) {
-            CallFinalizingContent(hasInterimOnlySpeech = state.hasInterimOnlySpeech)
+            CallFinalizingContent(hasInterimOnlySpeech = session.hasInterimOnlySpeech)
         } else if (state.presentation == CallPresentation.MICROPHONE_BLOCKED) {
             CallMicrophoneBlockedContent(
-                title = title,
-                hasRecoveryFailed = state.hasMicrophoneRecoveryFailed,
-                isResuming = state.isResuming,
+                title = activity.title,
+                hasRecoveryFailed = session.hasMicrophoneRecoveryFailed,
+                isResuming = session.isResuming,
                 onOpenSettings = onOpenMicrophoneSettings,
                 onRetry = onResumeCall,
                 onEndCall = onEndCall
             )
         } else if (state.presentation == CallPresentation.PAUSED && !state.isTranscriptVisible) {
             CallPausedContent(
-                screenTitle = title,
-                isResuming = state.isResuming,
-                hasNetworkRecovered = state.hasNetworkRecoveredWhilePaused,
+                screenTitle = activity.title,
+                isResuming = session.isResuming,
+                hasNetworkRecovered = session.hasNetworkRecoveredWhilePaused,
                 isTranscriptAvailable = state.isTranscriptAvailable,
                 onResumeCall = onResumeCall,
                 onOpenTranscript = onOpenTranscript,
@@ -134,7 +118,7 @@ fun CallScreen(
             val isPaused = state.presentation == CallPresentation.PAUSED
             val isReady = state.presentation == CallPresentation.READY
             val headerHeight = maxHeight * if (state.isTranscriptVisible) 0.4f else 0.5f
-            val isTranscriptOpen = state.isTranscriptAvailable && state.isTranscriptVisible
+            val isTranscriptOpen = state.isTranscriptVisible
             Column(
                 Modifier
                     .fillMaxSize()
@@ -143,21 +127,13 @@ fun CallScreen(
                     }
             ) {
                 CallStatusHeader(
-                    title = title,
+                    activity = activity,
                     presentation = state.presentation,
                     modifier = Modifier.heightIn(max = headerHeight).verticalScroll(rememberScrollState()),
                     durationContent = durationContent,
-                    isMuted = state.isMuted,
-                    activityType = state.activityType,
-                    activityIndex = activityIndex,
+                    isMuted = session.isMuted,
                     onShowTitle = onShowTitle,
-                    isCompact = state.isTranscriptVisible,
-                    activityLevel = activityLevel,
-                    activityRole = activityRole,
-                    goalNumber = goalNumber,
-                    goalTitle = goalTitle,
-                    isReplay = isReplay,
-                    shouldSavePractice = shouldSavePractice
+                    isCompact = state.isTranscriptVisible
                 )
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val avatarSize =
@@ -175,7 +151,7 @@ fun CallScreen(
                             CallAvatar(
                                 presentation = state.presentation,
                                 modifier = Modifier.size(avatarSize),
-                                isMuted = state.isMuted
+                                isMuted = session.isMuted
                             )
                         if (!isPaused) {
                             audioMeter(Modifier.padding(top = 16.dp))
@@ -184,11 +160,7 @@ fun CallScreen(
                             DetailText(
                                 text =
                                     stringResource(
-                                        when {
-                                            isReconnecting -> R.string.call_reconnecting_notice
-                                            state.isResuming -> R.string.call_resuming
-                                            else -> R.string.call_paused
-                                        }
+                                        if (session.isResuming) R.string.call_resuming else R.string.call_paused
                                     ),
                                 modifier = Modifier.padding(vertical = 8.dp)
                             )
@@ -203,7 +175,7 @@ fun CallScreen(
                         onClose = onCloseTranscript,
                         onSelectWord = onSelectTranscriptWord,
                         onShowWordHint = onShowTranscriptWordHint,
-                        hasReachedTranscriptLimit = state.hasReachedTranscriptLimit,
+                        hasReachedTranscriptLimit = session.hasReachedTranscriptLimit,
                         hintWord = state.transcriptHintWord,
                         onCloseDictionary = onCloseDictionary,
                         onPlayDictionaryWord = onPlayDictionaryWord,
@@ -213,7 +185,6 @@ fun CallScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .height(320.dp),
-                        initialDictionaryAnchorTop = initialDictionaryAnchorTop,
                         onStopPronunciation = onStopDictionaryWord
                     )
                 }
@@ -227,10 +198,10 @@ fun CallScreen(
                     )
                 }
                 CallControls(
-                    isMuted = state.isMuted,
+                    isMuted = session.isMuted,
                     isConnecting = isConnecting,
                     onToggleMute = onToggleMute,
-                    onEndCall = if (isReady) onReturnToPreparation else onEndCall,
+                    onEndCall = if (isReady) onExit else onEndCall,
                     onToggleTranscript = if (isTranscriptOpen) onCloseTranscript else onOpenTranscript,
                     isTranscriptAvailable = state.isTranscriptAvailable,
                     isReady = isReady,
@@ -242,18 +213,16 @@ fun CallScreen(
         when (state.activeDialog) {
             CallDialog.EndConfirmation ->
                 CallEndConfirmation(
-                    activityType = state.activityType,
-                    hasUserSpeech = state.hasUserSpeech,
-                    hasInterimOnlySpeech = state.hasInterimOnlySpeech,
-                    isReplay = isReplay,
-                    shouldSavePractice = shouldSavePractice,
+                    activity = activity,
+                    hasUserSpeech = session.hasUserSpeech,
+                    hasInterimOnlySpeech = session.hasInterimOnlySpeech,
                     onConfirmEndCall = onConfirmEndCall,
                     onContinueCall = onContinueCall
                 )
             CallDialog.Title ->
                 MessageDialog(
                     title = stringResource(R.string.call_full_title_dialog_title),
-                    description = title,
+                    description = activity.title,
                     onDismiss = onHideTitle,
                     content = {
                         BodyText(

@@ -10,6 +10,7 @@ import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.ScenarioPreparationMetadata
 import com.project.speakmate.domain.repository.AuthRepository
 import com.project.speakmate.domain.repository.PracticeRepository
+import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.ui.practice.state.ScenarioPreparationLoadError
 import com.project.speakmate.ui.practice.state.ScenarioPreparationPresentation
 import com.project.speakmate.ui.practice.state.ScenarioPreparationUiState
@@ -30,6 +31,7 @@ import kotlinx.coroutines.launch
 class ScenarioPreparationViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val practiceRepository: PracticeRepository,
+    private val scenarioRepository: ScenarioRepository,
     private val authRepository: AuthRepository
 ) : ViewModel() {
     private data class ValidatedScenarioDetails(
@@ -67,7 +69,7 @@ class ScenarioPreparationViewModel @Inject constructor(
                         loadError = null
                     )
                 } else {
-                    ScenarioPreparationUiState(practiceId = practiceId)
+                    ScenarioPreparationUiState()
                 }
             }
             try {
@@ -92,7 +94,7 @@ class ScenarioPreparationViewModel @Inject constructor(
     fun prepareCall() {
         val state = _uiState.value
         val scenario = state.scenario ?: return
-        val uid = try { authRepository.requireCurrentUserId() } catch (_: IllegalStateException) { return }
+        val uid = authRepository.getCurrentUserId() ?: return
         if (uid != preparedUserId ||
             state.isStarting ||
             state.isReloading ||
@@ -128,7 +130,7 @@ class ScenarioPreparationViewModel @Inject constructor(
 
     fun consumeStartReady(): Boolean {
         val state = _uiState.value
-        val uid = try { authRepository.requireCurrentUserId() } catch (_: IllegalStateException) { return false }
+        val uid = authRepository.getCurrentUserId() ?: return false
         return uid == preparedUserId && state.isStartReady && _uiState.compareAndSet(state, state.copy(isStartReady = false))
     }
 
@@ -143,7 +145,10 @@ class ScenarioPreparationViewModel @Inject constructor(
         val practice = practiceRepository.getScenarioCatalog(requireServer = requireServer).getOrThrow()
             .firstOrNull { it.practiceId == practiceId }
             ?: throw NoSuchElementException()
-        val scenario = practiceRepository.getScenario(practice.scenarioId, requireServer = requireServer).getOrThrow()
+        val scenario =
+            checkNotNull(scenarioRepository.getScenario(practice.scenarioId, requireServer = requireServer)) {
+                "Scenario '${practice.scenarioId}' is missing or invalid."
+            }
         check(scenario.scenarioId == practice.scenarioId && scenario.name.isNotBlank() && scenario.promptTemplate.isNotBlank())
         val metadata = practiceRepository.getScenarioPreparationMetadata(scenario.scenarioId, requireServer = requireServer).getOrThrow()
         check(metadata.aiRole.isNotBlank())
@@ -159,7 +164,6 @@ class ScenarioPreparationViewModel @Inject constructor(
             it.copy(
                 presentation = ScenarioPreparationPresentation.SUCCESS,
                 loadError = null,
-                practiceId = practiceId,
                 scenarioId = details.scenario.scenarioId,
                 category = details.practice.category,
                 title = details.scenario.name,

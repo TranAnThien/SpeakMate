@@ -1,8 +1,9 @@
 package com.project.speakmate.ui.call.state
 
 import androidx.compose.runtime.Immutable
-import com.project.speakmate.domain.model.VocabularyItem
 import com.project.speakmate.domain.model.LearningExample
+import com.project.speakmate.domain.model.PronunciationState
+import com.project.speakmate.domain.model.VocabularyItem
 import com.project.speakmate.domain.rules.SavedVocabularyRules
 
 @Immutable
@@ -18,9 +19,7 @@ data class CallDictionaryUiState(
     val messageId: String = "",
     val selectionStart: Int = 0,
     val saveStatus: CallVocabularySaveStatus = CallVocabularySaveStatus.IDLE,
-    val isPronouncing: Boolean = false,
-    val hasPronunciationError: Boolean = false,
-    val isPronunciationLoading: Boolean = false
+    val pronunciation: PronunciationState = PronunciationState.IDLE
 ) {
     val canSave: Boolean
         get() = status == CallDictionaryStatus.SUCCESS && SavedVocabularyRules.hasValidFields(

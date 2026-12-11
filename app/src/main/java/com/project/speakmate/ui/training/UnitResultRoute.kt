@@ -20,6 +20,7 @@ import com.project.speakmate.ui.training.state.ResultOutcome
 import com.project.speakmate.ui.training.state.SaveStatusKind
 import com.project.speakmate.ui.training.state.SpeakingCriterionResultUi
 import com.project.speakmate.ui.training.state.UnitResultEvaluation
+import com.project.speakmate.ui.training.state.UnitResultNextStep
 import com.project.speakmate.ui.training.state.UnitResultPresentation
 import com.project.speakmate.ui.training.state.UnitResultUiState
 
@@ -30,8 +31,8 @@ fun UnitResultRoute(
     onReplayUnit: () -> Unit,
     onRetryUnit: () -> Unit,
     onReviewLesson: () -> Unit,
-    onOpenHistory: () -> Unit = onContinuePath,
     modifier: Modifier = Modifier,
+    onOpenHistory: () -> Unit = onContinuePath,
     viewModel: UnitResultViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -318,39 +319,13 @@ private fun mapToDetailState(
 
 @Composable
 private fun resolveFeedback(state: UnitResultUiState): String {
-    val explanation =
-        if (state.presentation == UnitResultPresentation.PROCESSING && state.scenarioDescription.isNotBlank()) {
-            state.scenarioDescription
-        } else stringResource(
-            when {
-                state.isSaving -> R.string.assessment_result_saving
-                state.isUnavailable -> R.string.unit_result_unavailable
-                state.isReplay && state.presentation == UnitResultPresentation.PROCESSING ->
-                    R.string.unit_result_replay_processing_explanation
-                state.presentation == UnitResultPresentation.PROCESSING -> R.string.unit_result_processing_explanation
-                state.presentation == UnitResultPresentation.INSUFFICIENT_EVIDENCE ->
-                    insufficientEvidenceDescriptionRes(
-                        reason = state.insufficientReason,
-                        fallbackRes = R.string.unit_result_insufficient_explanation,
-                        isSavedUnassessed = true
-                    )
-                state.presentation == UnitResultPresentation.FAIL_REQUIRED_ACTION ->
-                    R.string.unit_result_runtime_required_action
-                else -> R.string.unit_result_runtime_criteria
-            },
-            state.passedCriteriaCount
-        )
     val fallbackFeedback =
         stringResource(
             when (state.presentation) {
-                UnitResultPresentation.PASS ->
-                    if (!state.isSaved) R.string.assessment_graded_pending_feedback
-                    else R.string.unit_result_pass_feedback
-                UnitResultPresentation.INSUFFICIENT_EVIDENCE -> R.string.unit_result_insufficient_feedback
+                UnitResultPresentation.PASS -> R.string.unit_result_pass_feedback
                 else -> R.string.unit_result_partial_feedback
             }
         )
-    val saveFailed = practiceSaveFailureText(state.saveFailure)
     return when {
         state.saveFailed && !state.isSaving -> when (state.saveFailure) {
             PracticeSaveFailure.NETWORK, PracticeSaveFailure.UNKNOWN, null ->
@@ -363,9 +338,9 @@ private fun resolveFeedback(state: UnitResultUiState): String {
                         else -> R.string.unit_result_retry_save_description
                     }
                 )
-            else -> saveFailed
+            else -> practiceSaveFailureText(state.saveFailure)
         }
-        !state.isSaved && !state.isUnavailable && state.presentation != UnitResultPresentation.PROCESSING ->
+        !state.isSaved ->
             stringResource(
                 when {
                     state.isReplay && state.presentation == UnitResultPresentation.PASS ->
@@ -375,38 +350,49 @@ private fun resolveFeedback(state: UnitResultUiState): String {
                     else -> R.string.assessment_graded_pending_feedback
                 }
             )
-        state.isReplay && state.isSaved && state.presentation == UnitResultPresentation.PASS ->
-            if (state.currentGoalAssessmentTitle.isNotBlank()) {
-                stringResource(
-                    R.string.unit_result_replay_current_goal_assessment,
-                    state.currentGoalAssessmentTitle
+        state.presentation == UnitResultPresentation.INSUFFICIENT_EVIDENCE ->
+            stringResource(
+                insufficientEvidenceDescriptionRes(
+                    reason = state.insufficientReason,
+                    fallbackRes = R.string.unit_result_insufficient_explanation,
+                    isSavedUnassessed = true
                 )
-            } else if (state.currentUnitNumber > 0 && state.currentUnitTitle.isNotBlank()) {
-                stringResource(
-                    R.string.unit_result_replay_current_unit,
-                    state.currentUnitNumber,
-                    state.currentUnitTitle
-                )
-            } else stringResource(R.string.unit_result_replay_notice)
-        state.openedUnitNumber > 0 && state.openedUnitTitle.isNotBlank() &&
-            state.openedUnitGoalTitle.isNotBlank() -> stringResource(
-                R.string.unit_result_next_unit_opened,
-                state.passedCriteriaCount,
-                state.criteria.size,
-                state.openedUnitNumber,
-                state.openedUnitTitle,
-                state.openedUnitGoalTitle
             )
-        state.openedGoalAssessmentTitle.isNotBlank() && state.completedUnitCount > 0 -> stringResource(
-            R.string.unit_result_goal_units_completed,
-            state.completedUnitCount,
-            state.openedGoalAssessmentTitle
-        )
-        state.openedGoalAssessmentTitle.isNotBlank() -> stringResource(
-            R.string.unit_result_goal_assessment_opened,
-            state.openedGoalAssessmentTitle
-        )
-        state.isUnavailable || state.presentation == UnitResultPresentation.INSUFFICIENT_EVIDENCE -> explanation
-        else -> state.feedback.ifBlank { fallbackFeedback }
+        else -> {
+            val isReplayPass = state.isReplay && state.presentation == UnitResultPresentation.PASS
+            val defaultFeedback =
+                if (isReplayPass) stringResource(R.string.unit_result_replay_notice)
+                else state.feedback.ifBlank { fallbackFeedback }
+            when (val step = state.nextStep) {
+                is UnitResultNextStep.ReplayCurrentGoalAssessment ->
+                    if (isReplayPass && step.goalTitle.isNotBlank()) {
+                        stringResource(R.string.unit_result_replay_current_goal_assessment, step.goalTitle)
+                    } else defaultFeedback
+                is UnitResultNextStep.ReplayCurrentUnit ->
+                    if (isReplayPass && step.unitTitle.isNotBlank()) {
+                        stringResource(R.string.unit_result_replay_current_unit, step.unitNumber, step.unitTitle)
+                    } else defaultFeedback
+                is UnitResultNextStep.UnitOpened ->
+                    if (!isReplayPass && step.unitTitle.isNotBlank() && step.goalTitle.isNotBlank()) {
+                        stringResource(
+                            R.string.unit_result_next_unit_opened,
+                            state.passedCriteriaCount,
+                            state.criteria.size,
+                            step.unitNumber,
+                            step.unitTitle,
+                            step.goalTitle
+                        )
+                    } else defaultFeedback
+                is UnitResultNextStep.GoalAssessmentOpened ->
+                    if (!isReplayPass && step.goalTitle.isNotBlank()) {
+                        stringResource(
+                            R.string.unit_result_goal_units_completed,
+                            step.completedUnitCount,
+                            step.goalTitle
+                        )
+                    } else defaultFeedback
+                null -> defaultFeedback
+            }
+        }
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,19 +38,19 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.ui.call.state.CallDictionaryUiState
-import com.project.speakmate.ui.call.state.CallTranscriptMessageUiState
+import com.project.speakmate.ui.components.transcript.TranscriptMessageUiState
 import com.project.speakmate.ui.theme.DesignColor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @Composable
 fun CallTranscriptSheet(
-    messages: List<CallTranscriptMessageUiState>,
+    messages: List<TranscriptMessageUiState>,
     dictionary: CallDictionaryUiState?,
     listState: LazyListState,
     onClose: () -> Unit,
@@ -59,13 +60,18 @@ fun CallTranscriptSheet(
     onSaveDictionaryWord: () -> Unit,
     onRetryDictionary: () -> Unit,
     modifier: Modifier = Modifier,
-    initialDictionaryAnchorTop: Dp = 0.dp,
     onStopPronunciation: () -> Unit = {},
     hasReachedTranscriptLimit: Boolean = false,
     hintWord: String? = null,
     onShowWordHint: (String) -> Unit = {}
 ) {
     val visibleMessages = remember(messages) { messages.distinctBy { it.id } }
+    val latestMessages by rememberUpdatedState(visibleMessages)
+    val isAtBottom by remember(listState) { derivedStateOf { !listState.canScrollForward } }
+    var isFollowing by remember(listState) {
+        mutableStateOf(listState.layoutInfo.visibleItemsInfo.isEmpty() || !listState.canScrollForward)
+    }
+    var hasUnread by remember(listState) { mutableStateOf(false) }
     val dismissDistance = with(LocalDensity.current) { 96.dp.toPx() }
     val latestOnClose by rememberUpdatedState(onClose)
     var dragOffset by remember { mutableFloatStateOf(0f) }
@@ -79,9 +85,10 @@ fun CallTranscriptSheet(
         }
     }
     val dragState = rememberDraggableState { delta -> dragOffset = (dragOffset + delta).coerceAtLeast(0f) }
-    val swipeConnection = remember(settleDrag) {
+    val swipeConnection = remember(settleDrag, listState) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) isFollowing = false
                 if (available.y >= 0f || dragOffset <= 0f) return Offset.Zero
                 val consumed = maxOf(available.y, -dragOffset)
                 dragOffset += consumed
@@ -124,41 +131,47 @@ fun CallTranscriptSheet(
             var sheetPosition by remember { mutableStateOf(Offset.Zero) }
             var anchor by remember { mutableStateOf<Rect?>(null) }
             var popupHeight by remember { mutableIntStateOf(0) }
-            var isFollowing by remember(listState) { mutableStateOf(listState.layoutInfo.visibleItemsInfo.isEmpty() || !listState.canScrollForward) }
-            var isAutoScrolling by remember(listState) { mutableStateOf(false) }
-            var hasNewMessages by remember(listState) { mutableStateOf(false) }
-            var hasObservedInitialMessages by remember(listState) { mutableStateOf(false) }
+            val hasDictionary = dictionary != null
+            LaunchedEffect(isAtBottom, listState.isScrollInProgress, hasDictionary) {
+                if (hasDictionary) {
+                    isFollowing = false
+                } else if (isAtBottom) {
+                    hasUnread = false
+                    if (!listState.isScrollInProgress) isFollowing = true
+                }
+            }
             LaunchedEffect(listState) {
-                snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }.collect { (scrolling, canScroll) ->
-                    if (scrolling && !isAutoScrolling) isFollowing = !canScroll
-                    if (!canScroll && latestDictionary == null) { hasNewMessages = false; isFollowing = true }
+                var isInitial = true
+                snapshotFlow {
+                    val last = latestMessages.lastOrNull()
+                    Triple(last?.id, last?.text, last?.isPartial)
                 }
-            }
-            LaunchedEffect(dictionary != null) { if (dictionary != null) isFollowing = false }
-            val last = visibleMessages.lastOrNull()
-            LaunchedEffect(last?.id, last?.text, last?.isPartial) {
-                if (last != null) {
-                    if (isFollowing && dictionary == null && !listState.isScrollInProgress) {
-                        isAutoScrolling = true
-                        try {
-                            listState.scrollToItem(visibleMessages.lastIndex)
-                            listState.layoutInfo.visibleItemsInfo.lastOrNull()?.let { listState.scrollBy(it.size.toFloat()) }
-                        } finally { isAutoScrolling = false }
-                    } else if (hasObservedInitialMessages) {
-                        hasNewMessages = true
+                    .distinctUntilChanged()
+                    .collect { (id, _, _) ->
+                        val wasInitial = isInitial
+                        isInitial = false
+                        if (id == null) return@collect
+                        if (isFollowing && latestDictionary == null) {
+                            listState.scrollToItem(latestMessages.lastIndex)
+                            listState.layoutInfo.visibleItemsInfo.lastOrNull()?.let {
+                                listState.scrollBy(it.size.toFloat())
+                            }
+                        } else if (!wasInitial) {
+                            hasUnread = true
+                        }
                     }
-                }
-                hasObservedInitialMessages = true
             }
-            val goToLatest = remember(onCloseDictionary, visibleMessages, listState) {
+            val goToLatest = remember(onCloseDictionary, listState) {
                 {
                     onCloseDictionary()
                     isFollowing = true
-                    hasNewMessages = false
+                    hasUnread = false
                     scope.launch {
-                        if (visibleMessages.isNotEmpty()) {
-                            listState.animateScrollToItem(visibleMessages.lastIndex)
-                            listState.layoutInfo.visibleItemsInfo.lastOrNull()?.let { listState.scrollBy(it.size.toFloat()) }
+                        if (latestMessages.isNotEmpty()) {
+                            listState.animateScrollToItem(latestMessages.lastIndex)
+                            listState.layoutInfo.visibleItemsInfo.lastOrNull()?.let {
+                                listState.scrollBy(it.size.toFloat())
+                            }
                         }
                     }
                     Unit
@@ -180,7 +193,7 @@ fun CallTranscriptSheet(
                 messages = visibleMessages,
                 dictionary = dictionary,
                 listState = listState,
-                hasNewMessages = hasNewMessages && dictionary == null,
+                hasNewMessages = hasUnread && dictionary == null,
                 hasReachedTranscriptLimit = hasReachedTranscriptLimit,
                 hintWord = hintWord,
                 onClose = onClose,
@@ -196,12 +209,11 @@ fun CallTranscriptSheet(
                 val availableHeight = with(density) { maxHeight.roundToPx() }
                 val availableWidth = with(density) { maxWidth.roundToPx() }
                 val gap = with(density) { 8.dp.roundToPx() }
-                val initialY = with(density) { initialDictionaryAnchorTop.roundToPx() }
                 Box(Modifier.width(width).offset {
                     val bounds = anchor
                     val center = bounds?.center?.x?.minus(sheetPosition.x) ?: availableWidth / 2f
-                    val below = bounds?.bottom?.minus(sheetPosition.y)?.roundToInt()?.plus(gap) ?: initialY
-                    val above = bounds?.top?.minus(sheetPosition.y)?.roundToInt()?.minus(popupHeight + gap) ?: initialY
+                    val below = bounds?.bottom?.minus(sheetPosition.y)?.roundToInt()?.plus(gap) ?: 0
+                    val above = bounds?.top?.minus(sheetPosition.y)?.roundToInt()?.minus(popupHeight + gap) ?: 0
                     IntOffset((center - widthPx / 2f).roundToInt().coerceIn(0, (availableWidth - widthPx).coerceAtLeast(0)),
                         (if (below + popupHeight <= availableHeight) below else above).coerceIn(0, (availableHeight - popupHeight).coerceAtLeast(0)))
                 }) {
@@ -213,7 +225,7 @@ fun CallTranscriptSheet(
                         onRetry = onRetryDictionary,
                         modifier = Modifier.heightIn(max = sheetMaxHeight).onSizeChanged { popupHeight = it.height },
                         onStopPronunciation = onStopPronunciation,
-                        hasNewMessages = hasNewMessages,
+                        hasNewMessages = hasUnread,
                         onJumpToLatest = goToLatest
                     )
                 }

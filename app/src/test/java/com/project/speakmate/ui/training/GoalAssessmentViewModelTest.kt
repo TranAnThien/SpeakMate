@@ -6,6 +6,8 @@ import com.project.speakmate.domain.model.TrainingActivity
 import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
 import com.project.speakmate.test.FakeAuthRepository
+import com.project.speakmate.test.FakeScenarioRepository
+import com.project.speakmate.test.FakeTrainingRepository
 import com.project.speakmate.test.FakeUserRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.test.SavedStateHandleRule
@@ -28,7 +30,8 @@ class GoalAssessmentViewModelTest {
 
     @get:Rule val savedStateHandleRule = SavedStateHandleRule()
     private val store = ViewModelStore()
-    private val training = FakeGoalTrainingRepository()
+    private val training = FakeTrainingRepository(path = GoalAssessmentTestFixtures.path, imageResult = Result.success(""))
+    private val scenarios = FakeScenarioRepository(scenario = GoalAssessmentTestFixtures.scenario, copyRequestedId = true)
     private val auth = FakeAuthRepository()
     private val users = FakeUserRepository(GoalAssessmentTestFixtures.user())
 
@@ -43,7 +46,7 @@ class GoalAssessmentViewModelTest {
         val goal = training.path.goals[0]
         val activity = checkNotNull(state.activity)
         assertEquals(TrainingContentStatus.CONTENT, state.status)
-        assertEquals(listOf(goal.goalAssessment.scenarioId), training.requestedScenarioIds)
+        assertEquals(listOf(goal.goalAssessment.scenarioId), scenarios.requestedScenarioIds)
         assertEquals(goal.goalAssessment.requiredActions, activity.requiredActions)
         assertEquals(goal.canDoDescription, activity.communicativeGoal)
         assertEquals(training.path.targetLevel, activity.targetLevel)
@@ -65,14 +68,14 @@ class GoalAssessmentViewModelTest {
         val state = createViewModel().uiState.value
         assertTrue(state.isLocked)
         assertNull(state.activity)
-        assertTrue(training.requestedScenarioIds.isEmpty())
+        assertTrue(scenarios.requestedScenarioIds.isEmpty())
     }
 
     @Test
     fun laterGoalAssessmentRemainsLocked() = runTest {
         val state = createViewModel(GoalAssessmentTestFixtures.arguments(goalIndex = 1)).uiState.value
         assertTrue(state.isLocked)
-        assertTrue(training.requestedScenarioIds.isEmpty())
+        assertTrue(scenarios.requestedScenarioIds.isEmpty())
     }
 
     @Test
@@ -106,7 +109,7 @@ class GoalAssessmentViewModelTest {
         assertFalse(state.isLocked)
         assertFalse(state.isStartReady)
         assertNull(state.activity)
-        assertTrue(training.requestedScenarioIds.isEmpty())
+        assertTrue(scenarios.requestedScenarioIds.isEmpty())
     }
 
     @Test
@@ -206,6 +209,7 @@ class GoalAssessmentViewModelTest {
         GoalAssessmentViewModel(
             savedStateHandle = arguments,
             trainingRepository = training,
+            scenarioRepository = scenarios,
             authRepository = auth,
             userRepository = users
         )

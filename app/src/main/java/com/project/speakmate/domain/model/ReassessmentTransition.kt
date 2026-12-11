@@ -11,8 +11,7 @@ sealed interface ReassessmentTransition {
     data class Promoted(
         val newLevel: SpeakingLevel,
         val latestAssessmentCriteria: SpeakingCriteriaResult,
-        val lastAssessedAtMillis: Long,
-        val newProgress: TrainingProgress = TrainingProgress(0, 0, TrainingStage.UNIT)
+        val lastAssessedAtMillis: Long
     ) : ReassessmentTransition
 
     data class NotPromoted(val step: ReassessmentStep, val reason: AssessmentResult) : ReassessmentTransition

@@ -2,7 +2,6 @@ package com.project.speakmate.domain.rules
 
 import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.CallActivityContext
-import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallOutcome
 import com.project.speakmate.domain.model.CallState
 import com.project.speakmate.domain.model.CompletedPractice
@@ -10,14 +9,14 @@ import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.PracticeAttempt
 import com.project.speakmate.domain.model.PracticeCompletion
 import com.project.speakmate.domain.model.PracticeType
+import com.project.speakmate.domain.model.TrainingActivity
 import com.project.speakmate.domain.model.TranscriptMessage
+import com.project.speakmate.utils.AppConstant
 import com.project.speakmate.utils.extension.default
 import java.util.Date
 
 object PracticeCompletionRules {
-    const val AUDIO_RETENTION_MILLIS = 24 * 60 * 60 * 1_000L
-
-    private const val MESSAGE_ID_PREFIX = "message_"
+    const val MESSAGE_ID_PREFIX = "message_"
     private const val AUDIO_UNAVAILABLE_FEEDBACK = "Audio evidence is unavailable or expired."
     private const val UNASSESSED_FEEDBACK = "Session saved without an assessment."
     private const val TECHNICAL_FAILURE_FEEDBACK = "Assessment could not be completed because of a technical error."
@@ -29,7 +28,8 @@ object PracticeCompletionRules {
         reason == InsufficientEvidenceReason.EVALUATION_FAILED || reason == InsufficientEvidenceReason.EVALUATION_INVALID
 
     fun isEvidenceExpired(createdAtMillis: Long, nowMillis: Long): Boolean =
-        nowMillis < createdAtMillis || nowMillis.toULong() - createdAtMillis.toULong() >= AUDIO_RETENTION_MILLIS.toULong()
+        nowMillis < createdAtMillis ||
+            nowMillis.toULong() - createdAtMillis.toULong() >= AppConstant.ASSESSMENT_RETENTION_MILLIS.toULong()
 
     fun canComplete(practice: CompletedPractice): Boolean {
         val session = practice.session
@@ -39,6 +39,17 @@ object PracticeCompletionRules {
             session.failure == null && session.hasUserSpeech &&
             session.startedAtEpochMillis != null && session.endedAtEpochMillis != null
     }
+
+    fun getPracticeType(context: CallActivityContext): PracticeType =
+        when (context) {
+            is CallActivityContext.FreePractice -> PracticeType.FREE_PRACTICE
+            is CallActivityContext.Training ->
+                when (context.activityScenario.activity) {
+                    is TrainingActivity.UnitActivity -> PracticeType.TRAINING_UNIT
+                    is TrainingActivity.GoalAssessmentActivity -> PracticeType.GOAL_ASSESSMENT
+                }
+            is CallActivityContext.Assessment -> error(ASSESSMENT_NOT_HISTORY)
+        }
 
     fun getFinalTranscripts(transcript: List<TranscriptMessage>): List<TranscriptMessage> =
         transcript.filter { it.isFinal && it.content.isNotBlank() }.mapIndexed { index, message ->
@@ -69,19 +80,11 @@ object PracticeCompletionRules {
         }
         val evaluated = normalizedOutcome as? AssessmentOutcome.Evaluated
         val feedback = evaluated?.evaluation?.let {
-            listOf(it.range.feedback, it.accuracy.feedback, it.fluency.feedback, it.interaction.feedback, it.coherence.feedback)
-                .filter(String::isNotBlank).distinct().joinToString("\n").takeIf(String::isNotBlank)
+            it.overallFeedback.takeIf(String::isNotBlank)
+                ?: listOf(it.range.feedback, it.accuracy.feedback, it.fluency.feedback, it.interaction.feedback, it.coherence.feedback)
+                    .filter(String::isNotBlank).distinct().joinToString("\n").takeIf(String::isNotBlank)
         }
-        val type = when (practice.context) {
-            is CallActivityContext.FreePractice -> PracticeType.FREE_PRACTICE
-            is CallActivityContext.Training -> when (practice.context.activityType) {
-                CallActivityType.TRAINING_UNIT -> PracticeType.TRAINING_UNIT
-                CallActivityType.GOAL_ASSESSMENT -> PracticeType.GOAL_ASSESSMENT
-                CallActivityType.FREE_PRACTICE, CallActivityType.INITIAL_PLACEMENT,
-                CallActivityType.REASSESSMENT -> error(ASSESSMENT_NOT_HISTORY)
-            }
-            is CallActivityContext.Assessment -> error(ASSESSMENT_NOT_HISTORY)
-        }
+        val type = getPracticeType(practice.context)
         val attempt = PracticeAttempt(
             attemptId = attemptId,
             scenarioId = practice.context.scenario.scenarioId,

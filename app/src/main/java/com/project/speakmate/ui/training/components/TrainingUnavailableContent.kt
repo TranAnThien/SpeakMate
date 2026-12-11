@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,19 +27,17 @@ import com.project.speakmate.ui.components.lottie.MascotAnimation
 import com.project.speakmate.ui.components.state.SpeakMateLoadingIndicator
 import com.project.speakmate.ui.components.state.StatusContent
 import com.project.speakmate.ui.theme.DesignColor
-import com.project.speakmate.ui.theme.DesignTypography
 
 @Composable
 fun TrainingUnavailableContent(
     isLoading: Boolean,
     onRetry: () -> Unit,
-    errorMessage: String = "",
+    modifier: Modifier = Modifier,
     @StringRes loadingTitleRes: Int = R.string.training_loading_title,
     @StringRes loadingDescriptionRes: Int = R.string.training_loading_description,
     @StringRes errorTitleRes: Int = R.string.training_error_title,
     @StringRes errorDescriptionRes: Int = R.string.training_error_description,
-    @StringRes retryTextRes: Int = R.string.content_retry,
-    modifier: Modifier = Modifier
+    @StringRes retryTextRes: Int = R.string.content_retry
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val contentHeight = maxHeight
@@ -54,14 +51,8 @@ fun TrainingUnavailableContent(
         ) {
             StatusContent(
                 title = stringResource(if (isLoading) loadingTitleRes else errorTitleRes),
-                titleStyle = DesignTypography.Heading,
-                titleColor = DesignColor.Text,
                 titleTextAlign = TextAlign.Center,
-                description =
-                    if (isLoading) stringResource(loadingDescriptionRes)
-                    else errorMessage.ifBlank { stringResource(errorDescriptionRes) },
-                descriptionStyle = DesignTypography.Body,
-                descriptionColor = DesignColor.Muted,
+                description = stringResource(if (isLoading) loadingDescriptionRes else errorDescriptionRes),
                 descriptionTextAlign = TextAlign.Center,
                 descriptionModifier = Modifier.padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

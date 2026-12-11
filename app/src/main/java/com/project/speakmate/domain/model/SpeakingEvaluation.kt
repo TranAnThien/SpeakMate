@@ -6,5 +6,6 @@ data class SpeakingEvaluation(
     val fluency: CriterionJudgement,
     val interaction: CriterionJudgement,
     val coherence: CriterionJudgement,
-    val requiredActions: Map<String, RequiredActionJudgement>
+    val requiredActions: Map<String, RequiredActionJudgement>,
+    val overallFeedback: String = ""
 )

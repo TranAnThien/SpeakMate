@@ -76,7 +76,6 @@ constructor(
 
     override fun onCleared() {
         pronunciationRepository.release()
-        super.onCleared()
     }
 
     fun retry() {
@@ -214,15 +213,7 @@ constructor(
             viewModelScope.launch {
                 try {
                     authRepository.observeSignedInUserId().distinctUntilChanged().collectLatest { uid ->
-                        if (uid != observedUserId) {
-                            userRevision++
-                            deletingIdentities.clear()
-                            lastTrimmedSearchQuery = ""
-                            hadMatchInCurrentSearch = false
-                            pronunciationRepository.stop()
-                            observedUserId = uid
-                            _uiState.value = SavedVocabUiState(isLoading = uid != null)
-                        }
+                        if (uid != observedUserId) resetUser(uid = uid, isLoading = uid != null)
                         if (uid == null) {
                             _uiState.value = SavedVocabUiState(isLoading = false)
                             return@collectLatest
@@ -275,21 +266,23 @@ constructor(
                     if (uid != null && isCurrentUser(uid)) {
                         _uiState.update { it.copy(isLoading = false, hasLoadError = true) }
                     } else {
-                        observedUserId = null
-                        userRevision++
-                        deletingIdentities.clear()
-                        _uiState.value = SavedVocabUiState(isLoading = false, hasLoadError = true)
+                        resetUser(uid = null, isLoading = false, hasLoadError = true)
                     }
                 }
             }
     }
 
-    private fun isCurrentUser(uid: String): Boolean =
-        try {
-            observedUserId == uid && authRepository.requireCurrentUserId() == uid
-        } catch (_: IllegalStateException) {
-            false
-        }
+    private fun resetUser(uid: String?, isLoading: Boolean, hasLoadError: Boolean = false) {
+        userRevision++
+        deletingIdentities.clear()
+        lastTrimmedSearchQuery = ""
+        hadMatchInCurrentSearch = false
+        pronunciationRepository.stop()
+        observedUserId = uid
+        _uiState.value = SavedVocabUiState(isLoading = isLoading, hasLoadError = hasLoadError)
+    }
+
+    private fun isCurrentUser(uid: String): Boolean = observedUserId == uid && authRepository.getCurrentUserId() == uid
 
     private fun refresh(state: SavedVocabUiState): SavedVocabUiState {
         val excluded = deletingIdentities.toSet()

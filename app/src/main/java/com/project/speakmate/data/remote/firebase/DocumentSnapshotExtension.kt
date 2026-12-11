@@ -50,4 +50,4 @@ private fun Map<*, *>.toRequiredAction(label: String): RequiredAction = Required
 )
 
 private fun Map<*, *>.requiredText(field: String, label: String): String =
-    this[field] as? String ?: error("$label is missing '$field'.")
+    (this[field] as? String)?.takeIf(String::isNotBlank) ?: error("$label is missing '$field'.")

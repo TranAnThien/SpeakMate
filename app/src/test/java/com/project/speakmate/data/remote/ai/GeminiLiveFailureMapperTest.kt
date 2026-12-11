@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GeminiLiveFailureMapperTest {
-    private val mapper = GeminiLiveFailureMapper()
+    private val mapper = GeminiLiveFailureMapper
 
     @Test
     fun httpStatusMapsQuotaAccessAndMissingModel() {

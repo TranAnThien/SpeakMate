@@ -20,7 +20,7 @@ fun CallPausedContent(
     onEndCall: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    CallPermissionContent(
+    CallStatusLayout(
         screenTitle = screenTitle,
         title = stringResource(
             if (isResuming) R.string.call_resuming_title else R.string.call_paused_title

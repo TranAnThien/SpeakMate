@@ -5,9 +5,9 @@ import com.project.speakmate.domain.model.HistoryReadFailure
 import com.project.speakmate.domain.model.PracticeCompletionStatus
 import com.project.speakmate.domain.model.PracticeSaveFailure
 import com.project.speakmate.domain.model.PracticeType
-import com.project.speakmate.domain.rules.PracticeSaveRetryRules
 import com.project.speakmate.ui.components.assessment.AssessmentCriterionUiState
 import com.project.speakmate.ui.components.transcript.TranscriptMessageUiState
+import com.project.speakmate.utils.extension.canRetrySave
 
 @Immutable
 data class SessionDetailUiState(
@@ -38,5 +38,5 @@ data class SessionDetailUiState(
     val pendingNavigateBack: Boolean = false
 ) {
     val canRetrySave: Boolean
-        get() = saveFailure?.let(PracticeSaveRetryRules::canRetry) != false
+        get() = saveFailure.canRetrySave()
 }

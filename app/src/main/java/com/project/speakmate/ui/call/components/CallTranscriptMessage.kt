@@ -32,8 +32,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
+import com.project.speakmate.domain.rules.CallTranscriptRules
 import com.project.speakmate.ui.call.state.CallDictionaryUiState
-import com.project.speakmate.ui.call.state.CallTranscriptMessageUiState
+import com.project.speakmate.ui.components.transcript.TranscriptMessageUiState
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.theme.DesignTypography
 import com.project.speakmate.utils.AppConstant
@@ -44,7 +45,7 @@ import java.util.Locale
 
 @Composable
 fun CallTranscriptMessage(
-    message: CallTranscriptMessageUiState,
+    message: TranscriptMessageUiState,
     dictionary: CallDictionaryUiState?,
     onSelectWord: (String, Int, String, Rect) -> Unit,
     modifier: Modifier = Modifier,
@@ -131,30 +132,31 @@ fun CallTranscriptMessage(
                     textCoordinates = coordinates
                     val selection = dictionary
                     val layout = textLayout
-                    if (selection != null && selection.messageId == message.id && layout != null &&
-                        layout.layoutInput.text.text == message.text && selection.selectionStart in message.text.indices &&
-                        message.text.regionMatches(selection.selectionStart, selection.word, 0, selection.word.length)) {
-                        val bounds = layout.getBoundingBox(selection.selectionStart)
-                        val position = coordinates.localToWindow(Offset(bounds.left, bounds.top))
-                        onSelectionBoundsChanged(message.id, selection.selectionStart, Rect(position.x, position.y, position.x + bounds.width, position.y + bounds.height))
+                    if (layout != null &&
+                        selection != null &&
+                        isSelectionDrawable(layout = layout, text = message.text, selection = selection)) {
+                        onSelectionBoundsChanged(
+                            message.id,
+                            selection.selectionStart,
+                            wordBoundsInWindow(layout, coordinates, selection.selectionStart)
+                        )
                     }
                 }.drawBehind {
                     val layout = textLayout
                     val selection = dictionary
-                    if (layout != null && layout.layoutInput.text.text == message.text && selection != null && selection.messageId == message.id) {
-                        val start = selection.selectionStart.coerceIn(0, message.text.length)
-                        val length = selection.word.length.coerceAtMost(message.text.length - start)
-                        if (length > 0 && length == selection.word.length && message.text.regionMatches(start, selection.word, 0, length)) {
-                            val end = start + length
-                            val first = layout.getBoundingBox(start)
-                            val last = layout.getBoundingBox(end - 1)
-                            if (first.top == last.top) {
-                                val left = minOf(first.left, last.left)
-                                val right = maxOf(first.right, last.right)
-                                drawRoundRect(DesignColor.DictionarySelection, Offset(left - 2.dp.toPx(), first.top),
-                                    Size(right - left + 4.dp.toPx(), first.height), CornerRadius(12.dp.toPx()))
-                            } else drawPath(layout.getPathForRange(start, end), DesignColor.DictionarySelection)
-                        }
+                    if (layout != null &&
+                        selection != null &&
+                        isSelectionDrawable(layout = layout, text = message.text, selection = selection)) {
+                        val start = selection.selectionStart
+                        val end = start + selection.word.length
+                        val first = layout.getBoundingBox(start)
+                        val last = layout.getBoundingBox(end - 1)
+                        if (first.top == last.top) {
+                            val left = minOf(first.left, last.left)
+                            val right = maxOf(first.right, last.right)
+                            drawRoundRect(DesignColor.DictionarySelection, Offset(left - 2.dp.toPx(), first.top),
+                                Size(right - left + 4.dp.toPx(), first.height), CornerRadius(12.dp.toPx()))
+                        } else drawPath(layout.getPathForRange(start, end), DesignColor.DictionarySelection)
                     }
                 }
                     .semantics { customActions = wordActions }
@@ -200,8 +202,22 @@ fun CallTranscriptMessage(
     }
 }
 
+private fun isSelectionDrawable(
+    layout: TextLayoutResult,
+    text: String,
+    selection: CallDictionaryUiState
+): Boolean =
+    layout.layoutInput.text.text == text &&
+        CallTranscriptRules.isValidSelection(text, selection.selectionStart, selection.word)
+
+private fun wordBoundsInWindow(layout: TextLayoutResult, coordinates: LayoutCoordinates, start: Int): Rect {
+    val bounds = layout.getBoundingBox(start)
+    val position = coordinates.localToWindow(Offset(bounds.left, bounds.top))
+    return Rect(position.x, position.y, position.x + bounds.width, position.y + bounds.height)
+}
+
 private fun selectTranscriptWord(
-    message: CallTranscriptMessageUiState,
+    message: TranscriptMessageUiState,
     start: Int,
     word: String,
     layout: TextLayoutResult?,
@@ -209,11 +225,8 @@ private fun selectTranscriptWord(
     onSelectWord: (String, Int, String, Rect) -> Unit
 ): Boolean {
     if (layout == null || coordinates == null || !coordinates.isAttached ||
-        layout.layoutInput.text.text != message.text || start !in message.text.indices ||
-        word.none { it.isLetterOrDigit() } || word.length > message.text.length - start ||
-        !message.text.regionMatches(start, word, 0, word.length)) return false
-    val bounds = layout.getBoundingBox(start)
-    val position = coordinates.localToWindow(Offset(bounds.left, bounds.top))
-    onSelectWord(message.id, start, word, Rect(position.x, position.y, position.x + bounds.width, position.y + bounds.height))
+        layout.layoutInput.text.text != message.text || word.none { it.isLetterOrDigit() } ||
+        !CallTranscriptRules.isValidSelection(message.text, start, word)) return false
+    onSelectWord(message.id, start, word, wordBoundsInWindow(layout, coordinates, start))
     return true
 }

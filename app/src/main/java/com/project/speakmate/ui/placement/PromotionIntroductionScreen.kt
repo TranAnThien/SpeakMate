@@ -1,18 +1,20 @@
 package com.project.speakmate.ui.placement
 
-import androidx.compose.foundation.ScrollState
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
@@ -21,15 +23,12 @@ import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.button.SecondaryButton
 import com.project.speakmate.ui.components.card.SpeakMateCard
-import com.project.speakmate.ui.components.header.BackAppBar
 import com.project.speakmate.ui.components.text.BodyText
 import com.project.speakmate.ui.components.text.CaptionText
 import com.project.speakmate.ui.components.text.DetailText
-import com.project.speakmate.ui.components.text.HeadingText
 import com.project.speakmate.ui.components.text.TitleText
-import com.project.speakmate.ui.placement.components.PromotionStepsCard
+import com.project.speakmate.ui.placement.components.AssessmentIntroductionContent
 import com.project.speakmate.ui.placement.state.PromotionIntroductionUiState
-import com.project.speakmate.ui.placement.state.PromotionStepUiState
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.theme.DesignTypography
 
@@ -39,131 +38,104 @@ fun PromotionIntroductionScreen(
     onBack: () -> Unit,
     onStartAssessment: () -> Unit,
     onReturnToPath: () -> Unit,
-    modifier: Modifier = Modifier,
-    scrollState: ScrollState = rememberScrollState()
+    modifier: Modifier = Modifier
 ) {
-    Column(modifier.fillMaxSize().background(DesignColor.Background)) {
-        BackAppBar(stringResource(R.string.promotion_header), onBack)
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp)
-                .padding(top = 12.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            CaptionText(
-                text = if (state.currentLevel == SpeakingLevel.NOT_ASSESSED) {
-                    stringResource(R.string.promotion_generic_introduction_status)
-                } else stringResource(R.string.assessment_completed_path, state.currentLevel.name),
-                style = DesignTypography.Label
-            )
-            HeadingText(
-                text = if (state.currentLevel == SpeakingLevel.NOT_ASSESSED) {
-                    stringResource(R.string.promotion_check_eligibility_title)
-                } else {
+    AssessmentIntroductionContent(
+        appBarTitle = stringResource(R.string.promotion_header),
+        eyebrow = stringResource(R.string.assessment_completed_path, state.currentLevel.name),
+        title =
+            stringResource(
+                R.string.promotion_runtime_introduction_title,
+                state.currentLevel.name,
+                state.nextLevel.name
+            ),
+        overviewTitle = stringResource(R.string.assessment_each_call_heading),
+        overviewDescription =
+            stringResource(
+                R.string.promotion_runtime_introduction_description,
+                state.nextLevel.name
+            ),
+        onBack = onBack,
+        modifier = modifier,
+        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp),
+        contentSpacing = 12.dp,
+        footerBackground = DesignColor.Surface,
+        footerPadding = PaddingValues(16.dp),
+        detailCardContent = {
+            TitleText(text = stringResource(R.string.promotion_runtime_condition_title))
+            BodyText(
+                text =
                     stringResource(
-                        R.string.promotion_runtime_introduction_title,
+                        R.string.promotion_runtime_condition_description,
                         state.currentLevel.name,
                         state.nextLevel.name
-                    )
-                }
+                    ),
+                color = DesignColor.Muted
             )
-            SpeakMateCard(
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .border(width = 1.dp, color = DesignColor.Border, shape = RoundedCornerShape(16.dp)),
-                contentPadding = 16.dp,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TitleText(text = stringResource(R.string.assessment_each_call_heading))
-                BodyText(
-                    text = if (state.currentLevel == SpeakingLevel.NOT_ASSESSED) {
-                        stringResource(R.string.promotion_generic_introduction_description)
-                    } else {
-                        stringResource(
-                            R.string.promotion_runtime_introduction_description,
-                            state.currentLevel.name,
-                            state.nextLevel.name
-                        )
-                    },
-                    color = DesignColor.Muted
-                )
-            }
-            SpeakMateCard(
-                modifier = Modifier.fillMaxWidth(),
-                backgroundColor = DesignColor.SurfaceContainer,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TitleText(
-                    text = stringResource(R.string.promotion_runtime_condition_title)
-                )
-                BodyText(
-                    text = if (state.currentLevel == SpeakingLevel.NOT_ASSESSED) {
-                        stringResource(R.string.promotion_generic_condition_description)
-                    } else {
-                        stringResource(
-                            R.string.promotion_runtime_condition_description,
-                            state.currentLevel.name,
-                            state.nextLevel.name
-                        )
-                    },
-                    color = DesignColor.Muted
-                )
-                DetailText(text = stringResource(R.string.placement_result_disclaimer))
-            }
-            PromotionStepsCard(
-                steps =
-                    ReassessmentStep.entries.mapIndexed { index, step ->
-                        PromotionStepUiState(
-                            id = step.name,
-                            number = index + 1,
-                            text = if (state.currentLevel == SpeakingLevel.NOT_ASSESSED) {
-                                stringResource(
-                                    when (step) {
-                                        ReassessmentStep.CURRENT_CONFIRMATION ->
-                                            R.string.promotion_generic_current_confirmation
-                                        ReassessmentStep.NEXT_PROBE -> R.string.promotion_generic_next_probe
-                                        ReassessmentStep.NEXT_CONFIRMATION ->
-                                            R.string.promotion_generic_next_confirmation
-                                    }
-                                )
-                            } else {
-                                stringResource(
-                                    when (step) {
-                                        ReassessmentStep.CURRENT_CONFIRMATION ->
-                                            R.string.promotion_runtime_current_confirmation
-                                        ReassessmentStep.NEXT_PROBE -> R.string.promotion_runtime_next_probe
-                                        ReassessmentStep.NEXT_CONFIRMATION ->
-                                            R.string.promotion_runtime_next_confirmation
-                                    },
-                                    if (step == ReassessmentStep.CURRENT_CONFIRMATION) state.currentLevel.name
-                                    else state.nextLevel.name
-                                )
-                            },
-                            description = stringResource(
-                                when (step) {
-                                    ReassessmentStep.CURRENT_CONFIRMATION ->
-                                        R.string.promotion_current_confirmation_description
-                                    ReassessmentStep.NEXT_PROBE -> R.string.promotion_probe_step_description
-                                    ReassessmentStep.NEXT_CONFIRMATION ->
-                                        R.string.promotion_confirmation_step_description
-                                }
-                            )
-                        )
-                    }
-            )
-        }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(DesignColor.Surface)
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+            DetailText(text = stringResource(R.string.placement_result_disclaimer))
+        },
+        extraContent = {
+            PromotionStepsCard(currentLevel = state.currentLevel, nextLevel = state.nextLevel)
+        },
+        footerContent = {
             PrimaryButton(text = stringResource(R.string.placement_start), onClick = onStartAssessment)
             SecondaryButton(text = stringResource(R.string.goal_assessment_return_to_path), onClick = onReturnToPath)
         }
+    )
+}
+
+@Composable
+private fun PromotionStepsCard(
+    currentLevel: SpeakingLevel,
+    nextLevel: SpeakingLevel,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TitleText(text = stringResource(R.string.promotion_steps_heading))
+        ReassessmentStep.entries.forEachIndexed { index, step ->
+            val levelName = if (step.isNextLevel) nextLevel.name else currentLevel.name
+            SpeakMateCard(modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_training_flag),
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = DesignColor.Tertiary
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BodyText(text = stringResource(getPromotionStepTitleRes(step), levelName))
+                        DetailText(text = stringResource(getPromotionStepDescriptionRes(step)))
+                    }
+                    CaptionText(
+                        text = stringResource(R.string.promotion_step_caption, index + 1),
+                        style = DesignTypography.Badge,
+                        color = DesignColor.OnWarningContainer,
+                        modifier =
+                            Modifier.background(DesignColor.WarningContainer, RoundedCornerShape(12.dp))
+                                .padding(8.dp)
+                    )
+                }
+            }
+        }
     }
 }
+
+@StringRes
+private fun getPromotionStepTitleRes(step: ReassessmentStep): Int =
+    when (step) {
+        ReassessmentStep.CURRENT_CONFIRMATION -> R.string.promotion_runtime_current_confirmation
+        ReassessmentStep.NEXT_PROBE -> R.string.promotion_runtime_next_probe
+        ReassessmentStep.NEXT_CONFIRMATION -> R.string.promotion_runtime_next_confirmation
+    }
+
+@StringRes
+private fun getPromotionStepDescriptionRes(step: ReassessmentStep): Int =
+    when (step) {
+        ReassessmentStep.CURRENT_CONFIRMATION -> R.string.promotion_current_confirmation_description
+        ReassessmentStep.NEXT_PROBE -> R.string.promotion_probe_step_description
+        ReassessmentStep.NEXT_CONFIRMATION -> R.string.promotion_confirmation_step_description
+    }

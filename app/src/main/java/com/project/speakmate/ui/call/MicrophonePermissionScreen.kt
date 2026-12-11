@@ -4,9 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.project.speakmate.R
-import com.project.speakmate.ui.call.components.CallPermissionContent
 import com.project.speakmate.ui.call.components.CallPermissionTextButton
-import com.project.speakmate.ui.call.state.MicrophonePermissionPresentation
+import com.project.speakmate.ui.call.components.CallStatusLayout
 import com.project.speakmate.ui.call.state.MicrophonePermissionUiState
 import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.button.SecondaryButton
@@ -22,8 +21,8 @@ fun MicrophonePermissionScreen(
     modifier: Modifier = Modifier,
     title: String = ""
 ) {
-    val isRationale = state.presentation == MicrophonePermissionPresentation.RATIONALE
-    CallPermissionContent(
+    val isRationale = !state.isDenied
+    CallStatusLayout(
         screenTitle = title,
         title = stringResource(
             if (isRationale) R.string.call_permission_rationale_title else R.string.call_permission_denied_title

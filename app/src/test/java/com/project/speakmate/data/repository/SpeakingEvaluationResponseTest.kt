@@ -17,6 +17,7 @@ class SpeakingEvaluationResponseTest {
         assertEquals(AssessmentTestFixtures.USER_QUOTE, evaluation.range.userQuote)
         assertEquals(AssessmentTestFixtures.AUDIO_DURATION_MILLIS, evaluation.fluency.audioEndMillis)
         assertEquals(emptyMap<String, Any>(), evaluation.requiredActions)
+        assertEquals(SpeakingEvaluationTestFixtures.OVERALL_FEEDBACK, evaluation.overallFeedback)
     }
 
     @Test
@@ -99,11 +100,16 @@ class SpeakingEvaluationResponseTest {
     fun schemaRequiresAllFieldsAndOnlyConfiguredActions() {
         val schema = SpeakingEvaluationResponse.createSchema(listOf(AssessmentTestFixtures.REQUIRED_ACTION_ID))
         assertEquals(false, schema.getBoolean("additionalProperties"))
-        assertEquals(6, schema.getJSONArray("required").length())
+        assertEquals(7, schema.getJSONArray("required").length())
         val range = schema.getJSONObject("properties").getJSONObject("range")
         assertEquals(5, range.getJSONArray("required").length())
         val actions = schema.getJSONObject("properties").getJSONObject("requiredActions")
         assertEquals(listOf(AssessmentTestFixtures.REQUIRED_ACTION_ID), actions.getJSONObject("properties").keys().asSequence().toList())
+    }
+
+    @Test
+    fun nonStringOverallFeedbackIsRejected() {
+        assertRejected(SpeakingEvaluationTestFixtures.getEvaluationJson().put("overallFeedback", JSONObject.NULL))
     }
 
     private fun assertRejected(json: JSONObject) {

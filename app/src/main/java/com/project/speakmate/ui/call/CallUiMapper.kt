@@ -8,6 +8,7 @@ import com.project.speakmate.domain.model.PronunciationState
 import com.project.speakmate.ui.call.state.CallDictionaryUiState
 import com.project.speakmate.ui.call.state.CallDialog
 import com.project.speakmate.ui.call.state.CallPresentation
+import com.project.speakmate.ui.call.state.CallSessionUiState
 import com.project.speakmate.ui.call.state.CallUiState
 
 object CallUiMapper {
@@ -18,25 +19,29 @@ object CallUiMapper {
         (session.outcome != null || session.state == CallState.ENDED || session.state == CallState.FAILED) &&
             session.state != CallState.READY && session.state != CallState.CALLING
 
-    fun applySession(state: CallUiState, session: CallSessionState, isCallOpen: Boolean): CallUiState =
-        state.copy(
+    fun applySession(state: CallUiState, session: CallSessionState): CallUiState {
+        val isCallOpen = isCallOpen(session)
+        return state.copy(
             isTranscriptVisible = state.isTranscriptVisible && isCallOpen,
             dictionary = applyPronunciation(
                 currentDictionary = state.dictionary,
                 session = session,
                 isCallOpen = isCallOpen
             ),
-            presentation = if (state.hasCompletionError) CallPresentation.FAILED else getPresentation(session),
-            hasUserSpeech = session.hasUserSpeech,
-            hasInterimOnlySpeech = session.hasInterimOnlySpeech,
-            hasReachedTranscriptLimit = session.hasReachedTranscriptLimit,
-            isMuted = session.isMuted,
-            isResuming = session.isResuming,
-            hasCallStarted = session.startedAtMillis != null,
-            hasNetworkRecoveredWhilePaused = session.hasNetworkRecoveredWhilePaused,
-            hasMicrophoneRecoveryFailed = session.hasMicrophoneRecoveryFailed,
-            hasMicrophoneRecoveryExpired = session.hasMicrophoneRecoveryExpired,
-            failure = session.failure,
+            sessionPresentation = getPresentation(session),
+            session =
+                CallSessionUiState(
+                    hasUserSpeech = session.hasUserSpeech,
+                    hasInterimOnlySpeech = session.hasInterimOnlySpeech,
+                    hasReachedTranscriptLimit = session.hasReachedTranscriptLimit,
+                    isMuted = session.isMuted,
+                    isResuming = session.isResuming,
+                    hasCallStarted = session.startedAtMillis != null,
+                    hasNetworkRecoveredWhilePaused = session.hasNetworkRecoveredWhilePaused,
+                    hasMicrophoneRecoveryFailed = session.hasMicrophoneRecoveryFailed,
+                    hasMicrophoneRecoveryExpired = session.hasMicrophoneRecoveryExpired,
+                    failure = session.failure
+                ),
             activeDialog =
                 state.activeDialog.takeUnless { dialog ->
                     dialog == CallDialog.EndConfirmation &&
@@ -51,6 +56,7 @@ object CallUiMapper {
                 state.isFinishedSessionReady || (session.outcome != null && state.finishedSession == null),
             finishedSession = if (session.outcome != null) session else state.finishedSession
         )
+    }
 
     fun getPresentation(session: CallSessionState): CallPresentation =
         when (session.state) {
@@ -87,13 +93,6 @@ object CallUiMapper {
     ): CallDictionaryUiState? =
         currentDictionary.takeIf { isCallOpen }?.let { dictionary ->
             val isCurrent = dictionary.word == session.pronunciationText
-            dictionary.copy(
-                isPronouncing =
-                    isCurrent &&
-                        (session.pronunciation == PronunciationState.PLAYING ||
-                            session.pronunciation == PronunciationState.LOADING),
-                isPronunciationLoading = isCurrent && session.pronunciation == PronunciationState.LOADING,
-                hasPronunciationError = isCurrent && session.pronunciation == PronunciationState.FAILED
-            )
+            dictionary.copy(pronunciation = if (isCurrent) session.pronunciation else PronunciationState.IDLE)
         }
 }

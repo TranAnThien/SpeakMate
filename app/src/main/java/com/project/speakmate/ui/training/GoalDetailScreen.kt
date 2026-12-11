@@ -25,7 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,7 +49,8 @@ fun GoalDetailScreen(
     onReturnToPath: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    val maxSheetHeight = with(LocalDensity.current) { (windowHeight * 0.62f).toDp() }
     ModalBottomSheet(
         onDismissRequest = onBack,
         modifier = modifier,

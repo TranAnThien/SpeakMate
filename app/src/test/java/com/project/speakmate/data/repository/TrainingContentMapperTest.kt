@@ -111,4 +111,24 @@ class TrainingContentMapperTest {
             assertThrows(IllegalStateException::class.java) { mapper.toAssessment(TrainingContentTestFixtures.getDocument(valid + ("requiredActions" to actions))) }
         }
     }
+
+    @Test
+    fun nestedExamplesAndRequiredActionsRejectBlankText() {
+        val blankExampleDocument =
+            TrainingContentTestFixtures.getDocument(
+                TrainingContentTestFixtures.getVocabulary() +
+                    ("example" to mapOf("sentence" to "   ", "translate" to "Translation"))
+            )
+        assertThrows(IllegalStateException::class.java) { mapper.toVocabulary(blankExampleDocument, "vocabulary") }
+
+        val blankActionDocument =
+            TrainingContentTestFixtures.getDocument(
+                mapOf(
+                    "scenarioId" to "scenario",
+                    "title" to "Assessment",
+                    "requiredActions" to listOf(mapOf("requiredActionId" to "order", "description" to "   "))
+                )
+            )
+        assertThrows(IllegalStateException::class.java) { mapper.toAssessment(blankActionDocument) }
+    }
 }

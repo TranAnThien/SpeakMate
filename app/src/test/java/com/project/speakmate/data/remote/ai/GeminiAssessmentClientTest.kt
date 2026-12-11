@@ -1,6 +1,7 @@
 package com.project.speakmate.data.remote.ai
 
 import com.project.speakmate.domain.rules.AssessmentTestFixtures
+import com.project.speakmate.test.TestFixtures
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -19,9 +20,10 @@ import org.junit.After
 
 class GeminiAssessmentClientTest {
     companion object {
-        private const val TEST_KEY = "synthetic-key"
-        private const val MAX_REQUEST_BYTES = 20_000_000
+        private const val MAX_REQUEST_BYTES = 100_000_000
         private const val WAIT_SECONDS = 5L
+        private const val MAX_SINGLE_KEY_ATTEMPTS = 5
+        private val NO_RETRY_DELAYS_MILLIS = listOf(0L)
     }
 
     private val httpClients = mutableListOf<OkHttpClient>()
@@ -32,30 +34,31 @@ class GeminiAssessmentClientTest {
     }
 
     @Test
-    fun sendsApprovedModelInlineAudioSchemaAndNoStore() = runBlocking {
+    fun sendsFlashLiteModelInlineAudioSchemaAndNoStore() = runBlocking {
         val fake = FakeAssessmentInterceptor()
         val shared = createHttpClient(fake)
-        val client = GeminiAssessmentClient(shared, TEST_KEY)
+        val client = GeminiAssessmentClient(shared, TestFixtures.SYNTHETIC_API_KEY)
         client.evaluate(AssessmentTestFixtures.getEvidence(), byteArrayOf(0, 0))
         val request = checkNotNull(fake.lastRequest)
         val json = JSONObject(checkNotNull(fake.requestJson))
         assertEquals("/v1beta/interactions", request.url.encodedPath)
         assertEquals(null, request.url.query)
-        assertEquals(TEST_KEY, request.header("x-goog-api-key"))
-        assertEquals("gemini-3.8-flash", json.getString("model"))
+        assertEquals(TestFixtures.SYNTHETIC_API_KEY, request.header("x-goog-api-key"))
+        assertEquals("gemini-3.5-flash-lite", json.getString("model"))
         assertFalse(json.getBoolean("store"))
         assertEquals("audio/wav", json.getJSONArray("input").getJSONObject(1).getString("mime_type"))
         assertEquals("application/json", json.getJSONObject("response_format").getString("mime_type"))
         assertTrue(json.getJSONObject("response_format").has("schema"))
+        assertEquals("minimal", json.getJSONObject("generation_config").getString("thinking_level"))
         assertEquals(1, fake.calls.get())
         assertEquals(0, shared.callTimeoutMillis)
         assertTrue(shared.retryOnConnectionFailure)
-        assertEquals(TimeUnit.SECONDS.toNanos(120), fake.callTimeoutNanos)
+        assertEquals(TimeUnit.SECONDS.toNanos(300), fake.callTimeoutNanos)
     }
 
     @Test
-    fun temporaryHttpFailuresRetryOnlyOnce() = runBlocking {
-        listOf(429, 500, 503).forEach { code ->
+    fun temporaryHttpFailuresAreRetried() = runBlocking {
+        listOf(408, 429, 500, 503).forEach { code ->
             val fake = FakeAssessmentInterceptor().also { it.statusCodes = listOf(code, 200) }
             createClient(fake).evaluate(AssessmentTestFixtures.getEvidence(), byteArrayOf(0, 0))
             assertEquals(2, fake.calls.get())
@@ -63,10 +66,18 @@ class GeminiAssessmentClientTest {
     }
 
     @Test
-    fun connectionFailureRetriesOnlyOnce() = runBlocking {
-        val fake = FakeAssessmentInterceptor().also { it.connectionFailures = 1 }
+    fun connectionFailuresAreRetriedUntilSuccess() = runBlocking {
+        val fake = FakeAssessmentInterceptor().also { it.connectionFailures = 3 }
         createClient(fake).evaluate(AssessmentTestFixtures.getEvidence(), byteArrayOf(0, 0))
-        assertEquals(2, fake.calls.get())
+        assertEquals(4, fake.calls.get())
+    }
+
+    @Test
+    fun serverOverloadIsRetriedUntilSuccess() = runBlocking {
+        val fake = FakeAssessmentInterceptor().also { it.statusCodes = listOf(503, 503, 200) }
+        createClient(fake).evaluate(AssessmentTestFixtures.getEvidence(), byteArrayOf(0, 0))
+        assertEquals(3, fake.calls.get())
+        assertEquals("gemini-3.5-flash-lite", JSONObject(checkNotNull(fake.requestJson)).getString("model"))
     }
 
     @Test
@@ -81,12 +92,14 @@ class GeminiAssessmentClientTest {
     }
 
     @Test
-    fun repeatedTemporaryFailureStopsAtTwoCalls() {
-        val fake = FakeAssessmentInterceptor().also { it.statusCodes = listOf(429) }
-        assertThrows(IOException::class.java) {
-            runBlocking { createClient(fake).evaluate(AssessmentTestFixtures.getEvidence(), byteArrayOf(0, 0)) }
+    fun repeatedTemporaryFailureStopsAtMaxAttempts() {
+        listOf(429, 503).forEach { code ->
+            val fake = FakeAssessmentInterceptor().also { it.statusCodes = listOf(code) }
+            assertThrows(IOException::class.java) {
+                runBlocking { createClient(fake).evaluate(AssessmentTestFixtures.getEvidence(), byteArrayOf(0, 0)) }
+            }
+            assertEquals(MAX_SINGLE_KEY_ATTEMPTS, fake.calls.get())
         }
-        assertEquals(2, fake.calls.get())
     }
 
     @Test
@@ -103,10 +116,11 @@ class GeminiAssessmentClientTest {
     }
 
     @Test
-    fun oversizedRequestIsRejectedBeforeAnyCall() {
+    fun audioTooLargeForInlineRequestIsRejectedBeforeAnyCall() {
         val fake = FakeAssessmentInterceptor()
+        val oversizedAudio = ByteArray(MAX_REQUEST_BYTES / 4 * 3 + 1)
         assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { createClient(fake).evaluate(AssessmentTestFixtures.getEvidence(), ByteArray(MAX_REQUEST_BYTES + 1)) }
+            runBlocking { createClient(fake).evaluate(AssessmentTestFixtures.getEvidence(), oversizedAudio) }
         }
         assertEquals(0, fake.calls.get())
     }
@@ -132,7 +146,7 @@ class GeminiAssessmentClientTest {
     }
 
     @Test
-    fun rateLimitedModelIsSkippedOnSubsequentEvaluations() = runBlocking {
+    fun rateLimitedRequestIsRetriedOnSameModel() = runBlocking {
         val fake = FakeAssessmentInterceptor().also { it.statusCodes = listOf(429, 200) }
         val client = createClient(fake)
 
@@ -154,7 +168,7 @@ class GeminiAssessmentClientTest {
         client.evaluate(AssessmentTestFixtures.getEvidence(), byteArrayOf(0, 0))
         assertEquals(2, fake.calls.get())
         assertEquals("secondary-key", fake.lastRequest?.header("x-goog-api-key"))
-        assertEquals("gemini-3.8-flash", JSONObject(checkNotNull(fake.requestJson)).getString("model"))
+        assertEquals("gemini-3.5-flash-lite", JSONObject(checkNotNull(fake.requestJson)).getString("model"))
 
         val authFake = FakeAssessmentInterceptor().also { it.statusCodes = listOf(401, 200) }
         val authClient = GeminiAssessmentClient(createHttpClient(authFake), "expired-key,healthy-key")
@@ -164,8 +178,17 @@ class GeminiAssessmentClientTest {
     }
 
     private fun createClient(fake: FakeAssessmentInterceptor): GeminiAssessmentClient =
-        GeminiAssessmentClient(createHttpClient(fake), TEST_KEY)
+        GeminiAssessmentClient(
+            httpClient = createHttpClient(fake),
+            apiKey = TestFixtures.SYNTHETIC_API_KEY,
+            fallbackKeys = emptyList(),
+            retryDelaysMillis = NO_RETRY_DELAYS_MILLIS
+        )
 
     private fun createHttpClient(fake: FakeAssessmentInterceptor): OkHttpClient =
-        OkHttpClient.Builder().addInterceptor(fake).build().also { httpClients += it }
+        OkHttpClient.Builder()
+            .addInterceptor(fake)
+            .eventListener(fake.eventListener)
+            .build()
+            .also { httpClients += it }
 }

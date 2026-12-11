@@ -2,15 +2,14 @@ package com.project.speakmate.ui.training
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
-import com.project.speakmate.data.session.PracticeCompletionTestFixtures
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.PracticeCompletionState
-import com.project.speakmate.domain.model.PracticeSaveFailure
-import com.project.speakmate.domain.repository.UserRepository
 import com.project.speakmate.test.FakeAuthRepository
+import com.project.speakmate.test.FakeTrainingRepository
 import com.project.speakmate.test.FakeUserRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.test.SavedStateHandleRule
+import com.project.speakmate.ui.training.state.UnitResultNextStep
 import com.project.speakmate.ui.training.state.UnitResultPresentation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -30,10 +30,13 @@ class UnitResultMetadataViewModelTest {
 
     private val store = ViewModelStore()
     private val completion = FakePracticeCompletionRepository()
-    private val training = FakeUnitResultTrainingRepository()
+    private val training =
+        FakeTrainingRepository(
+            path = UnitResultTestFixtures.path,
+            imageResult = Result.failure(IllegalStateException())
+        )
     private val auth = FakeAuthRepository()
     private val users = FakeUserRepository(UnitResultTestFixtures.user())
-    private val scenario = PracticeCompletionTestFixtures.scenario
 
     @After
     fun clearViewModel() {
@@ -41,62 +44,25 @@ class UnitResultMetadataViewModelTest {
     }
 
     @Test
-    fun gradingImmediatelyUsesTheCallMetadataWithoutWaitingForProgress() = runTest {
+    fun gradingImmediatelyUsesReplayFlagWithoutWaitingForProgress() = runTest {
         val state = createViewModel().uiState.value
         assertEquals(UnitResultPresentation.PROCESSING, state.presentation)
-        assertEquals(scenario.name, state.title)
-        assertEquals(scenario.description, state.scenarioDescription)
         assertTrue(state.isReplay)
         assertFalse(state.isSaved)
         assertTrue(training.serverRequests.isEmpty())
     }
 
     @Test
-    fun routesWithoutMetadataKeepTheExistingGradingFallback() = runTest {
-        val state = createViewModel(arguments = UnitResultTestFixtures.arguments()).uiState.value
-        assertEquals(UnitResultPresentation.PROCESSING, state.presentation)
-        assertTrue(state.title.isEmpty())
-        assertTrue(state.scenarioDescription.isEmpty())
-        assertFalse(state.isUnavailable)
-    }
-
-    @Test
-    fun completionMetadataTakesPrecedenceOverNavigationMetadata() = runTest {
-        val graded = UnitResultTestFixtures.completion()
-        val arguments = UnitResultTestFixtures.arguments(
-            scenarioTitle = training.path.goals[0].title,
-            scenarioDescription = training.path.goals[0].canDoDescription
-        )
-        completion.state.value = PracticeCompletionState.Saving(graded)
-        val viewModel = createViewModel(arguments = arguments)
-        assertEquals(scenario.name, viewModel.uiState.value.title)
-        assertEquals(scenario.description, viewModel.uiState.value.scenarioDescription)
-        completion.state.value = PracticeCompletionState.SaveFailed(graded, reason = PracticeSaveFailure.NETWORK)
-        runCurrent()
-        assertEquals(scenario.name, viewModel.uiState.value.title)
-        assertEquals(scenario.description, viewModel.uiState.value.scenarioDescription)
-    }
-
-    @Test
-    fun missingCompletionMetadataFallsBackToTheCallMetadata() = runTest {
-        completion.state.value = PracticeCompletionState.Saved(
-            UnitResultTestFixtures.completion().copy(training = null)
-        )
-        val state = createViewModel().uiState.value
-        assertTrue(state.isSaved)
-        assertEquals(scenario.name, state.title)
-        assertEquals(scenario.description, state.scenarioDescription)
-        assertEquals(0, state.completedUnitCount)
-    }
-
-    @Test
-    fun retryGradingRestoresTheCallMetadataAndClearsThePreviousResult() = runTest {
+    fun retryGradingClearsThePreviousResult() = runTest {
         completion.state.value = PracticeCompletionState.Saved(UnitResultTestFixtures.completion())
-        val viewModel = createViewModel(arguments = UnitResultTestFixtures.arguments(
-            scenarioTitle = scenario.name,
-            scenarioDescription = scenario.description
-        ))
-        assertTrue(viewModel.uiState.value.completedUnitCount > 0)
+        val viewModel = createViewModel(arguments = UnitResultTestFixtures.arguments())
+        assertEquals(
+            UnitResultNextStep.GoalAssessmentOpened(
+                goalTitle = training.path.goals[0].title,
+                completedUnitCount = training.path.goals[0].units.size
+            ),
+            viewModel.uiState.value.nextStep
+        )
         completion.state.value = PracticeCompletionState.AwaitingGrading(
             reason = InsufficientEvidenceReason.EVALUATION_FAILED,
             expiresAtMillis = 0
@@ -106,60 +72,52 @@ class UnitResultMetadataViewModelTest {
         runCurrent()
         val state = viewModel.uiState.value
         assertEquals(UnitResultPresentation.PROCESSING, state.presentation)
-        assertEquals(scenario.name, state.title)
-        assertEquals(scenario.description, state.scenarioDescription)
         assertTrue(state.criteria.isEmpty())
-        assertEquals(0, state.completedUnitCount)
-        assertTrue(state.openedGoalAssessmentTitle.isEmpty())
+        assertNull(state.nextStep)
     }
 
     @Test
-    fun retryObservationRetainsTheGradingMetadata() = runTest {
+    fun retryObservationRetainsTheReplayFlag() = runTest {
         val viewModel = createViewModel()
         viewModel.retry()
         runCurrent()
-        assertEquals(scenario.name, viewModel.uiState.value.title)
-        assertEquals(scenario.description, viewModel.uiState.value.scenarioDescription)
         assertTrue(viewModel.uiState.value.isReplay)
     }
 
     @Test
-    fun signingOutClearsTheCallMetadataUntilTheUserSignsInAgain() = runTest {
+    fun signingOutMarksUnavailableUntilTheUserSignsInAgain() = runTest {
         val userId = auth.requireCurrentUserId()
         val viewModel = createViewModel()
         auth.signedInUserId.value = null
         runCurrent()
         assertTrue(viewModel.uiState.value.isUnavailable)
-        assertTrue(viewModel.uiState.value.title.isEmpty())
-        assertTrue(viewModel.uiState.value.scenarioDescription.isEmpty())
         auth.signedInUserId.value = userId
         runCurrent()
         assertFalse(viewModel.uiState.value.isUnavailable)
-        assertEquals(scenario.name, viewModel.uiState.value.title)
+        assertTrue(viewModel.uiState.value.isReplay)
     }
 
     @Test
     fun completedUnitCountWaitsForTheServerToConfirmTheOpenAssessment() = runTest {
         val profileGate = CompletableDeferred<Unit>()
-        val repository = object : UserRepository by users {
-            override suspend fun getUser(userId: String, requireServer: Boolean) =
-                profileGate.await().let { users.getUser(userId = userId, requireServer = requireServer) }
-        }
+        users.getUserGate = profileGate
         val graded = UnitResultTestFixtures.completion()
         completion.state.value = PracticeCompletionState.Saving(graded)
-        val viewModel = createViewModel(
-            arguments = UnitResultTestFixtures.arguments(),
-            userRepository = repository
-        )
-        assertEquals(0, viewModel.uiState.value.completedUnitCount)
+        val viewModel = createViewModel(arguments = UnitResultTestFixtures.arguments())
+        assertNull(viewModel.uiState.value.nextStep)
         completion.state.value = PracticeCompletionState.Saved(graded)
         runCurrent()
         assertTrue(viewModel.uiState.value.isSaved)
-        assertEquals(0, viewModel.uiState.value.completedUnitCount)
+        assertNull(viewModel.uiState.value.nextStep)
         profileGate.complete(Unit)
         runCurrent()
-        assertEquals(training.path.goals[0].units.size, viewModel.uiState.value.completedUnitCount)
-        assertEquals(training.path.goals[0].title, viewModel.uiState.value.openedGoalAssessmentTitle)
+        assertEquals(
+            UnitResultNextStep.GoalAssessmentOpened(
+                goalTitle = training.path.goals[0].title,
+                completedUnitCount = training.path.goals[0].units.size
+            ),
+            viewModel.uiState.value.nextStep
+        )
         assertEquals(0, users.saveCalls)
     }
 
@@ -167,23 +125,19 @@ class UnitResultMetadataViewModelTest {
     fun replayDoesNotClaimThatItCompletedTheGoalUnits() = runTest {
         completion.state.value = PracticeCompletionState.Saved(UnitResultTestFixtures.completion())
         val state = createViewModel().uiState.value
-        assertEquals(0, state.completedUnitCount)
-        assertTrue(state.openedGoalAssessmentTitle.isEmpty())
-        assertEquals(training.path.goals[0].title, state.currentGoalAssessmentTitle)
+        assertEquals(
+            UnitResultNextStep.ReplayCurrentGoalAssessment(training.path.goals[0].title),
+            state.nextStep
+        )
     }
 
     private fun createViewModel(
-        arguments: SavedStateHandle = UnitResultTestFixtures.arguments(
-            isReplay = true,
-            scenarioTitle = scenario.name,
-            scenarioDescription = scenario.description
-        ),
-        userRepository: UserRepository = users
+        arguments: SavedStateHandle = UnitResultTestFixtures.arguments(isReplay = true)
     ) = UnitResultViewModel(
         savedStateHandle = arguments,
         completionRepository = completion,
         trainingRepository = training,
         authRepository = auth,
-        userRepository = userRepository
+        userRepository = users
     ).also { store.put(UnitResultTestFixtures.VIEW_MODEL_KEY, it) }
 }

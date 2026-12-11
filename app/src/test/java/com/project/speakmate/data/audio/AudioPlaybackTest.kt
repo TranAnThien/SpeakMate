@@ -29,6 +29,7 @@ class AudioPlaybackTest {
         private const val BYTE_BUDGET = 576_000
         private const val POLL_MILLIS = 15L
         private const val STALL_MILLIS = 2_000L
+        private const val TOLERANCE = 0.0001f
     }
 
     @After
@@ -42,7 +43,7 @@ class AudioPlaybackTest {
         assertFalse(playback.enqueue(ByteArray(BYTE_BUDGET + 1)))
         assertTrue(playback.enqueue(ByteArray(BYTE_BUDGET)))
         assertFalse(playback.enqueue(byteArrayOf(0, 0)))
-        assertEquals(PlaybackProgress(0L, BYTE_BUDGET / 2L), playback.clear())
+        assertEquals(0f, playback.clear(), TOLERANCE)
         assertTrue(playback.enqueue(ByteArray(BYTE_BUDGET)))
         playback.close()
     }
@@ -52,19 +53,36 @@ class AudioPlaybackTest {
         val playback = AudioPlayback()
         repeat(QUEUE_CAPACITY) { assertTrue(playback.enqueue(byteArrayOf(0, 0))) }
         assertFalse(playback.enqueue(byteArrayOf(0, 0)))
-        assertEquals(PlaybackProgress(0L, QUEUE_CAPACITY.toLong()), playback.clear())
+        assertEquals(0f, playback.clear(), TOLERANCE)
         repeat(QUEUE_CAPACITY) { assertTrue(playback.enqueue(byteArrayOf(0, 0))) }
         playback.close()
     }
 
     @Test
-    fun turnProgressExcludesAudioEnqueuedBeforeTheCurrentTurn() {
-        val playback = AudioPlayback()
+    fun turnProgressExcludesAudioEnqueuedBeforeTheCurrentTurn() = runTest {
+        mockkStatic(SystemClock::class)
+        every { SystemClock.elapsedRealtime() } answers { testScheduler.currentTime }
+        val track = createTrack()
+        var head = 0
+        every { track.write(any<ByteArray>(), any(), any(), any()) } answers { thirdArg() }
+        every { track.playbackHeadPosition } answers { head }
+        val playback = createPlayback(track)
+        val job = backgroundScope.launch { playback.play(mockk<AudioAttributes>(), { true }, { 0f }) { _, _ -> } }
         playback.enqueue(byteArrayOf(0, 0, 0, 0))
+        runCurrent()
+        head = 2
+        advanceTimeBy(POLL_MILLIS)
+        runCurrent()
         playback.markTurn()
-        playback.enqueue(byteArrayOf(0, 0))
-        assertEquals(PlaybackProgress(0L, 1L), playback.clear())
-        assertEquals(PlaybackProgress(0L, 0L), playback.clear())
+        playback.enqueue(byteArrayOf(0, 0, 0, 0))
+        advanceTimeBy(POLL_MILLIS)
+        runCurrent()
+        head = 3
+        advanceTimeBy(POLL_MILLIS)
+        runCurrent()
+        assertEquals(0.5f, playback.clear(), TOLERANCE)
+        assertEquals(0f, playback.clear(), TOLERANCE)
+        job.cancelAndJoin()
         playback.close()
     }
 
@@ -74,7 +92,7 @@ class AudioPlaybackTest {
         playback.enqueue(byteArrayOf(0, 0))
         playback.setPaused(true)
         playback.setPaused(false)
-        assertEquals(PlaybackProgress(0L, 1L), playback.clear())
+        assertEquals(0f, playback.clear(), TOLERANCE)
         playback.close()
     }
 
@@ -117,7 +135,7 @@ class AudioPlaybackTest {
         playback.enqueue(byteArrayOf(0, 0))
         val job = backgroundScope.launch { playback.play(mockk<AudioAttributes>(), { true }, { 0f }) { _, _ -> } }
         runCurrent()
-        assertEquals(PlaybackProgress(0L, 1L), playback.clear())
+        assertEquals(0f, playback.clear(), TOLERANCE)
         advanceTimeBy(POLL_MILLIS)
         runCurrent()
         verify(exactly = 1) { track.write(any<ByteArray>(), any(), any(), any()) }

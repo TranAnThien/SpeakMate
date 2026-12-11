@@ -90,13 +90,13 @@ class AssessmentAudioRecorderTest {
     fun capsEvidenceAtFiveMinutes() {
         val file = File(folder.root, "limit.wav")
         val recorder = AssessmentAudioRecorder(file)
-        val seconds = AssessmentAudioRecorder.MAX_ASSESSMENT_AUDIO_MILLIS / MILLIS_PER_SECOND
+        val seconds = AppConstant.MAX_ASSESSMENT_AUDIO_MILLIS / MILLIS_PER_SECOND
         repeat(seconds.toInt()) { assertTrue(recorder.append(ByteArray(BYTES_PER_SECOND))) }
         assertTrue(recorder.isAtLimit)
         assertFalse(recorder.canAppend(byteArrayOf(0, 0)))
         assertFalse(recorder.append(byteArrayOf(0, 0)))
         recorder.close()
-        assertEquals(AssessmentAudioRecorder.MAX_ASSESSMENT_AUDIO_MILLIS, recorder.durationMillis)
+        assertEquals(AppConstant.MAX_ASSESSMENT_AUDIO_MILLIS, recorder.durationMillis)
         assertEquals(HEADER_BYTES + seconds * BYTES_PER_SECOND, file.length())
     }
 
@@ -199,7 +199,7 @@ class AssessmentAudioRecorderTest {
     @Test
     fun audioLargerThanTheRecordingLimitIsRejectedBeforeReading() {
         val file = File(folder.root, "oversized.wav")
-        val maximumBytes = AssessmentAudioRecorder.MAX_ASSESSMENT_AUDIO_MILLIS * BYTES_PER_SECOND / MILLIS_PER_SECOND + HEADER_BYTES
+        val maximumBytes = AppConstant.MAX_ASSESSMENT_AUDIO_MILLIS * BYTES_PER_SECOND / MILLIS_PER_SECOND + HEADER_BYTES
         RandomAccessFile(file, READ_WRITE_MODE).use { it.setLength(maximumBytes + AppConstant.PCM16_BYTES_PER_SAMPLE) }
 
         assertNull(AssessmentAudioRecorder.getAudioBytes(file))

@@ -29,7 +29,6 @@ fun StatusContent(
     descriptionColor: Color = DesignColor.Muted,
     titleTextAlign: TextAlign = TextAlign.Unspecified,
     descriptionTextAlign: TextAlign = TextAlign.Unspecified,
-    titleModifier: Modifier = Modifier,
     descriptionModifier: Modifier = Modifier,
     titleContent: @Composable ColumnScope.() -> Unit = {}
 ) {
@@ -38,7 +37,6 @@ fun StatusContent(
         if (title.isNotEmpty()) {
             HeadingText(
                 text = title,
-                modifier = titleModifier,
                 style = titleStyle,
                 color = titleColor,
                 textAlign = titleTextAlign

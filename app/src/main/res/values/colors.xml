@@ -4,7 +4,5 @@
     <color name="design_text">#18263D</color>
     <color name="design_error">#B91C1C</color>
     <color name="design_success">#15803D</color>
-    <color name="design_alert">#EF4444</color>
     <color name="design_muted">#5A6779</color>
-    <color name="design_placeholder">#7A8698</color>
 </resources>

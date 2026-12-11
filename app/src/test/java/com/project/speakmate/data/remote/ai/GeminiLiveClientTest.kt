@@ -1,7 +1,7 @@
 package com.project.speakmate.data.remote.ai
 
 import com.project.speakmate.domain.model.CallFailure
-import com.project.speakmate.domain.model.Scenario
+import com.project.speakmate.test.TestFixtures
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -22,7 +22,6 @@ import org.junit.Test
 
 class GeminiLiveClientTest {
     companion object {
-        private const val SYNTHETIC_KEY = "synthetic-key"
         private const val BACKLOG_LIMIT_BYTES = 16_384L
         private const val FRAME_LIMIT_BYTES = 524_288
     }
@@ -34,8 +33,8 @@ class GeminiLiveClientTest {
     private val sent = mutableListOf<String>()
     private val failures = mutableListOf<CallFailure>()
     private val events = mutableListOf<GeminiLiveEvent>()
-    private val scenario = Scenario("scenario", "Cafe", "Order a drink", "Act as a barista")
-    private val client = GeminiLiveClient(httpClient, SYNTHETIC_KEY, events::add, failures::add)
+    private val systemPrompt = "Act as a barista"
+    private val client = GeminiLiveClient(httpClient, TestFixtures.SYNTHETIC_API_KEY, events::add, failures::add)
 
     init {
         every { httpClient.newWebSocket(capture(request), capture(listener)) } returns socket
@@ -46,7 +45,7 @@ class GeminiLiveClientTest {
     @Test
     fun opensSocketWithSetupAndEncodedCredentialWithoutNetworkAccess() {
         open()
-        assertEquals(SYNTHETIC_KEY, request.captured.url.queryParameter("key"))
+        assertEquals(TestFixtures.SYNTHETIC_API_KEY, request.captured.url.queryParameter("key"))
         assertEquals(1, sent.size)
         assertTrue(JSONObject(sent.single()).has("setup"))
         assertNull(client.getConnectionFailure())
@@ -54,7 +53,7 @@ class GeminiLiveClientTest {
 
     @Test
     fun blankConfigurationNeverCreatesSocket() {
-        GeminiLiveClient(httpClient, "", events::add, failures::add).connect(scenario)
+        GeminiLiveClient(httpClient, "", events::add, failures::add).connect(systemPrompt)
         assertEquals(listOf(CallFailure.CONFIGURATION), failures)
         verify(exactly = 0) { httpClient.newWebSocket(any(), any()) }
     }
@@ -146,9 +145,9 @@ class GeminiLiveClientTest {
 
     @Test
     fun setupFrameSucceedsEvenWhenLargerThanBacklogLimit() {
-        val longPromptScenario = scenario.copy(promptTemplate = "a".repeat(BACKLOG_LIMIT_BYTES.toInt() + 1_024))
+        val longPrompt = "a".repeat(BACKLOG_LIMIT_BYTES.toInt() + 1_024)
         every { socket.queueSize() } returns BACKLOG_LIMIT_BYTES
-        client.connect(longPromptScenario)
+        client.connect(longPrompt)
         listener.captured.onOpen(socket, mockk<Response>())
 
         assertEquals(1, sent.size)
@@ -198,8 +197,8 @@ class GeminiLiveClientTest {
         listOf("{", " ".repeat(FRAME_LIMIT_BYTES + 1)).forEach { frame ->
             val received = mutableListOf<GeminiLiveEvent>()
             val failed = mutableListOf<CallFailure>()
-            val current = GeminiLiveClient(httpClient, SYNTHETIC_KEY, received::add, failed::add)
-            current.connect(scenario)
+            val current = GeminiLiveClient(httpClient, TestFixtures.SYNTHETIC_API_KEY, received::add, failed::add)
+            current.connect(systemPrompt)
             listener.captured.onOpen(socket, mockk<Response>())
             listener.captured.onMessage(socket, frame)
             assertEquals(listOf(CallFailure.PROTOCOL), failed)
@@ -217,7 +216,7 @@ class GeminiLiveClientTest {
     }
 
     private fun open() {
-        client.connect(scenario)
+        client.connect(systemPrompt)
         listener.captured.onOpen(socket, mockk<Response>())
     }
 }

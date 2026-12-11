@@ -21,6 +21,4 @@ sealed interface GeminiLiveEvent {
     data class Interrupted(val playbackGeneration: Long?) : GeminiLiveEvent
 
     data class ResumptionUpdate(val handle: String, val isResumable: Boolean) : GeminiLiveEvent
-
-    data object GoAway : GeminiLiveEvent
 }

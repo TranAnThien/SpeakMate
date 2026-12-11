@@ -9,6 +9,8 @@ interface AuthRepository {
 
     fun observeSignedInUserId(): Flow<String?>
 
+    fun getCurrentUserId(): String?
+
     fun requireCurrentUserId(): String
 
     fun isNetworkAvailable(): Boolean

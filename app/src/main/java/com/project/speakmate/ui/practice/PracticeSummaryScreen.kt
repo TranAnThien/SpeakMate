@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
 import com.project.speakmate.domain.model.SenderType
 import com.project.speakmate.ui.components.button.SecondaryButton
+import com.project.speakmate.ui.components.card.HighlightTextCard
 import com.project.speakmate.ui.components.card.SpeakMateCard
 import com.project.speakmate.ui.components.header.BackAppBar
 import com.project.speakmate.ui.components.text.BodyText
@@ -28,7 +30,7 @@ import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.components.text.TitleText
 import com.project.speakmate.ui.practice.components.PracticeSummaryFooter
 import com.project.speakmate.ui.practice.components.PracticeSummaryStatus
-import com.project.speakmate.ui.practice.components.PracticeTextCard
+import com.project.speakmate.ui.practice.components.parseMarkdownBold
 import com.project.speakmate.ui.practice.state.PracticeSummaryPresentation
 import com.project.speakmate.ui.practice.state.PracticeSummaryUiState
 import com.project.speakmate.ui.theme.DesignColor
@@ -41,10 +43,10 @@ fun PracticeSummaryScreen(
     onViewTranscript: () -> Unit,
     onGoHome: () -> Unit,
     onOpenHistory: () -> Unit,
-    modifier: Modifier = Modifier,
-    onRetrySave: () -> Unit = {},
-    onCloseTranscript: () -> Unit = {},
-    onRetry: () -> Unit = {}
+    onRetrySave: () -> Unit,
+    onCloseTranscript: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val isSaved = state.presentation == PracticeSummaryPresentation.SAVED
     Column(
@@ -127,14 +129,16 @@ fun PracticeSummaryScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(items = state.messages, key = { it.id }, contentType = { it.sender }) { message ->
-                    PracticeTextCard(
+                    val formattedText = remember(message.text) { message.text.parseMarkdownBold() }
+                    HighlightTextCard(
                         title =
                             stringResource(
                                 if (message.sender == SenderType.USER) R.string.call_transcript_user
                                 else R.string.call_transcript_ai
                             ),
-                        text = message.text,
-                        isHighlighted = true
+                        text = formattedText,
+                        backgroundColor = DesignColor.SecondaryButton,
+                        textColor = DesignColor.Primary
                     )
                 }
             }

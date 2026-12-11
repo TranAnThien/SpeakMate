@@ -9,7 +9,7 @@ import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
 import com.project.speakmate.domain.model.User
 import com.project.speakmate.domain.rules.PracticeCompletionRules
-import com.project.speakmate.domain.rules.TrainingProgressTestFixtures
+import com.project.speakmate.test.TrainingTestFixtures
 
 object GoalAssessmentTestFixtures {
     private const val GOAL_ID_ARGUMENT = "goalId"
@@ -19,7 +19,7 @@ object GoalAssessmentTestFixtures {
     const val VIEW_MODEL_KEY = "goal-assessment"
     val scenario = PracticeCompletionTestFixtures.scenario
     val path =
-        TrainingProgressTestFixtures.getPath(listOf(1, 1)).let { original ->
+        TrainingTestFixtures.getProgressPath(listOf(1, 1)).let { original ->
             original.copy(
                 targetLevel = PracticeCompletionTestFixtures.training.targetLevel,
                 goals =

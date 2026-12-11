@@ -2,13 +2,13 @@ package com.project.speakmate.data.session
 
 import com.project.speakmate.domain.model.SenderType
 import com.project.speakmate.domain.model.TranscriptMessage
+import com.project.speakmate.domain.rules.PracticeCompletionRules
 import kotlin.math.roundToInt
 
 class LiveTranscriptAssembler {
     companion object {
         private const val MAX_MESSAGES = 200
         private const val MAX_CONTENT_LENGTH = 2_000
-        private const val MESSAGE_ID_PREFIX = "message_"
         private val WHITESPACE = Regex("\\s+")
     }
 
@@ -57,19 +57,20 @@ class LiveTranscriptAssembler {
         if (isFinished) closeAiTurn()
     }
 
-    fun completeAiTurn() {
-        closeAiTurn()
+    fun closeAiTurn() {
+        openAi?.let(::close)
+        openAi = null
     }
 
-    fun interruptAiTurn(playedRatio: Float? = null) {
+    fun interruptAiTurn(playedRatio: Float) {
         isAiOutputSuppressed = true
         val entry = openAi ?: return
         entry.isInterrupted = true
-        if (playedRatio != null) keepPlayedText(entry, playedRatio)
+        keepPlayedText(entry, playedRatio)
         closeAiTurn()
     }
 
-    fun interruptOpenTurns(playedRatio: Float? = null) {
+    fun interruptOpenTurns(playedRatio: Float) {
         interruptAiTurn(playedRatio)
         closeUserTurn()
     }
@@ -101,7 +102,7 @@ class LiveTranscriptAssembler {
             hasReachedTranscriptLimit = true
             return null
         }
-        val entry = Entry(MESSAGE_ID_PREFIX + nextMessageId++, senderType)
+        val entry = Entry(PracticeCompletionRules.MESSAGE_ID_PREFIX + nextMessageId++, senderType)
         entries.add(index.coerceIn(0, entries.size), entry)
         if (senderType == SenderType.USER) openUser = entry else openAi = entry
         return entry
@@ -131,11 +132,6 @@ class LiveTranscriptAssembler {
     private fun closeUserTurn() {
         openUser?.let(::close)
         openUser = null
-    }
-
-    private fun closeAiTurn() {
-        openAi?.let(::close)
-        openAi = null
     }
 
     private fun close(entry: Entry) {

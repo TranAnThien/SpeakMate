@@ -45,6 +45,7 @@ fun PracticeSummaryFooter(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         when (presentation) {
+            PracticeSummaryPresentation.RESTORING -> Unit
             PracticeSummaryPresentation.FINALIZING -> {
                 PrimaryButton(text = stringResource(R.string.practice_summary_done), onClick = onGoHome)
             }
@@ -113,7 +114,6 @@ fun PracticeSummaryFooter(
                     )
                 }
             }
-            PracticeSummaryPresentation.RESTORING -> Unit
         }
     }
 }

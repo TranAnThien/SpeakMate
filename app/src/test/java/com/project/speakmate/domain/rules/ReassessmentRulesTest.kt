@@ -18,6 +18,7 @@ import com.project.speakmate.domain.model.SpeakingLevel.NOT_ASSESSED
 import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
 import com.project.speakmate.domain.rules.ReassessmentTestFixtures.ASSESSED_AT_MILLIS
+import com.project.speakmate.utils.AppConstant
 import kotlin.random.Random
 import java.util.Date
 import org.junit.Assert.assertEquals
@@ -32,13 +33,29 @@ class ReassessmentRulesTest {
     fun evidenceExpiryKeepsTheExistingRetentionArithmetic() {
         val startedAtMillis = ASSESSED_AT_MILLIS
         assertEquals(
-            startedAtMillis + PracticeCompletionRules.AUDIO_RETENTION_MILLIS,
+            startedAtMillis + AppConstant.ASSESSMENT_RETENTION_MILLIS,
             ReassessmentRules.getEvidenceExpiryMillis(startedAtMillis)
         )
         assertEquals(
-            PracticeCompletionRules.AUDIO_RETENTION_MILLIS,
+            AppConstant.ASSESSMENT_RETENTION_MILLIS,
             ReassessmentRules.getEvidenceExpiryMillis(0L)
         )
+    }
+
+    @Test
+    fun expiryAndResultDelayMatchRetentionWindowAndClockRollback() {
+        val startedAt = ASSESSED_AT_MILLIS
+        val expiry = startedAt + AppConstant.ASSESSMENT_RETENTION_MILLIS
+        assertTrue(ReassessmentRules.isExpired(startedAt, startedAt - 1L))
+        assertFalse(ReassessmentRules.isExpired(startedAt, startedAt))
+        assertFalse(ReassessmentRules.isExpired(startedAt, expiry - 1L))
+        assertTrue(ReassessmentRules.isExpired(startedAt, expiry))
+        assertTrue(ReassessmentRules.isExpired(startedAt, expiry + 1L))
+        assertEquals(0L, ReassessmentRules.getResultDelayMillis(startedAt, startedAt - 1L))
+        assertEquals(AppConstant.ASSESSMENT_RETENTION_MILLIS, ReassessmentRules.getResultDelayMillis(startedAt, startedAt))
+        assertEquals(1L, ReassessmentRules.getResultDelayMillis(startedAt, expiry - 1L))
+        assertEquals(0L, ReassessmentRules.getResultDelayMillis(startedAt, expiry))
+        assertEquals(0L, ReassessmentRules.getResultDelayMillis(startedAt, expiry + 1L))
     }
 
     @Test
@@ -90,7 +107,7 @@ class ReassessmentRulesTest {
     @Test
     fun startsCurrentLevelConfirmationForEachEligibleCompletedPath() {
         for (level in listOf(A1, A2, B1)) {
-            assertTrue(rules.canStart(ReassessmentTestFixtures.getUser(level)))
+            assertTrue(ReassessmentTestFixtures.getUser(level).canStartReassessment())
             val state = start(level)
             assertEquals(ReassessmentStep.CURRENT_CONFIRMATION, state.step)
             assertEquals(level, state.currentLevel)
@@ -102,7 +119,7 @@ class ReassessmentRulesTest {
     @Test
     fun rejectsUnassessedAndIncompletePaths() {
         val unassessed = ReassessmentTestFixtures.getUser(NOT_ASSESSED)
-        assertFalse(rules.canStart(unassessed))
+        assertFalse(unassessed.canStartReassessment())
         assertEquals(
             ReassessmentTransition.NotEligible(EligibilityReason.LEVEL_NOT_ASSESSED),
             rules.start(unassessed, tasks, random)
@@ -114,7 +131,7 @@ class ReassessmentRulesTest {
         )
         for (progress in incompleteProgress) {
             val user = ReassessmentTestFixtures.getUser(A2, progress)
-            assertFalse(rules.canStart(user))
+            assertFalse(user.canStartReassessment())
             assertEquals(
                 ReassessmentTransition.NotEligible(EligibilityReason.PATH_NOT_COMPLETED),
                 rules.start(user, tasks, random)
@@ -125,7 +142,7 @@ class ReassessmentRulesTest {
     @Test
     fun rejectsB2EvenAfterPathCompletion() {
         val user = ReassessmentTestFixtures.getUser(B2)
-        assertFalse(rules.canStart(user))
+        assertFalse(user.canStartReassessment())
         assertEquals(
             ReassessmentTransition.NotEligible(EligibilityReason.HIGHEST_LEVEL),
             rules.start(user, tasks, random)
@@ -150,9 +167,7 @@ class ReassessmentRulesTest {
             assertEquals(pass.criteria, confirmation.nextProbe?.criteria)
             assertEquals(setOf(probe.currentConfirmation?.scenarioId, probe.currentTask?.scenarioId), confirmation.usedScenarioIds)
             assertEquals(
-                ReassessmentTransition.Promoted(
-                    nextLevel, confirmationPass.criteria, ASSESSED_AT_MILLIS, TrainingProgress(0, 0, TrainingStage.UNIT)
-                ),
+                ReassessmentTransition.Promoted(nextLevel, confirmationPass.criteria, ASSESSED_AT_MILLIS),
                 apply(confirmation, confirmationPass)
             )
         }

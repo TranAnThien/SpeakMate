@@ -23,6 +23,8 @@ class FirebaseAuthDataSource @Inject constructor(
         auth.signOut()
     }
 
+    fun getCurrentUserId(): String? = auth.currentUser?.uid
+
     fun requireCurrentUserId(): String = checkNotNull(auth.currentUser?.uid) { "User not logged in" }
 
     fun observeSignedInUserId(): Flow<String?> = callbackFlow {

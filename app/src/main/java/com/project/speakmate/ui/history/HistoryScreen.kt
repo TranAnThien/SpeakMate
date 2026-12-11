@@ -569,3 +569,10 @@ private fun HistoryCenterState(
         }
     }
 }
+
+private data class HistoryStatusUi(
+    val titleRes: Int,
+    val descriptionRes: Int,
+    val actionTextRes: Int,
+    val onAction: () -> Unit
+)

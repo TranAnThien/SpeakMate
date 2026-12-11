@@ -3,17 +3,15 @@ package com.project.speakmate.ui.placement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import com.project.speakmate.domain.model.PlacementResult
-import com.project.speakmate.domain.model.SpeakingLevel
+import com.project.speakmate.R
 import com.project.speakmate.ui.placement.components.PlacementDialogs
 import com.project.speakmate.ui.placement.components.PlacementGradingFailureContent
 import com.project.speakmate.ui.placement.components.PlacementExpiredContent
+import com.project.speakmate.ui.placement.components.PlacementTaskStatusContent
 import com.project.speakmate.ui.placement.state.PlacementPhase
-import com.project.speakmate.ui.placement.state.PlacementStatus
-import com.project.speakmate.ui.placement.state.PlacementStatusUiState
 import com.project.speakmate.ui.placement.state.PlacementUiState
-import com.project.speakmate.utils.extension.default
 
 @Composable
 fun PlacementScreen(
@@ -42,21 +40,20 @@ fun PlacementScreen(
         isRemovingCheckpoint = state.isRemovingCheckpoint,
         onResume = onResume,
         onRestart = onRestart,
-        onDefer = onExit,
         onDiscardCheckpoint = onDiscardCheckpoint,
         onRetryRemoveCheckpoint = onRetryRemoveCheckpoint,
         onDismiss = onDismissDialog,
         onDiscardRecording = onDiscardRecording
     )
     val shouldShowCall = state.phase == PlacementPhase.CALLING
-    if (shouldShowCall != isCallDestination || state.phase == PlacementPhase.ALREADY_ASSESSED) {
-        PlacementStatusScreen(
-            state = PlacementStatusUiState(status = PlacementStatus.LOADING),
-            onBack = onExit,
+    if (shouldShowCall != isCallDestination ||
+        state.phase == PlacementPhase.ALREADY_ASSESSED ||
+        state.phase == PlacementPhase.LOADING) {
+        PlacementTaskStatusContent(
+            state = PlacementUiMapper.toStatus(state = state, isLoading = true),
+            onExit = onExit,
             onContinueAssessment = onContinueAssessment,
             onRetryAssessment = onRetry,
-            onDeferAssessment = onExit,
-            onGoHome = onExit,
             modifier = modifier
         )
         return
@@ -64,6 +61,9 @@ fun PlacementScreen(
 
     if (state.pendingGradingReason != null) {
         PlacementGradingFailureContent(
+            headerTitle = stringResource(R.string.placement_title),
+            title = stringResource(R.string.assessment_retry_title),
+            description = stringResource(R.string.assessment_retry_description),
             onBack = onExit,
             onRetryGrading = onRetryGrading,
             modifier = modifier
@@ -99,103 +99,36 @@ fun PlacementScreen(
                 )
             }
         state.phase == PlacementPhase.CALLING -> callContent()
-        state.phase == PlacementPhase.NEXT_TASK ->
-            PlacementStatusScreen(
-                state =
-                    PlacementStatusUiState(
-                        status = PlacementStatus.CONFIRMATION,
-                        isTimeLimitReached = state.hasReachedAudioLimit,
-                        nextTask = state.nextTask,
-                        taskNumber = state.currentTaskNumber,
-                        taskRole = state.taskRole,
-                        assessmentLevel = state.currentTask?.targetLevel.default(SpeakingLevel.NOT_ASSESSED)
-                    ),
-                onBack = onExit,
-                onContinueAssessment = onContinueAssessment,
-                onRetryAssessment = onRetry,
-                onDeferAssessment = onExit,
-                onGoHome = onExit,
-                modifier = modifier
-            )
-        state.phase == PlacementPhase.GRADING ||
+        state.phase == PlacementPhase.NEXT_TASK ||
+            state.phase == PlacementPhase.GRADING ||
             state.phase == PlacementPhase.INSUFFICIENT_EVIDENCE ||
-            state.phase == PlacementPhase.UNDETERMINED -> {
-            val status =
-                when (state.phase) {
-                    PlacementPhase.GRADING -> PlacementStatus.PROCESSING
-                    PlacementPhase.INSUFFICIENT_EVIDENCE -> PlacementStatus.INSUFFICIENT_EVIDENCE
-                    else -> PlacementStatus.UNDETERMINED
-                }
-            PlacementStatusScreen(
-                state =
-                    PlacementStatusUiState(
-                        status = status,
-                        taskNumber = state.currentTaskNumber,
-                        taskRole = state.taskRole,
-                        assessmentLevel = state.currentTask?.targetLevel.default(SpeakingLevel.NOT_ASSESSED),
-                        isTimeLimitReached = state.hasReachedAudioLimit,
-                        insufficientReason = state.insufficientReason,
-                        stopReason = state.stopReason,
-                        canRetryLoad = state.canRetryLoad
-                    ),
-                onBack = onExit,
+            state.phase == PlacementPhase.UNDETERMINED ->
+            PlacementTaskStatusContent(
+                state = PlacementUiMapper.toStatus(state = state, isLoading = false),
+                onExit = onExit,
                 onContinueAssessment = onContinueAssessment,
                 onRetryAssessment = when {
-                    state.canRetryLoad -> onRetryLoad
+                    state.phase != PlacementPhase.NEXT_TASK && state.canRetryLoad -> onRetryLoad
                     state.phase == PlacementPhase.UNDETERMINED -> onRestartExpired
                     else -> onRetry
                 },
-                onDeferAssessment = onExit,
-                onGoHome = onExit,
                 modifier = modifier
             )
-        }
         state.phase == PlacementPhase.RESULT -> {
             val result = state.result
             if (result != null)
-                PlacementCompletedResult(
-                    result = result,
-                    isSavingResult = state.isSavingResult,
-                    saveFailed = state.saveFailed,
-                    isResultSaved = state.isResultSaved,
+                PlacementResultScreen(
+                    state =
+                        PlacementUiMapper.toResult(
+                            result = result,
+                            isSavingResult = state.isSavingResult,
+                            saveFailed = state.saveFailed,
+                            isResultSaved = state.isResultSaved
+                        ),
                     onBack = onExit,
-                    onSaveOrHome = onConfirmResultSaved,
+                    onStartTrainingPath = onConfirmResultSaved,
                     modifier = modifier
                 )
         }
-        state.phase == PlacementPhase.LOADING ->
-            PlacementStatusScreen(
-                state = PlacementStatusUiState(status = PlacementStatus.LOADING),
-                onBack = onExit,
-                onContinueAssessment = onContinueAssessment,
-                onRetryAssessment = onRetry,
-                onDeferAssessment = onExit,
-                onGoHome = onExit,
-                modifier = modifier
-            )
     }
-}
-
-@Composable
-private fun PlacementCompletedResult(
-    result: PlacementResult,
-    isSavingResult: Boolean,
-    saveFailed: Boolean,
-    isResultSaved: Boolean,
-    onBack: () -> Unit,
-    onSaveOrHome: () -> Unit,
-    modifier: Modifier
-) {
-    PlacementResultScreen(
-        state =
-            PlacementUiMapper.toResult(
-                result = result,
-                isSavingResult = isSavingResult,
-                saveFailed = saveFailed,
-                isResultSaved = isResultSaved
-            ),
-        onBack = onBack,
-        onStartTrainingPath = onSaveOrHome,
-        modifier = modifier
-    )
 }

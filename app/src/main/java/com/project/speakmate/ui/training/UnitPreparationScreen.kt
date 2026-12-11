@@ -1,6 +1,5 @@
 package com.project.speakmate.ui.training
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,14 +42,12 @@ import com.project.speakmate.ui.components.text.TitleText
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.theme.DesignTypography
 import com.project.speakmate.ui.training.components.PreparationGrammarCard
-import com.project.speakmate.ui.training.components.PreparationNote
 import com.project.speakmate.ui.training.components.PreparationOverviewContent
 import com.project.speakmate.ui.training.components.PreparationPatternCard
 import com.project.speakmate.ui.training.components.PreparationTabs
 import com.project.speakmate.ui.training.components.PreparationVocabularyCard
 import com.project.speakmate.ui.training.state.PreparationSection
 import com.project.speakmate.ui.training.state.UnitPreparationUiState
-import com.project.speakmate.utils.extension.default
 
 @Composable
 fun UnitPreparationScreen(
@@ -58,16 +55,13 @@ fun UnitPreparationScreen(
     onBack: () -> Unit,
     onSelectSection: (PreparationSection) -> Unit,
     onStartRoleplay: () -> Unit,
-    onPlayWord: (String) -> Unit,
-    onPlayPattern: (String) -> Unit,
-    onPlayExample: (String) -> Unit,
+    onPlayText: (String) -> Unit,
     modifier: Modifier = Modifier,
-    scrollState: ScrollState? = null,
     noticeContent: @Composable () -> Unit = {}
 ) {
     val idlePlayback = remember { PronunciationPlaybackState() }
     val sectionScrolls = PreparationSection.entries.map { rememberScrollState() }
-    val activeScroll = scrollState.default(sectionScrolls[state.section.ordinal])
+    val activeScroll = sectionScrolls[state.section.ordinal]
 
     Column(modifier.fillMaxSize().background(DesignColor.Background)) {
         BackAppBar(stringResource(R.string.preparation_title), onBack)
@@ -101,6 +95,15 @@ fun UnitPreparationScreen(
                 .padding(top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            val overviewEyebrow =
+                if (state.targetLevel != null && state.goalNumber != null && state.unitNumber != null) {
+                    stringResource(
+                        R.string.preparation_overview_eyebrow,
+                        state.targetLevel.name,
+                        state.goalNumber,
+                        state.unitNumber
+                    )
+                } else stringResource(R.string.preparation_unit_context)
             if (state.section != PreparationSection.OVERVIEW) {
                 val tabHeadlineRes =
                     when (state.section) {
@@ -109,11 +112,13 @@ fun UnitPreparationScreen(
                         PreparationSection.SENTENCE_PATTERNS -> R.string.preparation_tab_patterns_headline
                         PreparationSection.OVERVIEW -> R.string.preparation_title
                     }
+                val tabEyebrow =
+                    state.unitNumber?.let { unitNumber ->
+                        stringResource(R.string.preparation_tab_eyebrow, unitNumber)
+                    } ?: overviewEyebrow
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     CaptionText(
-                        text = state.tabEyebrowLabel.ifBlank {
-                            state.eyebrowLabel.ifBlank { stringResource(R.string.preparation_unit_context) }
-                        },
+                        text = tabEyebrow,
                         style = DesignTypography.Label
                     )
                     HeadingText(
@@ -128,7 +133,7 @@ fun UnitPreparationScreen(
                 PreparationSection.OVERVIEW ->
                     PreparationOverviewContent(
                         overview = state.overview,
-                        eyebrow = state.eyebrowLabel.ifBlank { stringResource(R.string.preparation_unit_context) },
+                        eyebrow = overviewEyebrow,
                         unitTitle = state.title,
                         onSelectSection = onSelectSection
                     )
@@ -145,10 +150,10 @@ fun UnitPreparationScreen(
                         )
                         state.vocabulary.forEach { word ->
                             key(word.id) {
-                                val onPlay = remember(word.word, onPlayWord) { { onPlayWord(word.word) } }
+                                val onPlay = remember(word.word, onPlayText) { { onPlayText(word.word) } }
                                 val onExample =
-                                    remember(word.example.sentence, onPlayExample) {
-                                        { onPlayExample(word.example.sentence) }
+                                    remember(word.example.sentence, onPlayText) {
+                                        { onPlayText(word.example.sentence) }
                                     }
                                 PreparationVocabularyCard(
                                     word = word,
@@ -179,7 +184,7 @@ fun UnitPreparationScreen(
                             key(grammar.id) {
                                 PreparationGrammarCard(
                                     grammar = grammar,
-                                    onPlayExample = onPlayExample,
+                                    onPlayExample = onPlayText,
                                     playback =
                                         if (grammar.examples.any { it.sentence == state.playback.text }) {
                                             state.playback
@@ -204,11 +209,11 @@ fun UnitPreparationScreen(
                         state.sentencePatterns.forEachIndexed { index, pattern ->
                             key(pattern.id) {
                                 val onPlay =
-                                    remember(pattern.pattern, onPlayPattern) { { onPlayPattern(pattern.pattern) } }
+                                    remember(pattern.pattern, onPlayText) { { onPlayText(pattern.pattern) } }
                                 PreparationPatternCard(
                                     pattern = pattern,
                                     onPlayPattern = onPlay,
-                                    onPlayExample = onPlayExample,
+                                    onPlayExample = onPlayText,
                                     playback =
                                         if (state.playback.text == pattern.pattern ||
                                             pattern.examples.any { it.sentence == state.playback.text }) {

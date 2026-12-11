@@ -7,6 +7,7 @@ import com.project.speakmate.domain.model.PracticeType
 import com.project.speakmate.domain.model.PracticeHistoryCursor
 import com.project.speakmate.domain.model.PracticeHistoryPage
 import com.project.speakmate.domain.model.RequiredAction
+import com.project.speakmate.test.TrainingTestFixtures
 import java.util.Date
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -115,7 +116,7 @@ class PracticeHistoryRulesTest {
 
     @Test
     fun unitAndGoalDescriptionsResolveByScenarioAndActivityType() {
-        val path = TrainingProgressTestFixtures.getPath(listOf(1))
+        val path = TrainingTestFixtures.getProgressPath(listOf(1))
         val goal = path.goals.single()
         val unit = goal.units.single().copy(scenarioId = "shared", requiredActions = listOf(RequiredAction("confirm", "Confirm the order")))
         val assessment = goal.goalAssessment.copy(scenarioId = "shared", requiredActions = listOf(RequiredAction("confirm", "Confirm payment")))
@@ -126,7 +127,7 @@ class PracticeHistoryRulesTest {
 
     @Test
     fun missingOrAmbiguousContentDoesNotInventAnActionDescription() {
-        val path = TrainingProgressTestFixtures.getPath(listOf(1))
+        val path = TrainingTestFixtures.getProgressPath(listOf(1))
         val goal = path.goals.single()
         val unit = goal.units.single().copy(requiredActions = listOf(RequiredAction("action", "First")))
         val first = path.copy(goals = listOf(goal.copy(units = listOf(unit))))

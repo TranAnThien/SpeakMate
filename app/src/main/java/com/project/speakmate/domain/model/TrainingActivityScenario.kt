@@ -5,7 +5,5 @@ data class TrainingActivityScenario(
     val activity: TrainingActivity,
     val targetLevel: SpeakingLevel,
     val communicativeGoal: String,
-    val requiredActions: List<RequiredAction>,
-    val difficultyCode: String,
-    val passConditionCode: String
+    val requiredActions: List<RequiredAction>
 )

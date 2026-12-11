@@ -2,12 +2,10 @@ package com.project.speakmate.data.session
 
 import com.project.speakmate.data.audio.AssessmentAudioFileProvider
 import com.project.speakmate.data.audio.AssessmentAudioRecorder
-import com.project.speakmate.data.audio.PlaybackProgress
 import com.project.speakmate.data.remote.ai.GeminiLiveEvent
 import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallFailure
 import com.project.speakmate.domain.model.CallOutcome
-import com.project.speakmate.domain.model.Scenario
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +25,7 @@ class FakeCallSessionMedia : CallSessionMedia {
     var activityType = CallActivityType.FREE_PRACTICE
         private set
 
-    var connectedScenario: Scenario? = null
+    var connectedPrompt: String? = null
         private set
 
     private var onAudioLimit: (() -> Unit)? = null
@@ -94,7 +92,7 @@ class FakeCallSessionMedia : CallSessionMedia {
     var playbackChunks = 0
         private set
 
-    var playbackProgress = PlaybackProgress(playedFrames = 0L, enqueuedFrames = 0L)
+    var playbackPlayedRatio = 0f
     var clearCount = 0
         private set
 
@@ -184,20 +182,20 @@ class FakeCallSessionMedia : CallSessionMedia {
         return { isSuccess -> callback?.invoke(isSuccess) }
     }
 
-    override fun clearPlayback(): PlaybackProgress {
+    override fun clearPlayback(): Float {
         clearCount++
-        return playbackProgress
+        return playbackPlayedRatio
     }
 
-    override fun connect(scenario: Scenario, onEvent: (GeminiLiveEvent) -> Unit, onFailure: (CallFailure) -> Unit) {
-        connectedScenario = scenario
+    override fun connect(systemPrompt: String, onEvent: (GeminiLiveEvent) -> Unit, onFailure: (CallFailure) -> Unit) {
+        connectedPrompt = systemPrompt
         this.onEvent = onEvent
         this.onFailure = onFailure
         hasConnection = true
     }
 
     override fun reconnect(
-        scenario: Scenario,
+        systemPrompt: String,
         resumptionHandle: String,
         onEvent: (GeminiLiveEvent) -> Unit,
         onFailure: (CallFailure) -> Unit

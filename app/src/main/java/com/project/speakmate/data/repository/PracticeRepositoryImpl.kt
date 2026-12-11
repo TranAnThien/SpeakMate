@@ -6,7 +6,6 @@ import com.project.speakmate.data.remote.firebase.FirestoreField
 import com.project.speakmate.data.remote.firebase.isServerConfirmed
 import com.project.speakmate.data.remote.firebase.toFirestoreSource
 import com.project.speakmate.domain.model.FreePractice
-import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.ScenarioPreparationMetadata
 import com.project.speakmate.domain.repository.PracticeRepository
 import com.project.speakmate.domain.repository.ScenarioCatalogSnapshot
@@ -15,7 +14,6 @@ import com.project.speakmate.utils.extension.default
 import com.project.speakmate.utils.extension.suspendRunCatching
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -58,8 +56,6 @@ constructor(private val firestore: FirebaseFirestore, private val scenarioReposi
                                 scenarioId = scenarioId,
                                 category = category
                             )
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
                         } catch (_: RuntimeException) {
                             null
                         }
@@ -69,13 +65,6 @@ constructor(private val firestore: FirebaseFirestore, private val scenarioReposi
                     practices = practices,
                     isFromCache = snapshot.metadata.isFromCache
                 )
-            }
-        }
-
-    override suspend fun getScenario(scenarioId: String, requireServer: Boolean): Result<Scenario> =
-        suspendRunCatching {
-            checkNotNull(scenarioRepository.getScenario(scenarioId, requireServer)) {
-                "Scenario '$scenarioId' is missing or invalid."
             }
         }
 

@@ -1,6 +1,5 @@
 package com.project.speakmate.ui.call
 
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,7 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.project.speakmate.R
-import com.project.speakmate.ui.call.components.CallExitNoticeCard
+import com.project.speakmate.ui.call.components.CallNoticeHost
 import kotlinx.coroutines.launch
 
 @Composable
@@ -32,7 +31,5 @@ fun CallPermissionNoticeRoute(isNoticeReady: Boolean, viewModel: CallViewModel, 
             }
         }
     }
-    SnackbarHost(hostState = hostState, modifier = modifier) { data ->
-        CallExitNoticeCard(message = data.visuals.message)
-    }
+    CallNoticeHost(hostState = hostState, modifier = modifier)
 }

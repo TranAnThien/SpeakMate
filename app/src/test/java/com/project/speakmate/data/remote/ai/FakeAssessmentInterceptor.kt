@@ -4,6 +4,8 @@ import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -27,6 +29,13 @@ class FakeAssessmentInterceptor : Interceptor {
     var callTimeoutNanos = 0L
     val started = CountDownLatch(1)
     val cancelled = CountDownLatch(1)
+    private val cancelRequested = CountDownLatch(1)
+    val eventListener: EventListener =
+        object : EventListener() {
+            override fun canceled(call: Call) {
+                cancelRequested.countDown()
+            }
+        }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val index = calls.getAndIncrement()
@@ -37,8 +46,9 @@ class FakeAssessmentInterceptor : Interceptor {
         requestJson = buffer.readUtf8()
         started.countDown()
         if (shouldWaitForCancellation) {
-            val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS)
-            while (!chain.call().isCanceled() && System.nanoTime() < deadlineNanos) Thread.yield()
+            if (!chain.call().isCanceled()) {
+                cancelRequested.await(WAIT_SECONDS, TimeUnit.SECONDS)
+            }
             if (chain.call().isCanceled()) cancelled.countDown()
             throw IOException()
         }

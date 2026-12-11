@@ -130,8 +130,7 @@ constructor(private val authRepository: AuthRepository, private val userReposito
                                 displayName = displayName.defaultEmpty(),
                                 email = email.defaultEmpty(),
                                 photoUrl = photoUrl.defaultEmpty(),
-                                level = SpeakingLevel.NOT_ASSESSED,
-                                savedVocabularies = emptyList()
+                                level = SpeakingLevel.NOT_ASSESSED
                             )
                         )
                         .getOrThrow()
@@ -141,14 +140,7 @@ constructor(private val authRepository: AuthRepository, private val userReposito
                     val uid = operationUserId
                     if (uid != null && !isCurrentUser(uid)) return@launch
                     if (uid == null && _uiState.value.userId != null) return@launch
-                    _uiState.update {
-                        it.copy(
-                            status =
-                                if (it.userId == null) GoogleSignInStatus.ERROR else GoogleSignInStatus.PROFILE_ERROR,
-                            isCheckingProfile = false,
-                            isProfileReady = false
-                        )
-                    }
+                    showProfileError()
                 }
             }
         signInJob?.start()
@@ -247,22 +239,9 @@ constructor(private val authRepository: AuthRepository, private val userReposito
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            if (isCurrentUser(uid) && _uiState.value.userId == uid) {
-                _uiState.update {
-                    it.copy(
-                        status = GoogleSignInStatus.PROFILE_ERROR,
-                        isCheckingProfile = false,
-                        isProfileReady = false
-                    )
-                }
-            }
+            if (isCurrentUser(uid) && _uiState.value.userId == uid) showProfileError()
         }
     }
 
-    private fun isCurrentUser(uid: String): Boolean =
-        try {
-            authRepository.requireCurrentUserId() == uid
-        } catch (_: IllegalStateException) {
-            false
-        }
+    private fun isCurrentUser(uid: String): Boolean = authRepository.getCurrentUserId() == uid
 }

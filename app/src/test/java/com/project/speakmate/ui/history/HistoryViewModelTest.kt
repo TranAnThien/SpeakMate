@@ -14,7 +14,7 @@ import com.project.speakmate.domain.model.PracticeType
 import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.repository.HistoryRepository
 import com.project.speakmate.domain.repository.PracticeCompletionRepository
-import com.project.speakmate.domain.repository.PracticeRepository
+import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.test.FakeAuthRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.ui.history.state.HistoryNavigation
@@ -57,7 +57,7 @@ class HistoryViewModelTest {
     private val viewModelStore = ViewModelStore()
     private val pendingFlow = MutableStateFlow<List<PendingPracticeCompletion>>(emptyList())
     private lateinit var historyRepository: HistoryRepository
-    private lateinit var practiceRepository: PracticeRepository
+    private lateinit var scenarioRepository: ScenarioRepository
     private lateinit var viewModel: HistoryViewModel
     private lateinit var completionRepository: PracticeCompletionRepository
 
@@ -80,15 +80,15 @@ class HistoryViewModelTest {
     @Before
     fun setUp() {
         historyRepository = mockk(relaxed = true)
-        practiceRepository = mockk(relaxed = true)
+        scenarioRepository = mockk(relaxed = true)
         completionRepository = mockk(relaxed = true)
         every { completionRepository.observePendingCompletions() } returns pendingFlow
         coEvery { historyRepository.getPracticeHistoryPage(any(), any()) } coAnswers {
             val type = firstArg<PracticeType?>()
             Result.success(PracticeHistoryPage(historyListFlow.value.filter { type == null || it.practiceType == type }))
         }
-        coEvery { practiceRepository.getScenario(any()) } returns Result.failure(RuntimeException("Not found"))
-        viewModel = HistoryViewModel(historyRepository, practiceRepository, completionRepository, FakeAuthRepository())
+        coEvery { scenarioRepository.getScenario(any()) } returns null
+        viewModel = HistoryViewModel(historyRepository, scenarioRepository, completionRepository, FakeAuthRepository())
         viewModelStore.put(HistoryViewModel::class.java.name, viewModel)
         viewModel.onStarted()
     }
@@ -112,7 +112,7 @@ class HistoryViewModelTest {
                 emitAll(pendingFlow)
             }
         }
-        viewModel = HistoryViewModel(historyRepository, practiceRepository, completionRepository, FakeAuthRepository())
+        viewModel = HistoryViewModel(historyRepository, scenarioRepository, completionRepository, FakeAuthRepository())
         viewModelStore.put(HistoryViewModel::class.java.name, viewModel)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
@@ -173,7 +173,7 @@ class HistoryViewModelTest {
     fun scenarioTitleResolvesToScenarioNameWhenAvailable() = runTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         val scenario = Scenario("scenario_1", "Gọi món tại nhà hàng", "Description", "Prompt")
-        coEvery { practiceRepository.getScenario("scenario_1") } returns Result.success(scenario)
+        coEvery { scenarioRepository.getScenario("scenario_1") } returns scenario
 
         val attempts = listOf(makeAttempt("1", PracticeType.FREE_PRACTICE, null))
         historyListFlow.value = attempts
@@ -210,23 +210,19 @@ class HistoryViewModelTest {
         historyListFlow.value = attempts
         viewModel.retry()
 
-        // Tab "all" loaded once
         viewModel.uiState.first { it.presentation == HistoryPresentation.POPULATED }
         io.mockk.coVerify(exactly = 1) { historyRepository.getPracticeHistoryPage(null, null) }
 
-        // Switch to "training_unit" (Tab B) -> loads once
         viewModel.selectFilter("training_unit")
         viewModel.uiState.first { it.selectedFilterId == "training_unit" && it.presentation == HistoryPresentation.POPULATED }
         io.mockk.coVerify(exactly = 1) { historyRepository.getPracticeHistoryPage(PracticeType.TRAINING_UNIT, null) }
 
-        // Switch back to "all" (Tab A) -> reuses cache, repository NOT called again
         viewModel.selectFilter("all")
         val stateAll = viewModel.uiState.first { it.selectedFilterId == "all" && it.presentation == HistoryPresentation.POPULATED }
         assertEquals("all", stateAll.selectedFilterId)
         assertEquals(HistoryPresentation.POPULATED, stateAll.presentation)
         io.mockk.coVerify(exactly = 1) { historyRepository.getPracticeHistoryPage(null, null) }
 
-        // Switch back to "training_unit" (Tab B) -> reuses cache, repository NOT called again
         viewModel.selectFilter("training_unit")
         val stateTu = viewModel.uiState.first { it.selectedFilterId == "training_unit" && it.presentation == HistoryPresentation.POPULATED }
         assertEquals("training_unit", stateTu.selectedFilterId)
@@ -362,9 +358,9 @@ class HistoryViewModelTest {
     @Test
     fun slowScenarioMetadataDoesNotBlockPendingUpdatesOrFilters() = runTest {
         val gate = CompletableDeferred<Unit>()
-        coEvery { practiceRepository.getScenario(any()) } coAnswers {
+        coEvery { scenarioRepository.getScenario(any()) } coAnswers {
             gate.await()
-            Result.success(Scenario("scenario", "Title", "Description", "Prompt"))
+            Scenario("scenario", "Title", "Description", "Prompt")
         }
         historyListFlow.value = listOf(makeAttempt("saved", PracticeType.TRAINING_UNIT))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
@@ -585,4 +581,24 @@ class HistoryViewModelTest {
         startedAtEpochMillis = now.time,
         status = status
     )
+
+    @Test
+    fun switchingUsersClearsPendingBridgeFromThePreviousUser() = runTest {
+        viewModelStore.clear()
+        val auth = FakeAuthRepository("user-1")
+        val pendingByUser = MutableStateFlow(listOf(pending("old", PracticeType.FREE_PRACTICE, PracticeCompletionStatus.SAVING)))
+        every { completionRepository.observePendingCompletions() } returns pendingByUser
+        viewModel = HistoryViewModel(historyRepository, scenarioRepository, completionRepository, auth)
+        viewModelStore.put(HistoryViewModel::class.java.name, viewModel)
+        viewModel.onStarted()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        viewModel.uiState.first { it.pendingSessions.any { session -> session.id == "old" } }
+
+        pendingByUser.value = emptyList()
+        auth.signedInUserId.value = "user-2"
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.first { !it.isRefreshing }
+        assertTrue(state.pendingSessions.isEmpty())
+    }
 }

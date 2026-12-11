@@ -154,7 +154,7 @@ constructor(private val client: DictionaryClient, private val responseParser: Di
                 throw cancelled
             } catch (e: Exception) {
                 Log.e(AppConstant.DICTIONARY_LOG_TAG, LOOKUP_FAILED)
-                DictionaryLookupResult.Error(e)
+                DictionaryLookupResult.Error
             }
         }
 

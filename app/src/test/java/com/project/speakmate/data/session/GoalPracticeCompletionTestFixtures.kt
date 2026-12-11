@@ -2,10 +2,10 @@ package com.project.speakmate.data.session
 
 import com.project.speakmate.domain.model.CallActivityContext
 import com.project.speakmate.domain.model.TrainingActivity
-import com.project.speakmate.domain.rules.TrainingProgressTestFixtures
+import com.project.speakmate.test.TrainingTestFixtures
 
 object GoalPracticeCompletionTestFixtures {
-    val path = TrainingProgressTestFixtures.getPath(listOf(1, 1)).let { original ->
+    val path = TrainingTestFixtures.getProgressPath(listOf(1, 1)).let { original ->
         original.copy(
             targetLevel = PracticeCompletionTestFixtures.training.targetLevel,
             goals = original.goals.map { goal ->

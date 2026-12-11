@@ -19,6 +19,7 @@ import com.project.speakmate.domain.model.TrainingStage.GOAL_ASSESSMENT
 import com.project.speakmate.domain.model.TrainingStage.PATH_COMPLETED
 import com.project.speakmate.domain.model.TrainingStage.UNIT
 import com.project.speakmate.domain.model.UnitPreparation
+import com.project.speakmate.test.TrainingTestFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,7 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TrainingProgressRulesTest {
-    private val path = TrainingProgressTestFixtures.getPath()
+    private val path = TrainingTestFixtures.getProgressPath()
     private val rules = TrainingProgressRules
     private val pass = getOutcome(AssessmentTestFixtures.getPassEvidenceSet())
     private val partial = getOutcome(AssessmentTestFixtures.getPartialEvidenceSet())
@@ -69,7 +70,7 @@ class TrainingProgressRulesTest {
         assertEquals(0, rules.getTotalActivityCount(empty))
         assertEquals(0, rules.getCompletedActivityCount(empty, TrainingProgress(0, 0, UNIT)))
         assertEquals(0, rules.getCompletedActivityCount(path, TrainingProgress(-1, 0, UNIT)))
-        val assessmentOnly = TrainingProgressTestFixtures.getPath(listOf(0))
+        val assessmentOnly = TrainingTestFixtures.getProgressPath(listOf(0))
         assertEquals(1, rules.getTotalActivityCount(assessmentOnly))
         assertEquals(0, rules.getCompletedActivityCount(assessmentOnly, TrainingProgress(0, 0, GOAL_ASSESSMENT)))
         assertEquals(1, rules.getCompletedActivityCount(assessmentOnly, TrainingProgress(0, 0, PATH_COMPLETED)))
@@ -125,7 +126,7 @@ class TrainingProgressRulesTest {
 
     @Test
     fun completedPathWithEmptyGoalsKeepsAssessmentsReplayableAndRejectsPhantomUnits() {
-        val completedPath = TrainingProgressTestFixtures.getPath(listOf(0, 0))
+        val completedPath = TrainingTestFixtures.getProgressPath(listOf(0, 0))
         val progress = TrainingProgress(1, 0, PATH_COMPLETED)
         completedPath.goals.indices.forEach { goalIndex ->
             val assessment = GoalAssessmentActivity(goalIndex)
@@ -168,7 +169,7 @@ class TrainingProgressRulesTest {
 
     @Test
     fun passingTheFinalGoalAssessmentCompletesThePathAndKeepsBothIndices() {
-        val finalPath = TrainingProgressTestFixtures.getPath(listOf(1, 2))
+        val finalPath = TrainingTestFixtures.getProgressPath(listOf(1, 2))
         assertEquals(
             TrainingProgressDecision.PathCompleted(TrainingProgress(1, 1, PATH_COMPLETED)),
             rules.applyOutcome(finalPath, TrainingProgress(1, 1, GOAL_ASSESSMENT), GoalAssessmentActivity(1), pass)
@@ -287,7 +288,7 @@ class TrainingProgressRulesTest {
 
     @Test
     fun returnsAConfigurationProblemForAPathWithoutGoals() {
-        val emptyPath = TrainingProgressTestFixtures.getPath(emptyList())
+        val emptyPath = TrainingTestFixtures.getProgressPath(emptyList())
         val progress = TrainingProgress(0, 0, UNIT)
         assertEquals(ProgressProblem.EMPTY_PATH, rules.validate(emptyPath, progress))
         assertEquals(
@@ -298,7 +299,7 @@ class TrainingProgressRulesTest {
 
     @Test
     fun opensTheAssessmentImmediatelyWhenTheFirstGoalHasNoUnits() {
-        val emptyFirstGoalPath = TrainingProgressTestFixtures.getPath(listOf(0, 1))
+        val emptyFirstGoalPath = TrainingTestFixtures.getProgressPath(listOf(0, 1))
         val progress = TrainingProgress(0, 0, UNIT)
         assertNull(rules.validate(emptyFirstGoalPath, progress))
         assertEquals(CURRENT, rules.getGoalStatus(emptyFirstGoalPath, progress, 0))
@@ -316,7 +317,7 @@ class TrainingProgressRulesTest {
 
     @Test
     fun advancingToAnEmptyGoalOpensItsAssessmentAndFinishesThePathOnPass() {
-        val emptyLastGoalPath = TrainingProgressTestFixtures.getPath(listOf(1, 0))
+        val emptyLastGoalPath = TrainingTestFixtures.getProgressPath(listOf(1, 0))
         val initialProgress = TrainingProgress(0, 0, GOAL_ASSESSMENT)
         val nextProgress = TrainingProgress(1, 0, GOAL_ASSESSMENT)
         assertEquals(

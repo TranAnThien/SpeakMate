@@ -12,6 +12,7 @@ import com.project.speakmate.domain.model.SpeakingCriteriaResult
 import com.project.speakmate.domain.model.TrainingProgress
 import com.project.speakmate.domain.model.TrainingStage
 import com.project.speakmate.test.FakeAuthRepository
+import com.project.speakmate.test.FakeTrainingRepository
 import com.project.speakmate.test.FakeUserRepository
 import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.test.SavedStateHandleRule
@@ -19,6 +20,7 @@ import com.project.speakmate.ui.training.state.GoalAssessmentPresentation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -36,7 +38,7 @@ class GoalAssessmentResultViewModelTest {
     @get:Rule val savedStateHandleRule = SavedStateHandleRule()
     private val store = ViewModelStore()
     private val completion = FakePracticeCompletionRepository()
-    private val training = FakeGoalTrainingRepository()
+    private val training = FakeTrainingRepository(path = GoalAssessmentTestFixtures.path, imageResult = Result.success(""))
     private val auth = FakeAuthRepository()
     private val users =
         FakeUserRepository(
@@ -75,7 +77,7 @@ class GoalAssessmentResultViewModelTest {
         training.pathGate = CompletableDeferred()
         completion.state.value = PracticeCompletionState.Saved(GoalAssessmentTestFixtures.completion())
         runCurrent()
-        assertEquals(GoalAssessmentPresentation.REPLAY_COMPLETED, viewModel.uiState.value.presentation)
+        assertEquals(GoalAssessmentPresentation.PASSED, viewModel.uiState.value.presentation)
         assertTrue(viewModel.uiState.value.isReadingProgress)
         assertTrue(viewModel.uiState.value.isSaved)
         assertTrue(viewModel.uiState.value.criteria.isNotEmpty())
@@ -124,7 +126,7 @@ class GoalAssessmentResultViewModelTest {
         )
         completion.state.value = PracticeCompletionState.Saved(GoalAssessmentTestFixtures.completion())
         val state = createViewModel(GoalAssessmentTestFixtures.arguments(isReplay = true)).uiState.value
-        assertEquals(GoalAssessmentPresentation.REPLAY_COMPLETED, state.presentation)
+        assertEquals(GoalAssessmentPresentation.PASSED, state.presentation)
         assertNull(state.nextGoalId)
         assertEquals(0, users.saveCalls)
     }
@@ -275,7 +277,7 @@ class GoalAssessmentResultViewModelTest {
         training.failure = IllegalStateException()
         completion.state.value = PracticeCompletionState.Saved(GoalAssessmentTestFixtures.completion())
         val cancellableAuth = object : AuthRepository by auth {
-            override fun requireCurrentUserId(): String = throw CancellationException()
+            override fun getCurrentUserId(): String? = throw CancellationException()
         }
         val state = createViewModel(authRepository = cancellableAuth).uiState.value
         assertTrue(state.isSaved)
@@ -312,6 +314,62 @@ class GoalAssessmentResultViewModelTest {
         auth.signedInUserId.value = null
         runCurrent()
         assertTrue(viewModel.uiState.value.isUnavailable)
+    }
+
+    @Test
+    fun expiredEvidenceEmittedByManagerRendersAudioUnavailableWithoutViewModelSave() = runTest {
+        completion.state.value =
+            PracticeCompletionState.AwaitingGrading(
+                reason = InsufficientEvidenceReason.EVALUATION_FAILED,
+                expiresAtMillis = System.currentTimeMillis() - 1_000L
+            )
+        val viewModel = createViewModel()
+        assertTrue(viewModel.uiState.value.isAwaitingGrading)
+        assertTrue(completion.unassessedIds.isEmpty())
+
+        val expired =
+            GoalAssessmentTestFixtures.completion(
+                outcome = AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
+            )
+        completion.state.value = PracticeCompletionState.Saving(expired)
+        runCurrent()
+        val state = viewModel.uiState.value
+        assertFalse(state.isAwaitingGrading)
+        assertTrue(state.isSaving)
+        assertEquals(GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE, state.presentation)
+        assertEquals(InsufficientEvidenceReason.AUDIO_UNAVAILABLE, state.insufficientReason)
+        assertTrue(completion.unassessedIds.isEmpty())
+    }
+
+    @Test
+    fun awaitingGradingFollowsManagerExpiryAndSignOutClearsState() = runTest {
+        completion.state.value =
+            PracticeCompletionState.AwaitingGrading(
+                reason = InsufficientEvidenceReason.EVALUATION_FAILED,
+                expiresAtMillis = System.currentTimeMillis() + 5_000L
+            )
+        val viewModel = createViewModel()
+        assertTrue(viewModel.uiState.value.isAwaitingGrading)
+        assertFalse(viewModel.uiState.value.presentation == GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE)
+        assertTrue(completion.unassessedIds.isEmpty())
+
+        auth.signedInUserId.value = null
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isUnavailable)
+        assertFalse(viewModel.uiState.value.presentation == GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE)
+        assertTrue(completion.unassessedIds.isEmpty())
+
+        auth.signedInUserId.value = "user-2"
+        completion.state.value =
+            PracticeCompletionState.Saved(
+                GoalAssessmentTestFixtures.completion(
+                    outcome = AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
+                )
+            )
+        runCurrent()
+        assertEquals(GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE, viewModel.uiState.value.presentation)
+        assertEquals(InsufficientEvidenceReason.AUDIO_UNAVAILABLE, viewModel.uiState.value.insufficientReason)
+        assertTrue(viewModel.uiState.value.isSaved)
     }
 
     private fun createViewModel(

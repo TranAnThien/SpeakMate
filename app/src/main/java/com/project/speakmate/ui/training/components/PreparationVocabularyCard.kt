@@ -23,8 +23,8 @@ import com.project.speakmate.ui.training.state.PreparationVocabularyUiState
 fun PreparationVocabularyCard(
     word: PreparationVocabularyUiState,
     onPlayWord: () -> Unit,
-    onPlayExample: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onPlayExample: () -> Unit = {},
     playback: PronunciationPlaybackState = PronunciationPlaybackState()
 ) {
     val isWordPlaybackActive =

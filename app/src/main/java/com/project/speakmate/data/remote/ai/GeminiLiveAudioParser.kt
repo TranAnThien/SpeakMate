@@ -18,7 +18,6 @@ class GeminiLiveAudioParser {
         addAll(readTranscriptions(frame, generation))
         readContent(frame, generation)?.let(::add)
         readResumptionUpdate(frame)?.let(::add)
-        readGoAway(frame)?.let(::add)
     }
 
     private fun readTranscriptions(frame: JSONObject, generation: Long?): List<GeminiLiveEvent> {
@@ -57,9 +56,6 @@ class GeminiLiveAudioParser {
             update.optBoolean(GeminiWireField.RESUMABLE) && handle.isNotEmpty()
         )
     }
-
-    private fun readGoAway(frame: JSONObject): GeminiLiveEvent.GoAway? =
-        if (frame.optJSONObject(GeminiWireField.GO_AWAY) != null) GeminiLiveEvent.GoAway else null
 
     private fun readSpeechActivity(frame: JSONObject, generation: Long?): GeminiLiveEvent.SpeechActivity? =
         when (frame.optJSONObject(GeminiWireField.VOICE_ACTIVITY)?.optString(GeminiWireField.TYPE)) {

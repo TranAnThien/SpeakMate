@@ -14,26 +14,27 @@ import com.project.speakmate.domain.model.PlacementStopReason
 import com.project.speakmate.domain.model.PlacementTaskRecord
 import com.project.speakmate.domain.model.PlacementTransition
 import com.project.speakmate.domain.model.SpeakingLevel
+import com.project.speakmate.utils.AppConstant
 import com.project.speakmate.utils.extension.defaultEmpty
 import kotlin.random.Random
 
 object PlacementRules {
-    const val CHECKPOINT_TTL_MILLIS = 24 * 60 * 60 * 1_000L
+    const val CHECKPOINT_TTL_MILLIS = AppConstant.ASSESSMENT_RETENTION_MILLIS
     const val MAX_VALID_TASKS = 7
     const val MAX_TECHNICAL_RETRIES = 2
 
     fun canStart(profile: User): Boolean = profile.level == SpeakingLevel.NOT_ASSESSED
 
     fun getResultDelayMillis(checkpoint: PlacementCheckpoint, nowMillis: Long): Long =
-        (checkpoint.expiresAtMillis - nowMillis).coerceIn(0L, PracticeCompletionRules.AUDIO_RETENTION_MILLIS)
+        (checkpoint.expiresAtMillis - nowMillis).coerceIn(0L, CHECKPOINT_TTL_MILLIS)
 
-    fun canSaveResult(profile: User, result: PlacementResult): Boolean {
-        val isAlreadySaved =
-            profile.level == result.level &&
-                profile.lastAssessedAt?.time == result.assessedAtMillis &&
-                profile.latestAssessmentCriteria == result.speakingProfile
-        return isAlreadySaved || profile.level == SpeakingLevel.NOT_ASSESSED
-    }
+    fun canSaveResult(profile: User, result: PlacementResult): Boolean =
+        AssessmentRules.isResultAlreadySaved(
+            profile = profile,
+            level = result.level,
+            assessedAtMillis = result.assessedAtMillis,
+            criteria = result.speakingProfile
+        ) || profile.level == SpeakingLevel.NOT_ASSESSED
 
     fun start(userId: String, task: AssessmentTask, nowMillis: Long): PlacementCheckpoint {
         require(task.targetLevel == SpeakingLevel.A2)
@@ -113,12 +114,9 @@ object PlacementRules {
         }
     }
 
-    fun isExpired(checkpoint: PlacementCheckpoint, nowMillis: Long): Boolean {
-        if (nowMillis < checkpoint.createdAtMillis) return true
-        val elapsedMillis = nowMillis.toULong() - checkpoint.createdAtMillis.toULong()
-        if (elapsedMillis >= CHECKPOINT_TTL_MILLIS.toULong()) return true
-        return checkpoint.expiresAtMillis > 0L && nowMillis >= checkpoint.expiresAtMillis
-    }
+    fun isExpired(checkpoint: PlacementCheckpoint, nowMillis: Long): Boolean =
+        PracticeCompletionRules.isEvidenceExpired(checkpoint.createdAtMillis, nowMillis) ||
+            checkpoint.expiresAtMillis > 0L && nowMillis >= checkpoint.expiresAtMillis
 
     private fun applyInsufficientEvidence(
         checkpoint: PlacementCheckpoint,

@@ -22,10 +22,10 @@ import com.project.speakmate.domain.model.PracticeSaveFailure
 import com.project.speakmate.ui.components.assessment.practiceSaveFailureText
 import com.project.speakmate.ui.components.lottie.AnimatedMascot
 import com.project.speakmate.ui.components.lottie.MascotAnimation
+import com.project.speakmate.ui.components.state.ProcessingStatusRow
 import com.project.speakmate.ui.components.state.SpeakMateLoadingIndicator
 import com.project.speakmate.ui.components.state.StatusContent
 import com.project.speakmate.ui.components.text.CaptionText
-import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.practice.state.PracticeSummaryPresentation
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.theme.DesignTypography
@@ -45,6 +45,22 @@ fun PracticeSummaryStatus(
     val isRestoring = presentation == PracticeSummaryPresentation.RESTORING
     val isAccessDenied = presentation == PracticeSummaryPresentation.SAVE_FAILED &&
         saveFailure == PracticeSaveFailure.ACCESS_DENIED
+    val (unavailableTitleRes, unavailableDescriptionRes) =
+        when (loadFailure) {
+            HistoryReadFailure.NETWORK ->
+                R.string.practice_summary_restore_network_title to
+                    R.string.practice_summary_restore_network_description
+            HistoryReadFailure.NOT_FOUND ->
+                R.string.practice_summary_restore_not_found_title to
+                    R.string.practice_summary_restore_not_found_description
+            HistoryReadFailure.ACCESS_DENIED ->
+                R.string.practice_summary_restore_access_denied_title to
+                    R.string.practice_summary_restore_access_denied_description
+            HistoryReadFailure.INVALID_DATA ->
+                R.string.practice_summary_restore_invalid_title to
+                    R.string.practice_summary_restore_invalid_description
+            else -> R.string.unit_result_unavailable to R.string.practice_summary_unavailable
+        }
     val description = when (presentation) {
         PracticeSummaryPresentation.SAVED -> stringResource(R.string.practice_summary_description)
         PracticeSummaryPresentation.FINALIZING -> stringResource(R.string.practice_summary_finalizing)
@@ -55,15 +71,7 @@ fun PracticeSummaryStatus(
         PracticeSummaryPresentation.SAVE_FAILED -> if (isAccessDenied) {
             stringResource(R.string.practice_summary_access_denied_description)
         } else practiceSaveFailureText(saveFailure)
-        PracticeSummaryPresentation.UNAVAILABLE -> stringResource(
-            when (loadFailure) {
-                HistoryReadFailure.NETWORK -> R.string.practice_summary_restore_network_description
-                HistoryReadFailure.NOT_FOUND -> R.string.practice_summary_restore_not_found_description
-                HistoryReadFailure.ACCESS_DENIED -> R.string.practice_summary_restore_access_denied_description
-                HistoryReadFailure.INVALID_DATA -> R.string.practice_summary_restore_invalid_description
-                else -> R.string.practice_summary_unavailable
-            }
-        )
+        PracticeSummaryPresentation.UNAVAILABLE -> stringResource(unavailableDescriptionRes)
         PracticeSummaryPresentation.RESTORING -> stringResource(R.string.practice_summary_restoring)
     }
     StatusContent(
@@ -71,13 +79,7 @@ fun PracticeSummaryStatus(
             when (presentation) {
                 PracticeSummaryPresentation.FINALIZING -> R.string.practice_summary_finalizing_title
                 PracticeSummaryPresentation.SAVE_FAILED -> R.string.practice_summary_save_failed_title
-                PracticeSummaryPresentation.UNAVAILABLE -> when (loadFailure) {
-                    HistoryReadFailure.NETWORK -> R.string.practice_summary_restore_network_title
-                    HistoryReadFailure.NOT_FOUND -> R.string.practice_summary_restore_not_found_title
-                    HistoryReadFailure.ACCESS_DENIED -> R.string.practice_summary_restore_access_denied_title
-                    HistoryReadFailure.INVALID_DATA -> R.string.practice_summary_restore_invalid_title
-                    else -> R.string.unit_result_unavailable
-                }
+                PracticeSummaryPresentation.UNAVAILABLE -> unavailableTitleRes
                 else -> R.string.practice_summary_title
             }
         ),
@@ -105,18 +107,12 @@ fun PracticeSummaryStatus(
                 marker = if (isSaving) AppConstant.CALL_MASCOT_IDLE_MARKER else null
             )
             if (isFinalizing || isSaving) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SpeakMateLoadingIndicator(size = 16.dp, strokeWidth = 1.dp)
-                    DetailText(
-                        text = stringResource(
-                            if (isFinalizing) R.string.practice_summary_finalizing_status
-                            else R.string.practice_summary_saving_status
-                        )
+                ProcessingStatusRow(
+                    text = stringResource(
+                        if (isFinalizing) R.string.practice_summary_finalizing_status
+                        else R.string.practice_summary_saving_status
                     )
-                }
+                )
             }
             if (isAccessDenied) PracticeSummaryAccessDeniedStatus()
         }

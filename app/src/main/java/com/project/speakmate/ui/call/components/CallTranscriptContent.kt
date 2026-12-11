@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.project.speakmate.R
 import com.project.speakmate.ui.call.state.CallDictionaryUiState
-import com.project.speakmate.ui.call.state.CallTranscriptMessageUiState
+import com.project.speakmate.ui.components.transcript.TranscriptMessageUiState
 import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.lottie.AnimatedMascot
 import com.project.speakmate.ui.components.lottie.MascotAnimation
@@ -47,7 +47,7 @@ import com.project.speakmate.utils.extension.defaultEmpty
 
 @Composable
 fun CallTranscriptContent(
-    messages: List<CallTranscriptMessageUiState>,
+    messages: List<TranscriptMessageUiState>,
     dictionary: CallDictionaryUiState?,
     listState: LazyListState,
     hasNewMessages: Boolean,

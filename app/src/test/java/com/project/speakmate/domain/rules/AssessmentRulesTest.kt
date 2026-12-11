@@ -5,6 +5,7 @@ import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.AssessmentResult
 import com.project.speakmate.domain.model.CallFailure
 import com.project.speakmate.domain.model.CallOutcome
+import com.project.speakmate.domain.model.EvaluationRejection
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.RequiredAction
 import com.project.speakmate.domain.model.RequiredActionJudgement
@@ -217,6 +218,20 @@ class AssessmentRulesTest {
     }
 
     @Test
+    fun quoteCleanedOfFillersAndRepeatedWordsMatchesSpokenTurn() {
+        val transcript = evidence.transcript + AssessmentTestFixtures.getMessage("I I went uh to Da Lat with my my family", orderIndex = 5)
+        val cleaned = evaluation.range.copy(userQuote = "I went to Da Lat with my family")
+        assertNull(AssessmentRules.findEvaluationProblem(evidence.copy(transcript = transcript), evaluation.copy(range = cleaned)))
+    }
+
+    @Test
+    fun quoteKeepingFillersAndRepeatedWordsMatchesSpokenTurn() {
+        val transcript = evidence.transcript + AssessmentTestFixtures.getMessage("I went to Da Lat with my family", orderIndex = 5)
+        val verbatim = evaluation.range.copy(userQuote = "I I went uh to Da Lat")
+        assertNull(AssessmentRules.findEvaluationProblem(evidence.copy(transcript = transcript), evaluation.copy(range = verbatim)))
+    }
+
+    @Test
     fun quoteWithCorrectWordsInWrongOrderIsInvalid() {
         assertInvalid(evidence, evaluation.copy(range = evaluation.range.copy(userQuote = "latte a please")))
     }
@@ -246,21 +261,49 @@ class AssessmentRulesTest {
     }
 
     @Test
-    fun fluencyIntervalOutsideAudioIsInvalid() {
-        assertInvalid(evidence, evaluation.copy(fluency = evaluation.fluency.copy(audioEndMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS + 1)))
-        assertInvalid(evidence, evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = -1L)))
+    fun fluencyIntervalStartingBeforeAudioIsDroppedWithoutRejectingTheResult() {
+        assertIntervalDropped(evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = -1L)))
     }
 
     @Test
-    fun invertedFluencyIntervalIsInvalid() {
-        assertInvalid(evidence, evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS)))
-        assertInvalid(evidence, evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS + 1)))
+    fun fluencyEndPastAudioIsClampedToAudioDuration() {
+        val overshoot = evaluation.copy(
+            fluency = evaluation.fluency.copy(
+                audioStartMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS - 1,
+                audioEndMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS + 2_710L
+            )
+        )
+
+        assertNull(AssessmentRules.findEvaluationRejection(evidence, overshoot))
+        val outcome = AssessmentRules.assess(evidence, overshoot) as AssessmentOutcome.Evaluated
+        assertEquals(AssessmentTestFixtures.AUDIO_DURATION_MILLIS - 1, outcome.evaluation.fluency.audioStartMillis)
+        assertEquals(AssessmentTestFixtures.AUDIO_DURATION_MILLIS, outcome.evaluation.fluency.audioEndMillis)
     }
 
     @Test
-    fun missingFluencyIntervalIsInvalid() {
-        assertInvalid(evidence, evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = null)))
-        assertInvalid(evidence, evaluation.copy(fluency = evaluation.fluency.copy(audioEndMillis = null)))
+    fun fluencyIntervalStartingAtOrAfterAudioEndIsDroppedWithoutRejectingTheResult() {
+        assertIntervalDropped(evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS)))
+        assertIntervalDropped(
+            evaluation.copy(
+                fluency = evaluation.fluency.copy(
+                    audioStartMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS + 1_640L,
+                    audioEndMillis = AssessmentTestFixtures.AUDIO_DURATION_MILLIS + 3_110L
+                )
+            )
+        )
+    }
+
+    @Test
+    fun partialFluencyIntervalIsDroppedWithoutRejectingTheResult() {
+        assertIntervalDropped(evaluation.copy(fluency = evaluation.fluency.copy(audioStartMillis = null)))
+        assertIntervalDropped(evaluation.copy(fluency = evaluation.fluency.copy(audioEndMillis = null)))
+    }
+
+    private fun assertIntervalDropped(candidate: SpeakingEvaluation) {
+        assertNull(AssessmentRules.findEvaluationRejection(evidence, candidate))
+        val outcome = AssessmentRules.assess(evidence, candidate) as AssessmentOutcome.Evaluated
+        assertNull(outcome.evaluation.fluency.audioStartMillis)
+        assertNull(outcome.evaluation.fluency.audioEndMillis)
     }
 
     @Test
@@ -277,6 +320,34 @@ class AssessmentRulesTest {
         val sample = AssessmentTestFixtures.getInsufficientEvidenceSet()
         assertEquals(AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE),
             AssessmentRules.assess(sample.first, sample.second))
+    }
+
+    @Test
+    fun findEvaluationRejectionIdentifiesEveryRejectionReason() {
+        assertNull(AssessmentRules.findEvaluationRejection(evidence, evaluation))
+        assertEquals(
+            EvaluationRejection.CRITERION_QUOTE_MISMATCH,
+            AssessmentRules.findEvaluationRejection(
+                evidence,
+                evaluation.copy(range = evaluation.range.copy(userQuote = "Unspoken quote"))
+            )
+        )
+        assertEquals(
+            EvaluationRejection.REQUIRED_ACTIONS_MISMATCH,
+            AssessmentRules.findEvaluationRejection(
+                evidence.copy(requiredActions = listOf(requiredAction)),
+                evaluation
+            )
+        )
+        assertEquals(
+            EvaluationRejection.REQUIRED_ACTION_QUOTE_MISMATCH,
+            AssessmentRules.findEvaluationRejection(
+                evidence.copy(requiredActions = listOf(requiredAction)),
+                evaluation.copy(
+                    requiredActions = mapOf(requiredAction.requiredActionId to RequiredActionJudgement(true, ""))
+                )
+            )
+        )
     }
 
     private fun assertThreshold(expected: AssessmentResult, vararg values: Boolean) {

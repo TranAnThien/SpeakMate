@@ -1,12 +1,10 @@
 package com.project.speakmate.data.repository
 
 import com.google.firebase.firestore.util.CustomClassMapper
-import com.project.speakmate.data.dto.LearningExampleDto
 import com.project.speakmate.data.dto.PracticeAttemptDto
 import com.project.speakmate.data.dto.SpeakingCriteriaResultDto
 import com.project.speakmate.data.dto.TrainingProgressDto
 import com.project.speakmate.data.dto.UserDto
-import com.project.speakmate.data.dto.VocabularyItemDto
 import com.project.speakmate.data.dto.toDto
 import com.project.speakmate.domain.model.SpeakingCriteriaResult
 import org.junit.Assert.assertEquals
@@ -60,24 +58,6 @@ class FirestoreDtoFieldTest {
         val profile = CustomClassMapper.convertToCustomClass(stored, UserDto::class.java, null)
         assertEquals("user", profile.userId)
         assertEquals("A1", profile.level)
-    }
-
-    @Test
-    fun vocabularyAndExampleUseOnlyTheDeployedNestedKeys() {
-        val dto =
-            VocabularyItemDto(
-                word = "coffee",
-                mean = "drink",
-                phonetic = "",
-                partOfSpeech = "noun",
-                example = LearningExampleDto("A coffee", "Translation")
-            )
-        val stored = toStoredMap(dto)
-        assertEquals(setOf("word", "mean", "phonetic", "partOfSpeech", "example"), stored.keys)
-        val example = stored["example"] as Map<*, *>
-        assertEquals(setOf("sentence", "translate"), example.keys)
-        assertEquals("Translation", example["translate"])
-        assertEquals(dto, CustomClassMapper.convertToCustomClass(stored, VocabularyItemDto::class.java, null))
     }
 
     @Test

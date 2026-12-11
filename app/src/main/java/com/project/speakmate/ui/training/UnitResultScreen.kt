@@ -248,13 +248,13 @@ private fun StatusActionView(
     primaryLabel: String,
     primaryEnabled: Boolean,
     secondaryLabel: String,
-    pillIcon: ImageVector? = null,
-    mascotMarker: String? = null,
-    mascotFallbackRes: Int = R.drawable.img_call_error,
-    showSpinner: Boolean = false,
     onPrimaryClick: () -> Unit,
     onSecondaryClick: () -> Unit,
     modifier: Modifier = Modifier,
+    pillIcon: ImageVector? = null,
+    mascotMarker: String? = null,
+    mascotFallbackRes: Int = R.drawable.img_call_error,
+    showSpinner: Boolean = false
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = DesignColor.Surface) {
         Column(

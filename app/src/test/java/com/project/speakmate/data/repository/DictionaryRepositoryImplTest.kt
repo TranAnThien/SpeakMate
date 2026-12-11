@@ -4,7 +4,13 @@ import com.project.speakmate.data.remote.dictionary.DictionaryClient
 import com.project.speakmate.data.remote.dictionary.DictionaryResponseParser
 import com.project.speakmate.domain.model.DictionaryLookupResult
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import okhttp3.Call
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -441,5 +447,31 @@ class DictionaryRepositoryImplTest {
         val result = repository.lookUp("grapes", "I bought some grapes") as DictionaryLookupResult.Found
         assertEquals("noun", result.item.partOfSpeech)
         assertEquals("quả nho", result.item.mean)
+    }
+
+    @Test
+    fun cancellingLookupCancelsInFlightHttpCall() = runTest {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val capturedCall = AtomicReference<Call?>()
+        val interceptor = Interceptor { chain ->
+            capturedCall.compareAndSet(null, chain.call())
+            started.countDown()
+            release.await(5, TimeUnit.SECONDS)
+            throw IOException("Cancelled")
+        }
+        val client = OkHttpClient.Builder().addInterceptor(interceptor).build()
+        val repository =
+            DictionaryRepositoryImpl(client = DictionaryClient(client), responseParser = DictionaryResponseParser())
+
+        val job = launch(Dispatchers.Default) { repository.lookUp("service", "") }
+        try {
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            job.cancel()
+            job.join()
+            assertTrue(capturedCall.get()?.isCanceled() == true)
+        } finally {
+            release.countDown()
+        }
     }
 }

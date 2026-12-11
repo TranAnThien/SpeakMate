@@ -62,7 +62,7 @@ constructor(
                             }
                             try {
                                 userRepository.observeUser(uid).collect { user ->
-                                    if (currentUserIdOrNull() == uid && observedUserId == uid) {
+                                    if (authRepository.getCurrentUserId() == uid && observedUserId == uid) {
                                         if (user != null && user.userId == uid) {
                                             _uiState.update { current ->
                                                 toUiState(
@@ -96,7 +96,7 @@ constructor(
     fun retryProfile() = observeCurrentUser()
 
     fun retryVocabularyCount() {
-        val uid = observedUserId ?: currentUserIdOrNull() ?: return
+        val uid = observedUserId ?: authRepository.getCurrentUserId() ?: return
         _uiState.update { it.copy(savedVocabularyCount = null, isSavedVocabularyCountFailed = false) }
         startVocabularyObservation(uid)
     }
@@ -108,7 +108,7 @@ constructor(
             viewModelScope.launch {
                 try {
                     savedVocabularyRepository.observeSavedVocabularies().collect { vocabulary ->
-                        if (currentUserIdOrNull() == uid && observedUserId == uid) {
+                        if (authRepository.getCurrentUserId() == uid && observedUserId == uid) {
                             _uiState.update {
                                 it.copy(
                                     savedVocabularyCount =
@@ -121,7 +121,7 @@ constructor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    if (currentUserIdOrNull() == uid && observedUserId == uid) {
+                    if (authRepository.getCurrentUserId() == uid && observedUserId == uid) {
                         _uiState.update {
                             it.copy(savedVocabularyCount = null, isSavedVocabularyCountFailed = true)
                         }
@@ -131,7 +131,7 @@ constructor(
     }
 
     private fun showProfileLoadFailure() {
-        val uid = currentUserIdOrNull()
+        val uid = authRepository.getCurrentUserId()
         if (uid != null && uid == observedUserId) {
             _uiState.update { it.copy(isLoading = false, isProfileLoadFailed = true) }
         } else {
@@ -141,13 +141,6 @@ constructor(
             _uiState.value = ProfileUiState(isLoading = false, isProfileLoadFailed = true)
         }
     }
-
-    private fun currentUserIdOrNull(): String? =
-        try {
-            authRepository.requireCurrentUserId()
-        } catch (_: IllegalStateException) {
-            null
-        }
 
     private fun toUiState(
         user: User,

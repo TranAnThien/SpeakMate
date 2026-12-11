@@ -13,7 +13,6 @@ data class PlacementUiState(
     val currentTask: AssessmentTask? = null,
     val scenario: Scenario? = null,
     val result: PlacementResult? = null,
-    val canRetry: Boolean = false,
     val isSavingResult: Boolean = false,
     val saveFailed: Boolean = false,
     val isResultSaved: Boolean = false,
@@ -25,7 +24,7 @@ data class PlacementUiState(
     val currentTaskNumber: Int = 0,
     val taskRole: com.project.speakmate.domain.model.PlacementRole? = null,
     val canRetryLoad: Boolean = false,
-    val pendingNavigation: PlacementNavigation? = null,
+    val shouldNavigateHome: Boolean = false,
     val activeDialog: PlacementDialog? = null,
     val isRemovingCheckpoint: Boolean = false,
     val isStartingAssessment: Boolean = false

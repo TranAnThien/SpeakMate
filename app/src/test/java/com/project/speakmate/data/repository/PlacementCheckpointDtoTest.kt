@@ -39,7 +39,11 @@ class PlacementCheckpointDtoTest {
         json.remove(EXPIRES_AT_MILLIS)
         val restored = requireNotNull(parse(json))
         val deadline = restored.createdAtMillis + PlacementRules.CHECKPOINT_TTL_MILLIS
-        assertEquals(0L, restored.expiresAtMillis)
+        assertEquals(deadline, restored.expiresAtMillis)
+        assertEquals(
+            PlacementRules.CHECKPOINT_TTL_MILLIS,
+            PlacementRules.getResultDelayMillis(restored, nowMillis = restored.createdAtMillis)
+        )
         assertFalse(PlacementRules.isExpired(restored, nowMillis = deadline - 1))
         assertTrue(PlacementRules.isExpired(restored, nowMillis = deadline))
     }

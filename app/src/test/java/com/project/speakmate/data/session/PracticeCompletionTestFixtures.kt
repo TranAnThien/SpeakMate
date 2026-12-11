@@ -18,20 +18,21 @@ import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.domain.model.TrainingActivity
 import com.project.speakmate.domain.model.TrainingActivityScenario
 import com.project.speakmate.domain.model.TranscriptMessage
+import com.project.speakmate.test.TestFixtures
 
 object PracticeCompletionTestFixtures {
     const val USER_ID = "user-1"
     const val AUDIO_ID = "4309885b-f8e5-4f82-a75b-19e237f07628"
     const val START_MILLIS = 1_000L
     const val END_MILLIS = 8_000L
-    const val EPOCH_START_MILLIS = 1_700_000_000_000L
+    const val EPOCH_START_MILLIS = TestFixtures.EPOCH_START_MILLIS
     const val ACTION_ID = "action"
     const val FEEDBACK = "Keep the conversation natural."
 
     val scenario = Scenario("scenario-1", "Coffee", "Order coffee", "Act as a barista")
     val training = TrainingActivityScenario(
         scenario, TrainingActivity.UnitActivity(0, 0), SpeakingLevel.B1, "Order coffee",
-        listOf(RequiredAction(ACTION_ID, "Order a drink")), SpeakingLevel.B1.name, AssessmentResult.PASS.name
+        listOf(RequiredAction(ACTION_ID, "Order a drink"))
     )
 
     fun practice(isFreePractice: Boolean = false): CompletedPractice = CompletedPractice(

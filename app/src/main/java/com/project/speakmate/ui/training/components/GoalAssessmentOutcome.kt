@@ -2,7 +2,6 @@ package com.project.speakmate.ui.training.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -16,9 +15,8 @@ import com.project.speakmate.R
 import com.project.speakmate.ui.components.card.SpeakMateCard
 import com.project.speakmate.ui.components.lottie.AnimatedMascot
 import com.project.speakmate.ui.components.lottie.MascotAnimation
-import com.project.speakmate.ui.components.state.SpeakMateLoadingIndicator
+import com.project.speakmate.ui.components.state.ProcessingStatusRow
 import com.project.speakmate.ui.components.state.StatusContent
-import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.theme.DesignColor
 import com.project.speakmate.ui.theme.DesignTypography
 import com.project.speakmate.ui.training.state.GoalAssessmentPresentation
@@ -31,25 +29,21 @@ fun GoalAssessmentOutcome(
     modifier: Modifier = Modifier
 ) {
     val isProcessing = presentation == GoalAssessmentPresentation.PROCESSING
-    val isPassed = presentation == GoalAssessmentPresentation.NEXT_GOAL ||
-        presentation == GoalAssessmentPresentation.PATH_COMPLETED ||
-        presentation == GoalAssessmentPresentation.REPLAY_COMPLETED
-    val surface = when (presentation) {
-        GoalAssessmentPresentation.NEXT_GOAL,
-        GoalAssessmentPresentation.PATH_COMPLETED,
-        GoalAssessmentPresentation.REPLAY_COMPLETED -> DesignColor.SuccessContainer
-        GoalAssessmentPresentation.FAIL_CRITERIA,
-        GoalAssessmentPresentation.FAIL_REQUIRED_ACTION -> DesignColor.ErrorSurface
-        GoalAssessmentPresentation.PARTIAL -> DesignColor.WarningContainer
-        else -> DesignColor.SurfaceContainerHigh
-    }
-    val contentColor = when {
-        isPassed -> DesignColor.OnSuccessContainer
-        presentation == GoalAssessmentPresentation.PARTIAL -> DesignColor.OnWarningContainer
-        presentation == GoalAssessmentPresentation.FAIL_CRITERIA ||
-            presentation == GoalAssessmentPresentation.FAIL_REQUIRED_ACTION -> DesignColor.Error
-        else -> DesignColor.Text
-    }
+    val (surface, contentColor, mascot) =
+        when (presentation) {
+            GoalAssessmentPresentation.NEXT_GOAL,
+            GoalAssessmentPresentation.PATH_COMPLETED,
+            GoalAssessmentPresentation.PASSED ->
+                Triple(DesignColor.SuccessContainer, DesignColor.OnSuccessContainer, MascotAnimation.RESULT_PASS)
+            GoalAssessmentPresentation.PARTIAL ->
+                Triple(DesignColor.WarningContainer, DesignColor.OnWarningContainer, MascotAnimation.RESULT_ENCOURAGE)
+            GoalAssessmentPresentation.FAIL_CRITERIA,
+            GoalAssessmentPresentation.FAIL_REQUIRED_ACTION ->
+                Triple(DesignColor.ErrorSurface, DesignColor.Error, MascotAnimation.RESULT_ENCOURAGE)
+            GoalAssessmentPresentation.PROCESSING,
+            GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE ->
+                Triple(DesignColor.SurfaceContainerHigh, DesignColor.Text, MascotAnimation.ASSESSING)
+        }
     val content: @Composable () -> Unit = {
         StatusContent(
             title = title,
@@ -64,23 +58,12 @@ fun GoalAssessmentOutcome(
             descriptionColor = if (isProcessing) DesignColor.Muted else contentColor,
             illustration = {
                 AnimatedMascot(
-                    animation = when {
-                        isProcessing || presentation == GoalAssessmentPresentation.INSUFFICIENT_EVIDENCE ->
-                            MascotAnimation.ASSESSING
-                        isPassed -> MascotAnimation.RESULT_PASS
-                        else -> MascotAnimation.RESULT_ENCOURAGE
-                    },
+                    animation = mascot,
                     modifier = Modifier.size(240.dp),
                     iterations = if (isProcessing) LottieConstants.IterateForever else 1
                 )
                 if (isProcessing) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SpeakMateLoadingIndicator(size = 16.dp, strokeWidth = 1.dp)
-                        DetailText(text = stringResource(R.string.unit_result_grading_status))
-                    }
+                    ProcessingStatusRow(text = stringResource(R.string.unit_result_grading_status))
                 }
             }
         )

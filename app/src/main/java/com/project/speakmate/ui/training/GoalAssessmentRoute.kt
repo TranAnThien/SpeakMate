@@ -19,10 +19,10 @@ fun GoalAssessmentRoute(
     onBack: () -> Unit,
     onStartAssessment: () -> Unit,
     onReviewLessons: () -> Unit,
+    onReturnToPath: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: GoalAssessmentViewModel = hiltViewModel(),
-    noticeContent: @Composable () -> Unit = {},
-    onReturnToPath: () -> Unit = onBack
+    noticeContent: @Composable () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current

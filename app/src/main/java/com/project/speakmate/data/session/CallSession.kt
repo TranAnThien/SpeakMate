@@ -1,7 +1,6 @@
 package com.project.speakmate.data.session
 
 import com.project.speakmate.data.remote.ai.GeminiLiveEvent
-import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.CallActivityType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -13,14 +12,13 @@ class CallSession(
     val scope: CoroutineScope,
     val callingAtMillis: Long,
     var mediaRevision: Long,
-    val scenario: Scenario,
+    val systemPrompt: String,
     val activityType: CallActivityType
 ) {
     var timeoutJob: Job? = null
     var resumeJob: Job? = null
     var reconnectJob: Job? = null
     var microphoneJob: Job? = null
-    var pronunciationJob: Job? = null
     var audioGeneration = 0L
     @Volatile
     var connectionGeneration = 0L
@@ -30,9 +28,7 @@ class CallSession(
     var shouldResumeAfterReconnect = false
     var isFinalizing = false
     var endRequestedAtMillis: Long? = null
-    var pronunciationRevision = 0L
-    var isPronouncing = false
-    var isCallAudioHeld = false
+    val pronunciation = CallPronunciationHold()
     val speechEvidence = SpeechEvidenceTracker()
     val transcript = LiveTranscriptAssembler()
 }

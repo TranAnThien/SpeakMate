@@ -58,6 +58,7 @@ class AuthViewModelTest {
     fun setUp() {
         every { auth.isNetworkAvailable() } returns true
         every { auth.observeSignedInUserId() } returns signedInUserId
+        every { auth.getCurrentUserId() } answers { signedInUserId.value }
         every { auth.requireCurrentUserId() } answers { checkNotNull(signedInUserId.value) }
         coEvery { auth.signInWithGoogle(any()) } coAnswers
             {

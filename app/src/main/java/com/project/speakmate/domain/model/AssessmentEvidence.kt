@@ -10,8 +10,32 @@ data class AssessmentEvidence(
     val transcript: List<TranscriptMessage>,
     val audioDurationMillis: Long?,
     val assessmentAudioId: String? = null,
-    val operationId: String? = null,
-    val taskId: String? = null,
     val expiresAtMillis: Long? = null,
-    val userId: String? = null
-)
+    val userId: String? = null,
+    val feedbackLanguage: AppLanguage = AppLanguage.VIETNAMESE
+) {
+    companion object {
+        fun fromCallSession(
+            targetLevel: SpeakingLevel,
+            communicativeGoal: String,
+            session: CallSessionState,
+            userId: String,
+            expiresAtMillis: Long,
+            requiredActions: List<RequiredAction> = emptyList(),
+            transcript: List<TranscriptMessage> = session.transcript
+        ): AssessmentEvidence =
+            AssessmentEvidence(
+                targetLevel = targetLevel,
+                communicativeGoal = communicativeGoal,
+                requiredActions = requiredActions,
+                callOutcome = checkNotNull(session.outcome),
+                failure = session.failure,
+                hasUserSpeech = session.hasUserSpeech,
+                transcript = transcript,
+                audioDurationMillis = session.assessmentAudioDurationMillis,
+                assessmentAudioId = session.assessmentAudioId,
+                expiresAtMillis = expiresAtMillis,
+                userId = userId
+            )
+    }
+}

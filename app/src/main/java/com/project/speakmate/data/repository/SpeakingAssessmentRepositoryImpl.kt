@@ -1,20 +1,22 @@
 package com.project.speakmate.data.repository
 
+import android.util.Log
+import com.project.speakmate.BuildConfig
 import com.project.speakmate.data.audio.AssessmentAudioFileProvider
-import com.project.speakmate.data.audio.AssessmentAudioRecorder
 import com.project.speakmate.data.remote.ai.GeminiAssessmentClient
+import com.project.speakmate.data.remote.ai.GeminiConfig
 import com.project.speakmate.domain.model.AssessmentEvidence
 import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.AssessmentOwnershipException
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
+import com.project.speakmate.domain.repository.AppLanguageRepository
 import com.project.speakmate.domain.repository.AuthRepository
 import com.project.speakmate.domain.repository.SpeakingAssessmentRepository
 import com.project.speakmate.domain.rules.AssessmentRules
-import java.io.IOException
-import java.time.Clock
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 class SpeakingAssessmentRepositoryImpl
@@ -23,7 +25,7 @@ constructor(
     private val audioFiles: AssessmentAudioFileProvider,
     private val client: GeminiAssessmentClient,
     private val authRepository: AuthRepository,
-    private val clock: Clock
+    private val languageRepository: AppLanguageRepository
 ) : SpeakingAssessmentRepository {
     override suspend fun evaluate(evidence: AssessmentEvidence): AssessmentOutcome =
         withContext(Dispatchers.IO) {
@@ -33,9 +35,13 @@ constructor(
                     evaluateEvidence(evidence)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (stale: AssessmentOwnershipException) {
-                    throw stale
-                } catch (_: Exception) {
+                } catch (ownership: AssessmentOwnershipException) {
+                    throw ownership
+                } catch (failure: Exception) {
+                    logGrading(level = Log.ERROR) {
+                        "evaluate threw exception=${failure::class.java.name} message=${failure.message} " +
+                            "returning=${InsufficientEvidenceReason.EVALUATION_FAILED}"
+                    }
                     AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.EVALUATION_FAILED)
                 }
             if (requireOwner(evidence) != uid) throw AssessmentOwnershipException()
@@ -47,36 +53,50 @@ constructor(
 
     private suspend fun evaluateEvidence(evidence: AssessmentEvidence): AssessmentOutcome {
         val problem = AssessmentRules.findEvidenceProblem(evidence)
-        if (problem != null) return AssessmentOutcome.InsufficientEvidence(problem)
-        if (isExpired(evidence)) return unavailable()
-        val audioId = evidence.assessmentAudioId ?: return unavailable()
-        val file =
-            audioFiles.getAudioFile(audioId)
-                ?: return AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
+        if (problem != null) {
+            logGrading(level = Log.WARN) { "evidenceProblem=$problem returning=$problem" }
+            return AssessmentOutcome.InsufficientEvidence(problem)
+        }
+        val audioId = checkNotNull(evidence.assessmentAudioId)
         val wav =
-            try {
-                AssessmentAudioRecorder.getAudioBytes(file)
-            } catch (_: IOException) {
-                return AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
-            } ?: return AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
-        val evaluation = client.evaluate(evidence, wav)
-        if (isExpired(evidence)) return unavailable()
-        return AssessmentRules.assess(evidence, evaluation)
+            audioFiles.getAudioBytes(audioId) ?: run {
+                logGrading(level = Log.WARN) {
+                    "audioUnavailable returning=${InsufficientEvidenceReason.AUDIO_UNAVAILABLE}"
+                }
+                return unavailable()
+            }
+        val feedbackLanguage = languageRepository.observeLanguage().first()
+        val evaluation = client.evaluate(evidence.copy(feedbackLanguage = feedbackLanguage), wav)
+        val outcome = AssessmentRules.assess(evidence, evaluation)
+        logGrading(level = if (outcome is AssessmentOutcome.Evaluated) Log.DEBUG else Log.WARN) {
+            when (outcome) {
+                is AssessmentOutcome.Evaluated -> "assessEvaluated result=${outcome.result}"
+                is AssessmentOutcome.InsufficientEvidence ->
+                    if (outcome.reason == InsufficientEvidenceReason.EVALUATION_INVALID) {
+                        val rejection = AssessmentRules.findEvaluationRejection(evidence, evaluation)
+                        "evaluationRejection=${rejection?.name} returning=${outcome.reason}"
+                    } else {
+                        "assessInsufficient returning=${outcome.reason}"
+                    }
+            }
+        }
+        return outcome
+    }
+
+    private inline fun logGrading(level: Int = Log.DEBUG, message: () -> String) {
+        if (!BuildConfig.DEBUG) return
+        when (level) {
+            Log.ERROR -> Log.e(GeminiConfig.GRADING_LOG_TAG, message())
+            Log.WARN -> Log.w(GeminiConfig.GRADING_LOG_TAG, message())
+            else -> Log.d(GeminiConfig.GRADING_LOG_TAG, message())
+        }
     }
 
     private fun requireOwner(evidence: AssessmentEvidence): String {
-        val uid =
-            try {
-                authRepository.requireCurrentUserId()
-            } catch (_: IllegalStateException) {
-                throw AssessmentOwnershipException()
-            }
+        val uid = authRepository.getCurrentUserId() ?: throw AssessmentOwnershipException()
         if (evidence.userId != null && evidence.userId != uid) throw AssessmentOwnershipException()
         return uid
     }
-
-    private fun isExpired(evidence: AssessmentEvidence): Boolean =
-        evidence.expiresAtMillis?.let { clock.millis() >= it } == true
 
     private fun unavailable() = AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
 }

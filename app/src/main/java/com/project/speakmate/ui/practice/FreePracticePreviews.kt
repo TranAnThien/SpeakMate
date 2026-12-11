@@ -51,7 +51,6 @@ private object FreePracticePreviewFixtures {
 
     val cafePrep = ScenarioPreparationUiState(
         presentation = ScenarioPreparationPresentation.SUCCESS,
-        practiceId = "cafe",
         scenarioId = "scenario-cafe",
         category = "Đời sống",
         title = "Gọi món tại quán cà phê",
@@ -65,7 +64,6 @@ private object FreePracticePreviewFixtures {
 
     val hotelPrep = ScenarioPreparationUiState(
         presentation = ScenarioPreparationPresentation.SUCCESS,
-        practiceId = "hotel",
         scenarioId = "scenario-hotel",
         category = "Du lịch",
         title = "Khách sạn",
@@ -79,7 +77,6 @@ private object FreePracticePreviewFixtures {
 
     val officePrep = ScenarioPreparationUiState(
         presentation = ScenarioPreparationPresentation.SUCCESS,
-        practiceId = "office",
         scenarioId = "scenario-office",
         category = "Công việc",
         title = "Văn phòng",

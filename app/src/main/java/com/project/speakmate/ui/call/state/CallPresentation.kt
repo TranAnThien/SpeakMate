@@ -12,5 +12,8 @@ enum class CallPresentation {
     RECONNECTING,
     MICROPHONE_BLOCKED,
     BARGE_IN,
-    FAILED
+    FAILED;
+
+    val isListening: Boolean
+        get() = this == LISTENING || this == USER_SPEAKING || this == BARGE_IN
 }

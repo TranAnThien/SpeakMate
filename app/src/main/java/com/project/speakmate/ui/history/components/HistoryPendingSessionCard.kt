@@ -50,8 +50,8 @@ fun HistoryPendingSessionCard(
     onRetrySave: () -> Unit,
     onSaveUnassessed: () -> Unit,
     onDiscard: () -> Unit,
-    modifier: Modifier = Modifier,
-    onOpen: () -> Unit = {}
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val date = rememberHistoryDate(session.startedAtMillis)
     val time = rememberHistoryTime(session.startedAtMillis)

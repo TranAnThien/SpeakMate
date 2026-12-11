@@ -25,7 +25,8 @@ class SpeakingEvaluationResponse(private val evaluationJson: String) {
                     .put(GeminiWireField.USER_QUOTE, JSONObject().put(GeminiWireField.TYPE, GeminiWireField.STRING)), listOf(GeminiWireField.IS_COMPLETED, GeminiWireField.USER_QUOTE)))
             }
             properties.put(GeminiWireField.REQUIRED_ACTIONS, objectSchema(actionProperties, requiredActionIds))
-            return objectSchema(properties, criteriaKeys + GeminiWireField.REQUIRED_ACTIONS)
+            properties.put(GeminiWireField.OVERALL_FEEDBACK, JSONObject().put(GeminiWireField.TYPE, GeminiWireField.STRING))
+            return objectSchema(properties, criteriaKeys + GeminiWireField.REQUIRED_ACTIONS + GeminiWireField.OVERALL_FEEDBACK)
         }
 
         private fun createCriterionSchema(): JSONObject = objectSchema(JSONObject()
@@ -42,7 +43,7 @@ class SpeakingEvaluationResponse(private val evaluationJson: String) {
 
     fun toDomain(): SpeakingEvaluation {
         val json = JSONObject(evaluationJson)
-        requireKeys(json, setOf(GeminiWireField.RANGE, GeminiWireField.ACCURACY, GeminiWireField.FLUENCY, GeminiWireField.INTERACTION, GeminiWireField.COHERENCE, GeminiWireField.REQUIRED_ACTIONS))
+        requireKeys(json, setOf(GeminiWireField.RANGE, GeminiWireField.ACCURACY, GeminiWireField.FLUENCY, GeminiWireField.INTERACTION, GeminiWireField.COHERENCE, GeminiWireField.REQUIRED_ACTIONS, GeminiWireField.OVERALL_FEEDBACK))
         val actions = json.getJSONObject(GeminiWireField.REQUIRED_ACTIONS)
         return SpeakingEvaluation(
             range = readCriterion(json.getJSONObject(GeminiWireField.RANGE)),
@@ -54,7 +55,8 @@ class SpeakingEvaluationResponse(private val evaluationJson: String) {
                 val action = actions.getJSONObject(id)
                 requireKeys(action, setOf(GeminiWireField.IS_COMPLETED, GeminiWireField.USER_QUOTE))
                 RequiredActionJudgement(action.requireBoolean(GeminiWireField.IS_COMPLETED), action.requireString(GeminiWireField.USER_QUOTE))
-            }
+            },
+            overallFeedback = json.requireString(GeminiWireField.OVERALL_FEEDBACK)
         )
     }
 

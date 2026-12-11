@@ -1,13 +1,10 @@
 package com.project.speakmate
 
 import android.content.Context
-import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
@@ -24,6 +21,7 @@ import com.project.speakmate.app.AppNavigation
 import com.project.speakmate.app.AppRoute
 import com.project.speakmate.app.SpeakMateWindowContent
 import com.project.speakmate.app.hideSpeakMateSystemBars
+import com.project.speakmate.app.setupSpeakMateWindow
 import com.project.speakmate.domain.repository.PracticeCompletionRepository
 import com.project.speakmate.ui.auth.AuthRoute
 import com.project.speakmate.ui.auth.AuthViewModel
@@ -48,16 +46,12 @@ class MainActivity : ComponentActivity() {
     private val recoveryViewModel: CallRecoveryViewModel by viewModels()
 
     override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(AppLocaleProvider().wrap(base))
+        super.attachBaseContext(AppLocaleProvider.wrap(base))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-        )
-        hideSpeakMateSystemBars(window)
+        setupSpeakMateWindow()
         setContent {
             SpeakMateTheme {
                 SpeakMateWindowContent {

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.project.speakmate.domain.model.FreePractice
 import com.project.speakmate.domain.repository.PracticeRepository
+import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.domain.repository.ScenarioCatalogSnapshot
 import com.project.speakmate.ui.components.ContentFilterUiState
 import com.project.speakmate.ui.practice.state.CatalogSyncBanner
@@ -28,7 +29,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class PracticeViewModel @Inject constructor(private val practiceRepository: PracticeRepository) : ViewModel() {
+class PracticeViewModel
+@Inject
+constructor(
+    private val practiceRepository: PracticeRepository,
+    private val scenarioRepository: ScenarioRepository
+) : ViewModel() {
 
     private data class MappedCatalog(
         val items: List<ScenarioItemUiState>,
@@ -263,7 +269,7 @@ class PracticeViewModel @Inject constructor(private val practiceRepository: Prac
                         async {
                             val scenario =
                                 try {
-                                    practiceRepository.getScenario(fp.scenarioId, requireServer).getOrThrow()
+                                    scenarioRepository.getScenario(fp.scenarioId, requireServer) ?: return@async null
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (_: Exception) {

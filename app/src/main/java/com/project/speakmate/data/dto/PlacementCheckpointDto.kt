@@ -8,6 +8,7 @@ import com.project.speakmate.domain.model.PlacementStep
 import com.project.speakmate.domain.model.PlacementTaskRecord
 import com.project.speakmate.domain.model.SpeakingCriteriaResult
 import com.project.speakmate.domain.model.SpeakingLevel
+import com.project.speakmate.domain.rules.PlacementRules
 import com.project.speakmate.utils.extension.default
 import com.project.speakmate.utils.extension.requireBoolean
 import com.project.speakmate.utils.extension.requireLong
@@ -109,27 +110,33 @@ class PlacementCheckpointDto(private val checkpointJson: String) {
             val scenarioIds = json.getJSONArray(USED_SCENARIO_IDS)
             val retryCount = json.requireLong(TECHNICAL_RETRY_COUNT)
             require(retryCount in 0..Int.MAX_VALUE.toLong())
+            val createdAtMillis = json.requireLong(CREATED_AT_MILLIS)
+            val parsedRecords = List(records.length()) { readRecord(records.getJSONObject(it)) }
             PlacementCheckpoint(
                 userId = json.requireString(USER_ID),
                 step = PlacementStep.valueOf(json.requireString(STEP)),
                 currentTaskId = readNullableString(json, CURRENT_TASK_ID),
-                records = List(records.length()) { readRecord(records.getJSONObject(it)) },
+                records = parsedRecords,
                 candidateLevel = SpeakingLevel.valueOf(json.requireString(CANDIDATE_LEVEL)),
                 usedScenarioIds =
                     List(scenarioIds.length()) {
                         scenarioIds.get(it) as? String ?: throw JSONException(USED_SCENARIO_IDS)
                     },
                 technicalRetryCount = retryCount.toInt(),
-                createdAtMillis = json.requireLong(CREATED_AT_MILLIS),
-                expiresAtMillis = if (json.has(EXPIRES_AT_MILLIS)) json.requireLong(EXPIRES_AT_MILLIS) else 0L,
+                createdAtMillis = createdAtMillis,
+                expiresAtMillis =
+                    if (json.has(EXPIRES_AT_MILLIS)) {
+                        json.requireLong(EXPIRES_AT_MILLIS)
+                    } else {
+                        createdAtMillis + PlacementRules.CHECKPOINT_TTL_MILLIS
+                    },
                 pendingResult =
                     if (json.get(PENDING_RESULT) == JSONObject.NULL) null
                     else {
-                        val result = readResult(json.getJSONObject(PENDING_RESULT))
-                        val record =
-                            if (records.length() > 0) readRecord(records.getJSONObject(records.length() - 1)) else null
-                        if (json.getJSONObject(PENDING_RESULT).has(RESULT)) result
-                        else result.copy(taskResult = record?.result)
+                        val pendingJson = json.getJSONObject(PENDING_RESULT)
+                        val result = readResult(pendingJson)
+                        if (pendingJson.has(RESULT)) result
+                        else result.copy(taskResult = parsedRecords.lastOrNull()?.result)
                     }
             )
         } catch (_: JSONException) {

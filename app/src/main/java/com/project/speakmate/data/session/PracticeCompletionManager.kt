@@ -1,10 +1,12 @@
 package com.project.speakmate.data.session
 
+import android.util.Log
+import com.project.speakmate.BuildConfig
+import com.project.speakmate.data.remote.ai.GeminiConfig
 import com.project.speakmate.di.ApplicationScope
 import com.project.speakmate.domain.model.AssessmentEvidence
 import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.CallActivityContext
-import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CompletedPractice
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.PendingPracticeCompletion
@@ -13,18 +15,19 @@ import com.project.speakmate.domain.model.PracticeCompletionState
 import com.project.speakmate.domain.model.PracticeCompletionStatus
 import com.project.speakmate.domain.model.PracticeSaveException
 import com.project.speakmate.domain.model.PracticeSaveFailure
-import com.project.speakmate.domain.model.PracticeType
 import com.project.speakmate.domain.repository.AuthRepository
 import com.project.speakmate.domain.repository.HistoryRepository
 import com.project.speakmate.domain.repository.SpeakingAssessmentRepository
 import com.project.speakmate.domain.rules.PracticeCompletionRules
 import com.project.speakmate.domain.rules.PracticeSaveRetryRules
+import com.project.speakmate.utils.AppConstant
 import com.project.speakmate.utils.extension.default
 import com.project.speakmate.utils.extension.defaultEmpty
 import java.time.Clock
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -96,32 +99,28 @@ constructor(
                 }
             }
             resumePendingSaves()
-        } else
-            entries.values.forEach {
-                it.automaticRetryJob?.cancel()
-                it.automaticRetryJob = null
+        } else {
+            entries.values.forEach { entry ->
+                synchronized(entry) {
+                    entry.automaticRetryJob?.cancel()
+                    entry.automaticRetryJob = null
+                }
             }
+        }
     }
 
     fun resumePendingSaves() {
         if (!isNetworkAvailable) return
         entries.forEach { (id, entry) ->
-            val state = entry.state.value as? PracticeCompletionState.SaveFailed ?: return@forEach
-            if (!state.isSaving &&
-                entry.automaticRetryJob?.isActive != true &&
-                PracticeSaveRetryRules.canRetry(state.reason)) {
+            if (entry.retryableFailure() != null && entry.automaticRetryJob?.isActive != true) {
                 scheduleRetry(id, entry)
             }
         }
     }
 
     private fun scheduleRetry(attemptId: String, entry: CompletionEntry) {
-        val failed = entry.state.value as? PracticeCompletionState.SaveFailed ?: return
-        if (failed.isSaving ||
-            !isNetworkAvailable ||
-            !PracticeSaveRetryRules.canRetry(failed.reason) ||
-            ownedEntry(attemptId) !== entry)
-            return
+        val failed = entry.retryableFailure() ?: return
+        if (!isNetworkAvailable || ownedEntry(attemptId) !== entry) return
         synchronized(entry) {
             if (entry.automaticRetryJob?.isActive == true) return
             val delayMillis = PracticeSaveRetryRules.getDelayMillis(entry.automaticAttempts) ?: return
@@ -132,18 +131,11 @@ constructor(
                     delay(delayMillis)
                     entry.automaticRetryJob = null
                     if (!isNetworkAvailable || ownedEntry(attemptId) !== entry) return@launch
-                    val pending = entry.state.value as? PracticeCompletionState.SaveFailed ?: return@launch
-                    if (pending.isSaving ||
-                        !PracticeSaveRetryRules.canRetry(pending.reason) ||
-                        !entry.state.compareAndSet(
-                            pending,
-                            pending.copy(isSaving = true, nextRetryAtEpochMillis = null)
-                        ))
-                        return@launch
+                    val pending = entry.retryableFailure() ?: return@launch
+                    if (!startSave(entry, pending)) return@launch
                     entry.automaticAttempts++
-                    entry.status = PracticeCompletionStatus.SAVING
                     publishPending()
-                    entry.scope.launch { save(attemptId = attemptId, entry = entry, completion = pending.completion) }
+                    save(attemptId = attemptId, entry = entry, completion = pending.completion)
                 }
         }
     }
@@ -164,12 +156,7 @@ constructor(
     fun completePractice(practice: CompletedPractice): String? =
         synchronized(pendingLock) {
             if (!PracticeCompletionRules.canComplete(practice)) return null
-            val userId =
-                try {
-                    authRepository.requireCurrentUserId()
-                } catch (_: IllegalStateException) {
-                    return null
-                }
+            val userId = authRepository.getCurrentUserId() ?: return null
             entries.entries
                 .firstOrNull { (_, entry) ->
                     entry.userId == userId &&
@@ -188,42 +175,24 @@ constructor(
             val summary =
                 PendingPracticeCompletion(
                     attemptId = attemptId,
-                    practiceType =
-                        when (practice.context.activityType) {
-                            CallActivityType.FREE_PRACTICE -> PracticeType.FREE_PRACTICE
-                            CallActivityType.TRAINING_UNIT -> PracticeType.TRAINING_UNIT
-                            else -> PracticeType.GOAL_ASSESSMENT
-                        },
+                    practiceType = PracticeCompletionRules.getPracticeType(practice.context),
                     scenarioTitle = practice.context.scenario.name,
                     startedAtEpochMillis = requireNotNull(practice.session.startedAtEpochMillis),
                     status = PracticeCompletionStatus.GRADING
                 )
-            val session = practice.session.copy(transcript = practice.session.transcript.toList())
-            val context =
-                when (val current = practice.context) {
-                    is CallActivityContext.Training ->
-                        current.copy(
-                            activityScenario =
-                                current.activityScenario.copy(
-                                    requiredActions = current.activityScenario.requiredActions.toList()
-                                )
-                        )
-                    else -> current
-                }
-            val snapshot = practice.copy(session = session, context = context)
             val entry =
                 CompletionEntry(
                     userId = userId,
                     scope = entryScope,
                     summary = summary,
-                    practice = snapshot,
+                    practice = practice,
                     createdAtMillis = clock.millis()
                 )
             entries[attemptId] = entry
             publishPending()
             entry.expiryJob =
                 entry.scope.launch {
-                    delay(PracticeCompletionRules.AUDIO_RETENTION_MILLIS)
+                    delay(AppConstant.ASSESSMENT_RETENTION_MILLIS)
                     clearEntryAudio(entry)
                 }
             entry.scope.launch { grade(attemptId, entry) }
@@ -240,13 +209,8 @@ constructor(
                 if (entry == null || entry.userId != uid) flowOf(PracticeCompletionState.Unavailable)
                 else
                     entry.state.map { state ->
-                        val current =
-                            try {
-                                authRepository.requireCurrentUserId()
-                            } catch (_: IllegalStateException) {
-                                null
-                            }
-                        if (current == entry.userId) state else PracticeCompletionState.Unavailable
+                        if (authRepository.getCurrentUserId() == entry.userId) state
+                        else PracticeCompletionState.Unavailable
                     }
             }
             .distinctUntilChanged()
@@ -254,13 +218,7 @@ constructor(
 
     fun observePendingCompletions(): Flow<List<PendingPracticeCompletion>> =
         combine(pendingByUser, authRepository.observeSignedInUserId()) { pending, uid ->
-            val current =
-                try {
-                    authRepository.requireCurrentUserId()
-                } catch (_: IllegalStateException) {
-                    null
-                }
-            if (uid != null && uid == current) pending[uid].defaultEmpty() else emptyList()
+            if (uid != null && uid == authRepository.getCurrentUserId()) pending[uid].defaultEmpty() else emptyList()
         }
             .distinctUntilChanged()
 
@@ -272,7 +230,6 @@ constructor(
             return
         }
         if (!entry.state.compareAndSet(pending, PracticeCompletionState.RetryingGrading)) return
-        entry.status = PracticeCompletionStatus.GRADING
         publishPending()
         entry.scope.launch { grade(attemptId, entry) }
     }
@@ -281,16 +238,9 @@ constructor(
         val entry = ownedEntry(attemptId) ?: return
         val pending = entry.state.value as? PracticeCompletionState.AwaitingGrading ?: return
         val reason =
-            if (PracticeCompletionRules.isEvidenceExpired(entry.createdAtMillis, clock.millis()))
-                InsufficientEvidenceReason.AUDIO_UNAVAILABLE
-            else pending.reason
-        val completion =
-            PracticeCompletionRules.createCompletion(
-                attemptId = attemptId,
-                practice = entry.practice,
-                outcome = AssessmentOutcome.InsufficientEvidence(reason)
-            )
-        if (!entry.state.compareAndSet(pending, PracticeCompletionState.Saving(completion))) return
+            if (isExpired(entry)) InsufficientEvidenceReason.AUDIO_UNAVAILABLE else pending.reason
+        val completion = saveUnavailable(attemptId = attemptId, entry = entry, pending = pending, reason = reason)
+            ?: return
         entry.expiryJob?.cancel()
         entry.scope.launch {
             clearEntryAudio(entry)
@@ -300,29 +250,37 @@ constructor(
 
     private fun ownedEntry(attemptId: String): CompletionEntry? {
         val entry = entries[attemptId] ?: return null
-        return try {
-            entry.takeIf { authRepository.requireCurrentUserId() == it.userId }
-        } catch (_: IllegalStateException) {
-            null
-        }
+        return entry.takeIf { authRepository.getCurrentUserId() == it.userId }
     }
 
     private suspend fun grade(attemptId: String, entry: CompletionEntry) {
         var retainAudio = false
+        val flowType = PracticeCompletionRules.getPracticeType(entry.practice.context)
+        logGrading {
+            "PracticeCompletionManager start flow=$flowType " +
+                "transcriptTurns=${entry.practice.session.transcript.size}"
+        }
         try {
-            check(ownedEntry(attemptId) === entry)
-            val createdAt = entry.createdAtMillis
-            val expired = PracticeCompletionRules.isEvidenceExpired(createdAt, clock.millis())
+            if (ownedEntry(attemptId) !== entry) return
+            val isExpiredBefore = isExpired(entry)
+            var evaluationFailure: Exception? = null
             val outcome =
-                if (expired) AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
-                else evaluate(entry, attemptId)
+                if (isExpiredBefore) {
+                    audioUnavailable()
+                } else {
+                    try {
+                        evaluate(entry, attemptId)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        evaluationFailure = failure
+                        AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.EVALUATION_FAILED)
+                    }
+                }
             currentCoroutineContext().ensureActive()
             if (ownedEntry(attemptId) !== entry) return
-            val completedOutcome =
-                if (entry.practice.context is CallActivityContext.Training &&
-                    PracticeCompletionRules.isEvidenceExpired(createdAt, clock.millis()))
-                    AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
-                else outcome
+            val expired = isExpired(entry)
+            val completedOutcome = if (expired) audioUnavailable() else outcome
             val completion =
                 PracticeCompletionRules.createCompletion(
                     attemptId = attemptId,
@@ -330,6 +288,19 @@ constructor(
                     outcome = completedOutcome
                 )
             val normalized = completion.outcome
+            if (evaluationFailure != null) {
+                logGrading(isWarning = true) {
+                    "PracticeCompletionManager failed flow=$flowType " +
+                        "evaluateCalls=${entry.evaluateCallCount.get()} " +
+                        "exception=${evaluationFailure::class.java.name} " +
+                        "finalOutcome=$normalized"
+                }
+            } else {
+                logGrading {
+                    "PracticeCompletionManager finished flow=$flowType " +
+                        "evaluateCalls=${entry.evaluateCallCount.get()} finalOutcome=$normalized"
+                }
+            }
             if (normalized is AssessmentOutcome.InsufficientEvidence &&
                 PracticeCompletionRules.canRetryGrading(normalized.reason) &&
                 !expired) {
@@ -338,67 +309,87 @@ constructor(
             } else {
                 save(attemptId = attemptId, entry = entry, completion = completion)
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            if (ownedEntry(attemptId) === entry) {
-                retainAudio = true
-                awaitGrading(
-                    attemptId = attemptId,
-                    entry = entry,
-                    reason = InsufficientEvidenceReason.EVALUATION_FAILED
-                )
-            }
         } finally {
             if (!retainAudio) clearEntryAudio(entry)
         }
     }
 
     private fun awaitGrading(attemptId: String, entry: CompletionEntry, reason: InsufficientEvidenceReason) {
-        entry.status = PracticeCompletionStatus.AWAITING_GRADING
         entry.state.value =
             PracticeCompletionState.AwaitingGrading(
                 reason,
-                entry.createdAtMillis + PracticeCompletionRules.AUDIO_RETENTION_MILLIS
+                entry.createdAtMillis + AppConstant.ASSESSMENT_RETENTION_MILLIS
             )
         publishPending()
         entry.expiryJob?.cancel()
         entry.expiryJob =
             entry.scope.launch {
                 delay(
-                    (entry.createdAtMillis + PracticeCompletionRules.AUDIO_RETENTION_MILLIS - clock.millis()).coerceIn(
+                    (entry.createdAtMillis + AppConstant.ASSESSMENT_RETENTION_MILLIS - clock.millis()).coerceIn(
                         0L,
-                        PracticeCompletionRules.AUDIO_RETENTION_MILLIS
+                        AppConstant.ASSESSMENT_RETENTION_MILLIS
                     )
                 )
                 if (ownedEntry(attemptId) !== entry) return@launch
                 clearEntryAudio(entry)
                 val pending = entry.state.value as? PracticeCompletionState.AwaitingGrading ?: return@launch
                 val completion =
-                    PracticeCompletionRules.createCompletion(
+                    saveUnavailable(
                         attemptId = attemptId,
-                        practice = entry.practice,
-                        outcome = AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
-                    )
-                if (entry.state.compareAndSet(pending, PracticeCompletionState.Saving(completion))) {
-                    save(attemptId = attemptId, entry = entry, completion = completion)
-                }
+                        entry = entry,
+                        pending = pending,
+                        reason = InsufficientEvidenceReason.AUDIO_UNAVAILABLE
+                    ) ?: return@launch
+                save(attemptId = attemptId, entry = entry, completion = completion)
             }
     }
 
     fun retrySave(attemptId: String) {
         val entry = ownedEntry(attemptId) ?: return
-        val failed = entry.state.value as? PracticeCompletionState.SaveFailed ?: return
-        if (failed.isSaving ||
-            !PracticeSaveRetryRules.canRetry(failed.reason) ||
-            !entry.state.compareAndSet(failed, failed.copy(isSaving = true, nextRetryAtEpochMillis = null)))
-            return
+        val failed = entry.retryableFailure() ?: return
+        if (!startSave(entry, failed)) return
         entry.automaticRetryJob?.cancel()
         entry.automaticRetryJob = null
-        entry.status = PracticeCompletionStatus.SAVING
         publishPending()
         entry.scope.launch { save(attemptId = attemptId, entry = entry, completion = failed.completion) }
     }
+
+    private fun CompletionEntry.retryableFailure(): PracticeCompletionState.SaveFailed? =
+        (state.value as? PracticeCompletionState.SaveFailed)?.takeIf {
+            !it.isSaving && PracticeSaveRetryRules.canRetry(it.reason)
+        }
+
+    private fun startSave(entry: CompletionEntry, failed: PracticeCompletionState.SaveFailed): Boolean =
+        entry.state.compareAndSet(failed, failed.copy(isSaving = true, nextRetryAtEpochMillis = null))
+
+    private fun saveUnavailable(
+        attemptId: String,
+        entry: CompletionEntry,
+        pending: PracticeCompletionState.AwaitingGrading,
+        reason: InsufficientEvidenceReason
+    ): PracticeCompletion? {
+        val completion =
+            PracticeCompletionRules.createCompletion(
+                attemptId = attemptId,
+                practice = entry.practice,
+                outcome = AssessmentOutcome.InsufficientEvidence(reason)
+            )
+        if (!entry.state.compareAndSet(pending, PracticeCompletionState.Saving(completion))) return null
+        publishPending()
+        return completion
+    }
+
+    private fun isExpired(entry: CompletionEntry): Boolean =
+        PracticeCompletionRules.isEvidenceExpired(entry.createdAtMillis, clock.millis())
+
+    private inline fun logGrading(isWarning: Boolean = false, message: () -> String) {
+        if (!BuildConfig.DEBUG) return
+        if (isWarning) Log.w(GeminiConfig.GRADING_LOG_TAG, message())
+        else Log.d(GeminiConfig.GRADING_LOG_TAG, message())
+    }
+
+    private fun audioUnavailable(): AssessmentOutcome =
+        AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.AUDIO_UNAVAILABLE)
 
     fun releaseCompletion(attemptId: String) {
         val entry = ownedEntry(attemptId) ?: return
@@ -409,28 +400,18 @@ constructor(
     private suspend fun evaluate(entry: CompletionEntry, attemptId: String): AssessmentOutcome? {
         val practice = entry.practice
         val training = (practice.context as? CallActivityContext.Training)?.activityScenario ?: return null
-        return try {
-            assessmentRepository.evaluate(
-                AssessmentEvidence(
-                    targetLevel = training.targetLevel,
-                    communicativeGoal = training.communicativeGoal,
-                    requiredActions = training.requiredActions.toList(),
-                    callOutcome = requireNotNull(practice.session.outcome),
-                    failure = practice.session.failure,
-                    hasUserSpeech = practice.session.hasUserSpeech,
-                    transcript = PracticeCompletionRules.getFinalTranscripts(practice.session.transcript),
-                    audioDurationMillis = practice.session.assessmentAudioDurationMillis,
-                    assessmentAudioId = practice.session.assessmentAudioId,
-                    operationId = attemptId,
-                    userId = entry.userId,
-                    expiresAtMillis = entry.createdAtMillis + PracticeCompletionRules.AUDIO_RETENTION_MILLIS
-                )
+        entry.evaluateCallCount.incrementAndGet()
+        return assessmentRepository.evaluate(
+            AssessmentEvidence.fromCallSession(
+                targetLevel = training.targetLevel,
+                communicativeGoal = training.communicativeGoal,
+                session = practice.session,
+                userId = entry.userId,
+                expiresAtMillis = entry.createdAtMillis + AppConstant.ASSESSMENT_RETENTION_MILLIS,
+                requiredActions = training.requiredActions,
+                transcript = PracticeCompletionRules.getFinalTranscripts(practice.session.transcript)
             )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            AssessmentOutcome.InsufficientEvidence(InsufficientEvidenceReason.EVALUATION_FAILED)
-        }
+        )
     }
 
     private suspend fun save(attemptId: String, entry: CompletionEntry, completion: PracticeCompletion) {
@@ -440,7 +421,6 @@ constructor(
                 check(authRepository.requireCurrentUserId() == entry.userId)
                 if (entry.state.value !is PracticeCompletionState.SaveFailed)
                     entry.state.value = PracticeCompletionState.Saving(completion)
-                entry.status = PracticeCompletionStatus.SAVING
                 publishPending()
                 currentCoroutineContext().ensureActive()
                 if (entries[attemptId] !== entry) return
@@ -474,7 +454,6 @@ constructor(
                         PracticeCompletionState.SaveFailed(completion, reason = reason)
                     ))
                         return
-                    entry.status = PracticeCompletionStatus.SAVE_FAILED
                     publishPending()
                     scheduleRetry(attemptId, entry)
                 }
@@ -506,18 +485,15 @@ constructor(
     private fun publishPending() {
         synchronized(pendingLock) {
             val pending =
-                entries.values
-                    .filter {
-                        it.state.value != PracticeCompletionState.Unavailable &&
-                            it.state.value !is PracticeCompletionState.Saved
-                    }
-                    .map {
-                        it.userId to
-                            it.summary.copy(
-                                status = it.status,
-                                saveFailure = (it.state.value as? PracticeCompletionState.SaveFailed)?.reason
-                            )
-                    }
+                entries.values.mapNotNull { entry ->
+                    val state = entry.state.value
+                    val status = toPendingStatus(state) ?: return@mapNotNull null
+                    entry.userId to
+                        entry.summary.copy(
+                            status = status,
+                            saveFailure = (state as? PracticeCompletionState.SaveFailed)?.reason
+                        )
+                }
             pendingByUser.value =
                 pending
                     .groupBy { it.first }
@@ -531,6 +507,18 @@ constructor(
                     }
         }
     }
+
+    private fun toPendingStatus(state: PracticeCompletionState): PracticeCompletionStatus? =
+        when (state) {
+            PracticeCompletionState.Grading,
+            PracticeCompletionState.RetryingGrading -> PracticeCompletionStatus.GRADING
+            is PracticeCompletionState.AwaitingGrading -> PracticeCompletionStatus.AWAITING_GRADING
+            is PracticeCompletionState.Saving -> PracticeCompletionStatus.SAVING
+            is PracticeCompletionState.SaveFailed ->
+                if (state.isSaving) PracticeCompletionStatus.SAVING else PracticeCompletionStatus.SAVE_FAILED
+            is PracticeCompletionState.Saved,
+            PracticeCompletionState.Unavailable -> null
+        }
 
     private suspend fun clearEntryAudio(entry: CompletionEntry) {
         val audioId = entry.practice.session.assessmentAudioId ?: return
@@ -563,7 +551,7 @@ constructor(
         @Volatile var automaticAttempts = 0
         val isRead = AtomicBoolean(false)
         val isAudioCleared = AtomicBoolean(false)
+        val evaluateCallCount = AtomicInteger(0)
         val mutex = Mutex()
-        @Volatile var status = PracticeCompletionStatus.GRADING
     }
 }

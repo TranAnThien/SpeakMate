@@ -14,6 +14,7 @@ import com.project.speakmate.domain.model.PlacementStopReason
 import com.project.speakmate.domain.model.PlacementTaskRecord
 import com.project.speakmate.domain.model.PlacementTransition
 import com.project.speakmate.domain.model.SpeakingLevel
+import com.project.speakmate.utils.AppConstant
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,7 +39,7 @@ class PlacementRulesTest {
         assertEquals(0L, PlacementRules.getResultDelayMillis(checkpoint, checkpoint.expiresAtMillis + 1L))
         assertEquals(1L, PlacementRules.getResultDelayMillis(checkpoint, checkpoint.expiresAtMillis - 1L))
         assertEquals(
-            PracticeCompletionRules.AUDIO_RETENTION_MILLIS,
+            AppConstant.ASSESSMENT_RETENTION_MILLIS,
             PlacementRules.getResultDelayMillis(checkpoint, checkpoint.createdAtMillis)
         )
     }

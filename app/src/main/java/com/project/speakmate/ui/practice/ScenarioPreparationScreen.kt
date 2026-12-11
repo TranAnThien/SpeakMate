@@ -65,8 +65,8 @@ fun ScenarioPreparationScreen(
     state: ScenarioPreparationUiState,
     onBack: () -> Unit,
     onStartCall: () -> Unit,
-    onRetry: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onRetry: () -> Unit = {},
     onBackToCatalog: () -> Unit = onBack,
     noticeContent: @Composable () -> Unit = {}
 ) {

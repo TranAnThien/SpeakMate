@@ -1,11 +1,9 @@
 package com.project.speakmate.data.session
 
-import com.project.speakmate.data.audio.PlaybackProgress
 import com.project.speakmate.data.remote.ai.GeminiLiveEvent
 import com.project.speakmate.domain.model.CallFailure
 import com.project.speakmate.domain.model.CallActivityType
 import com.project.speakmate.domain.model.CallOutcome
-import com.project.speakmate.domain.model.Scenario
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 
@@ -16,9 +14,9 @@ interface CallSessionMedia {
     fun finishAssessmentRecording(outcome: CallOutcome)
     fun hasMicrophonePermission(): Boolean
     fun isMicrophoneSilenced(): Boolean
-    fun connect(scenario: Scenario, onEvent: (GeminiLiveEvent) -> Unit, onFailure: (CallFailure) -> Unit)
+    fun connect(systemPrompt: String, onEvent: (GeminiLiveEvent) -> Unit, onFailure: (CallFailure) -> Unit)
     fun reconnect(
-        scenario: Scenario,
+        systemPrompt: String,
         resumptionHandle: String,
         onEvent: (GeminiLiveEvent) -> Unit,
         onFailure: (CallFailure) -> Unit
@@ -34,7 +32,7 @@ interface CallSessionMedia {
     fun enableDownlink(generation: Long, requiresIdleTurn: Boolean): CallFailure?
     fun enqueuePlayback(chunk: ByteArray): Boolean
     fun markPlaybackTurn()
-    fun clearPlayback(): PlaybackProgress
+    fun clearPlayback(): Float
     fun setPlaybackPaused(isPaused: Boolean)
     fun speakPronunciation(text: String, onStarted: () -> Unit, onFinished: (Boolean) -> Unit)
     fun stopPronunciation()

@@ -36,6 +36,7 @@ class PronunciationPlayer @Inject constructor(
     private var activeCanRetry = false
     private var activeCallback: ((Boolean) -> Unit)? = null
     private var retryRunnable: Runnable? = null
+    private var retryCallback: ((Boolean) -> Unit)? = null
 
     init {
         mainHandler.post {
@@ -187,8 +188,10 @@ class PronunciationPlayer @Inject constructor(
         if (shouldRetry && text != null && started != null && callback != null) {
             val current = engine
             if (current != null && isReady) {
+                retryCallback = callback
                 val runnable = Runnable {
                     retryRunnable = null
+                    retryCallback = null
                     val latest = engine
                     if (!isReleased && latest != null && isReady) {
                         speakNow(latest, text, started, callback, canRetry = false)
@@ -207,6 +210,8 @@ class PronunciationPlayer @Inject constructor(
     private fun stopActive() {
         retryRunnable?.let(mainHandler::removeCallbacks)
         retryRunnable = null
+        val scheduledRetryCallback = retryCallback
+        retryCallback = null
         val callback = activeCallback
         activeUtteranceId = null
         activeText = null
@@ -214,6 +219,7 @@ class PronunciationPlayer @Inject constructor(
         activeStarted = null
         activeCallback = null
         if (callback != null) runCatching { engine?.stop() }
+        scheduledRetryCallback?.invoke(false)
     }
 
     private fun failPending() {

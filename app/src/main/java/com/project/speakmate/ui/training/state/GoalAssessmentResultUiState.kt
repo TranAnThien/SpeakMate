@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.PracticeSaveFailure
 import com.project.speakmate.domain.model.SpeakingLevel
-import com.project.speakmate.domain.rules.PracticeSaveRetryRules
+import com.project.speakmate.utils.extension.canRetrySave
 
 @Immutable
 data class GoalAssessmentResultUiState(
@@ -38,5 +38,5 @@ data class GoalAssessmentResultUiState(
         get() = resultActions.count { it.evaluation == UnitResultEvaluation.PASSED }
 
     val canRetrySave: Boolean
-        get() = saveFailure?.let(PracticeSaveRetryRules::canRetry) != false
+        get() = saveFailure.canRetrySave()
 }

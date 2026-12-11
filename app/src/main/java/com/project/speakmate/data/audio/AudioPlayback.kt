@@ -52,11 +52,10 @@ class AudioPlayback {
         turnPlayedFrames.set(playedFrames.get())
     }
 
-    fun clear(): PlaybackProgress {
-        val progress = PlaybackProgress(
-            playedFrames = playedFrames.get() - turnPlayedFrames.get(),
-            enqueuedFrames = enqueuedFrames.get() - turnEnqueuedFrames.get()
-        )
+    fun clear(): Float {
+        val played = playedFrames.get() - turnPlayedFrames.get()
+        val enqueued = enqueuedFrames.get() - turnEnqueuedFrames.get()
+        val playedRatio = if (enqueued <= 0L) 0f else (played.toFloat() / enqueued).coerceIn(0f, 1f)
         clearGeneration.incrementAndGet()
         while (true) {
             val chunk = chunks.tryReceive().getOrNull() ?: break
@@ -64,7 +63,7 @@ class AudioPlayback {
         }
         enqueuedFrames.set(playedFrames.get())
         markTurn()
-        return progress
+        return playedRatio
     }
 
     suspend fun play(

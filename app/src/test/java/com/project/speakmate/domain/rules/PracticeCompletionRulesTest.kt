@@ -6,17 +6,22 @@ import com.project.speakmate.domain.model.AssessmentOutcome
 import com.project.speakmate.domain.model.InsufficientEvidenceReason
 import com.project.speakmate.domain.model.CallActivityContext
 import com.project.speakmate.domain.model.CallActivityType
+import com.project.speakmate.domain.model.PracticeType
 import com.project.speakmate.domain.model.SenderType
+import com.project.speakmate.domain.model.TrainingActivity
 import com.project.speakmate.domain.model.TranscriptMessage
+import com.project.speakmate.utils.AppConstant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PracticeCompletionRulesTest {
     companion object {
         private const val ATTEMPT_ID = "attempt"
+        private const val OVERALL_FEEDBACK = "You ordered clearly. Next, ask about the price."
     }
 
     @Test
@@ -46,6 +51,29 @@ class PracticeCompletionRulesTest {
             PracticeCompletionTestFixtures.training.requiredActions.associate { it.requiredActionId to it.description },
             completion.attempt.requiredActionDescriptions
         )
+    }
+
+    @Test
+    fun overallFeedbackIsSavedAsFeedbackSummary() {
+        val outcome = PracticeCompletionTestFixtures.evaluated()
+        val completion = PracticeCompletionRules.createCompletion(
+            attemptId = ATTEMPT_ID,
+            practice = PracticeCompletionTestFixtures.practice(),
+            outcome = outcome.copy(evaluation = outcome.evaluation.copy(overallFeedback = OVERALL_FEEDBACK))
+        )
+
+        assertEquals(OVERALL_FEEDBACK, completion.attempt.feedbackSummary)
+    }
+
+    @Test
+    fun blankOverallFeedbackFallsBackToCriterionFeedback() {
+        val completion = PracticeCompletionRules.createCompletion(
+            attemptId = ATTEMPT_ID,
+            practice = PracticeCompletionTestFixtures.practice(),
+            outcome = PracticeCompletionTestFixtures.evaluated()
+        )
+
+        assertEquals(PracticeCompletionTestFixtures.FEEDBACK, completion.attempt.feedbackSummary)
     }
 
     @Test
@@ -104,8 +132,8 @@ class PracticeCompletionRulesTest {
     @Test
     fun evidenceExpiresAtTheOriginalDeadlineAndRejectsClockRollback() {
         val created = PracticeCompletionTestFixtures.EPOCH_START_MILLIS
-        assertFalse(PracticeCompletionRules.isEvidenceExpired(created, created + PracticeCompletionRules.AUDIO_RETENTION_MILLIS - 1))
-        assertTrue(PracticeCompletionRules.isEvidenceExpired(created, created + PracticeCompletionRules.AUDIO_RETENTION_MILLIS))
+        assertFalse(PracticeCompletionRules.isEvidenceExpired(created, created + AppConstant.ASSESSMENT_RETENTION_MILLIS - 1))
+        assertTrue(PracticeCompletionRules.isEvidenceExpired(created, created + AppConstant.ASSESSMENT_RETENTION_MILLIS))
         assertTrue(PracticeCompletionRules.isEvidenceExpired(created, created - 1))
         assertTrue(PracticeCompletionRules.isEvidenceExpired(Long.MIN_VALUE, Long.MAX_VALUE))
     }
@@ -123,6 +151,39 @@ class PracticeCompletionRulesTest {
             assertFalse(it.attempt.feedbackSummary.isNullOrBlank())
         }
         assertEquals(failures.size, completions.map { it.attempt.feedbackSummary }.distinct().size)
+    }
+
+    @Test
+    fun getPracticeTypeMapsPracticeContextsAndRejectsAssessments() {
+        assertEquals(
+            PracticeType.FREE_PRACTICE,
+            PracticeCompletionRules.getPracticeType(
+                CallActivityContext.FreePractice(PracticeCompletionTestFixtures.scenario)
+            )
+        )
+        assertEquals(
+            PracticeType.TRAINING_UNIT,
+            PracticeCompletionRules.getPracticeType(
+                CallActivityContext.Training(PracticeCompletionTestFixtures.training)
+            )
+        )
+        assertEquals(
+            PracticeType.GOAL_ASSESSMENT,
+            PracticeCompletionRules.getPracticeType(
+                CallActivityContext.Training(
+                    PracticeCompletionTestFixtures.training.copy(
+                        activity = TrainingActivity.GoalAssessmentActivity(goalIndex = 0)
+                    )
+                )
+            )
+        )
+        listOf(CallActivityType.INITIAL_PLACEMENT, CallActivityType.REASSESSMENT).forEach { activity ->
+            assertThrows(IllegalStateException::class.java) {
+                PracticeCompletionRules.getPracticeType(
+                    CallActivityContext.Assessment(PracticeCompletionTestFixtures.scenario, activity, "")
+                )
+            }
+        }
     }
 
     @Test

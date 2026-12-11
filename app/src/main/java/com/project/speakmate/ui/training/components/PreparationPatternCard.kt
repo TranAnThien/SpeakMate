@@ -23,8 +23,8 @@ import com.project.speakmate.ui.training.state.PreparationPatternUiState
 fun PreparationPatternCard(
     pattern: PreparationPatternUiState,
     onPlayPattern: () -> Unit,
-    onPlayExample: (String) -> Unit = {},
     modifier: Modifier = Modifier,
+    onPlayExample: (String) -> Unit = {},
     playback: PronunciationPlaybackState = PronunciationPlaybackState(),
     index: Int? = null
 ) {

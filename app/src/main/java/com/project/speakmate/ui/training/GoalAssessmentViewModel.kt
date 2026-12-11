@@ -10,6 +10,7 @@ import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.domain.model.TrainingActivity
 import com.project.speakmate.domain.model.TrainingActivityScenario
 import com.project.speakmate.domain.repository.AuthRepository
+import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.domain.repository.TrainingRepository
 import com.project.speakmate.domain.repository.UserRepository
 import com.project.speakmate.domain.rules.TrainingProgressRules
@@ -39,6 +40,7 @@ class GoalAssessmentViewModel
 constructor(
     savedStateHandle: SavedStateHandle,
     private val trainingRepository: TrainingRepository,
+    private val scenarioRepository: ScenarioRepository,
     private val authRepository: AuthRepository,
     private val userRepository: UserRepository
 ) : ViewModel() {
@@ -100,33 +102,19 @@ constructor(
 
     fun prepareStart() {
         val state = _uiState.value
-        val activity = state.activity ?: return
-        val uid =
-            try {
-                authRepository.requireCurrentUserId()
-            } catch (_: IllegalStateException) {
-                return
-            }
-        if (uid != preparedUserId ||
+        val uid = authRepository.getCurrentUserId() ?: return
+        if (state.activity == null ||
+            uid != preparedUserId ||
             state.status != TrainingContentStatus.CONTENT ||
             state.isLocked ||
-            state.isStarting ||
-            activity.targetLevel == SpeakingLevel.NOT_ASSESSED ||
-            activity.scenario.scenarioId.isBlank() ||
-            activity.scenario.name.isBlank() ||
-            activity.scenario.promptTemplate.isBlank())
+            state.isStarting)
             return
         _uiState.update { it.copy(isStarting = true, isStartReady = true) }
     }
 
     fun consumeStartReady(): Boolean {
         val state = _uiState.value
-        val uid =
-            try {
-                authRepository.requireCurrentUserId()
-            } catch (_: IllegalStateException) {
-                return false
-            }
+        val uid = authRepository.getCurrentUserId() ?: return false
         return uid == preparedUserId &&
             state.isStartReady &&
             _uiState.compareAndSet(state, state.copy(isStartReady = false))
@@ -186,9 +174,14 @@ constructor(
                             }
                             val goal = path.goals[index]
                             val scenario =
-                                trainingRepository
-                                    .getScenario(goal.goalAssessment.scenarioId, requireServer = shouldRequireServer)
-                                    .getOrThrow()
+                                checkNotNull(
+                                    scenarioRepository.getScenario(
+                                        goal.goalAssessment.scenarioId,
+                                        requireServer = shouldRequireServer
+                                    )
+                                ) {
+                                    "Scenario '${goal.goalAssessment.scenarioId}' is missing or invalid."
+                                }
                             currentCoroutineContext().ensureActive()
                             check(
                                 authRepository.requireCurrentUserId() == uid &&
@@ -202,9 +195,7 @@ constructor(
                                     activity = location,
                                     targetLevel = path.targetLevel,
                                     communicativeGoal = goal.canDoDescription,
-                                    requiredActions = goal.goalAssessment.requiredActions.toList(),
-                                    difficultyCode = path.targetLevel.name,
-                                    passConditionCode = AssessmentResult.PASS.name
+                                    requiredActions = goal.goalAssessment.requiredActions.toList()
                                 )
                             val isReplay =
                                 TrainingProgressRules.isReplay(path = path, progress = progress, activity = location)

@@ -21,14 +21,14 @@ import com.project.speakmate.domain.model.VocabularySaveResult
 import com.project.speakmate.domain.rules.PlacementTestFixtures
 import com.project.speakmate.domain.rules.ReassessmentTestFixtures
 import com.project.speakmate.test.FakeAuthRepository
+import com.project.speakmate.test.FakeSpeakingAssessmentRepository
+import com.project.speakmate.test.FakeTrainingRepository
 import com.project.speakmate.test.FakeUserRepository
 import com.project.speakmate.test.MainDispatcherRule
+import com.project.speakmate.test.TrainingTestFixtures
 import com.project.speakmate.ui.components.assessment.AssessmentCriterionType
 import com.project.speakmate.ui.placement.FakeAssessmentTaskRepository
 import com.project.speakmate.ui.placement.FakeScenarioRepository
-import com.project.speakmate.ui.placement.FakeSpeakingAssessmentRepository
-import com.project.speakmate.ui.placement.FakeTrainingRepository
-import com.project.speakmate.ui.placement.ReassessmentResultExpiryManager
 import com.project.speakmate.ui.placement.ReassessmentViewModel
 import com.project.speakmate.ui.placement.state.ReassessmentNavigation
 import com.project.speakmate.ui.placement.state.ReassessmentPhase
@@ -355,9 +355,13 @@ class ProfileViewModelTest {
                             clock = clock
                         )
                     ),
-                trainingRepository = FakeTrainingRepository(),
-                clock = clock,
-                resultExpiryManager = ReassessmentResultExpiryManager(clock)
+                trainingRepository =
+                    FakeTrainingRepository(
+                        path = TrainingTestFixtures.getProgressPath(),
+                        imageResult = Result.success(""),
+                        copyRequestedLevel = true
+                    ),
+                clock = clock
             )
         advanceUntilIdle()
         assertEquals(ReassessmentPhase.INTRODUCTION, reassessmentViewModel.uiState.value.phase)
@@ -539,4 +543,37 @@ class ProfileViewModelTest {
     }
 
     private fun user() = User(userId = "user-1", displayName = "Student", email = "student@example.com", photoUrl = "")
+
+    @Test
+    fun savedVocabularyErrorClearsCountAndKeepsProfile() = runTest {
+        val vocabulary =
+            object : com.project.speakmate.domain.repository.SavedVocabularyRepository by FakeSavedVocabularyRepository() {
+                override fun observeSavedVocabularies(): Flow<List<com.project.speakmate.domain.model.VocabularyItem>> =
+                    flow {
+                        emit(
+                            listOf(
+                                com.project.speakmate.domain.model.VocabularyItem(
+                                    word = "coffee",
+                                    mean = "ca phe",
+                                    phonetic = "",
+                                    partOfSpeech = "noun",
+                                    example = com.project.speakmate.domain.model.LearningExample("", "")
+                                )
+                            )
+                        )
+                        throw IllegalStateException("Vocab stream failed")
+                    }
+            }
+        val viewModel =
+            ProfileViewModel(
+                authRepository = auth,
+                userRepository = users,
+                savedVocabularyRepository = vocabulary
+            )
+        advanceUntilIdle()
+
+        assertEquals("student@example.com", viewModel.uiState.value.email)
+        assertFalse(viewModel.uiState.value.isProfileLoadFailed)
+        assertNull(viewModel.uiState.value.savedVocabularyCount)
+    }
 }

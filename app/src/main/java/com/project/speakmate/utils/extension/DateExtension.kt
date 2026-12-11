@@ -6,7 +6,3 @@ import java.util.Date
 import java.util.Locale
 
 fun Date.toDateLabel(): String = SimpleDateFormat(AppConstant.DISPLAY_DATE_PATTERN, Locale.ROOT).format(this)
-
-fun Date.toTimeLabel(): String = SimpleDateFormat(AppConstant.DISPLAY_TIME_PATTERN, Locale.ROOT).format(this)
-
-fun Date.toDateTimeLabel(): String = SimpleDateFormat(AppConstant.DISPLAY_DATE_TIME_PATTERN, Locale.ROOT).format(this)

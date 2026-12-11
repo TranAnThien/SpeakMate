@@ -14,7 +14,6 @@ import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.button.SecondaryButton
 import com.project.speakmate.ui.components.lottie.AnimatedMascot
 import com.project.speakmate.ui.components.lottie.MascotAnimation
-import com.project.speakmate.ui.components.text.DetailText
 import com.project.speakmate.ui.placement.state.PlacementStatus
 import com.project.speakmate.ui.placement.state.PlacementStatusUiState
 import com.project.speakmate.utils.AppConstant
@@ -22,21 +21,22 @@ import com.project.speakmate.utils.AppConstant
 @Composable
 fun PlacementTaskStatusContent(
     state: PlacementStatusUiState,
-    onBack: () -> Unit,
+    onExit: () -> Unit,
     onContinueAssessment: () -> Unit,
     onRetryAssessment: () -> Unit,
-    onDeferAssessment: () -> Unit,
-    onGoHome: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isProcessing = state.status == PlacementStatus.PROCESSING || state.status == PlacementStatus.LOADING
     val isConfirmation = state.status == PlacementStatus.CONFIRMATION
     val hasNoTask = state.stopReason == PlacementStopReason.NO_TASK_AVAILABLE
-    val marker = when {
-        isConfirmation -> AppConstant.CALL_MASCOT_LISTENING_MARKER
-        state.status == PlacementStatus.INSUFFICIENT_EVIDENCE -> AppConstant.CALL_MASCOT_MUTED_MARKER
-        else -> AppConstant.CALL_MASCOT_ERROR_MARKER
-    }
+    val (marker, fallbackRes) =
+        when {
+            isProcessing -> null to MascotAnimation.ASSESSING.fallbackRes
+            isConfirmation -> AppConstant.CALL_MASCOT_LISTENING_MARKER to R.drawable.img_call_listening
+            state.status == PlacementStatus.INSUFFICIENT_EVIDENCE ->
+                AppConstant.CALL_MASCOT_MUTED_MARKER to R.drawable.img_call_muted
+            else -> AppConstant.CALL_MASCOT_ERROR_MARKER to R.drawable.img_call_error
+        }
     PlacementStateContent(
         title = rememberPlacementStatusTitle(state),
         description = rememberPlacementStatusDescription(state),
@@ -48,24 +48,19 @@ fun PlacementTaskStatusContent(
             )
         } else null,
         isProcessing = isProcessing,
-        onBack = onBack,
+        isTimeLimitReached = state.isTimeLimitReached,
+        onBack = onExit,
         modifier = modifier,
         illustration = {
             AnimatedMascot(
                 animation = if (isProcessing) MascotAnimation.ASSESSING else MascotAnimation.CALL_MASCOT,
                 modifier = Modifier.size(160.dp),
-                marker = if (isProcessing) null else marker,
+                marker = marker,
                 iterations = if (isProcessing) LottieConstants.IterateForever else 1,
-                fallbackRes = when {
-                    isProcessing -> MascotAnimation.ASSESSING.fallbackRes
-                    isConfirmation -> R.drawable.img_call_listening
-                    state.status == PlacementStatus.INSUFFICIENT_EVIDENCE -> R.drawable.img_call_muted
-                    else -> R.drawable.img_call_error
-                }
+                fallbackRes = fallbackRes
             )
         },
         actions = {
-            if (state.isTimeLimitReached) DetailText(text = stringResource(R.string.placement_time_limit_notice))
             if (!isProcessing) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrimaryButton(
@@ -81,7 +76,7 @@ fun PlacementTaskStatusContent(
                         ),
                         onClick = when {
                             isConfirmation -> onContinueAssessment
-                            hasNoTask -> onGoHome
+                            hasNoTask -> onExit
                             else -> onRetryAssessment
                         }
                     )
@@ -91,7 +86,7 @@ fun PlacementTaskStatusContent(
                                 if (state.canRetryLoad) R.string.placement_return_to_path
                                 else R.string.placement_later
                             ),
-                            onClick = if (isConfirmation) onDeferAssessment else onGoHome
+                            onClick = onExit
                         )
                     }
                 }

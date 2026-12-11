@@ -6,7 +6,11 @@ import com.project.speakmate.domain.model.Scenario
 import com.project.speakmate.domain.model.ScenarioPreparationMetadata
 import com.project.speakmate.domain.model.SpeakingLevel
 import com.project.speakmate.domain.repository.PracticeRepository
+import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.test.FakeAuthRepository
+import com.project.speakmate.test.FakePracticeRepository
+import com.project.speakmate.test.FakeScenarioRepository
+import com.project.speakmate.test.MainDispatcherRule
 import com.project.speakmate.test.SavedStateHandleRule
 import com.project.speakmate.ui.practice.state.ScenarioPreparationLoadError
 import com.project.speakmate.ui.practice.state.ScenarioPreparationPresentation
@@ -16,36 +20,42 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScenarioPreparationViewModelTest {
-    @get:Rule
-    val savedStateHandleRule = SavedStateHandleRule()
+    @get:Rule val mainDispatcherRule = MainDispatcherRule()
 
-    private val dispatcher = UnconfinedTestDispatcher()
-
-    @Before fun setUp() = Dispatchers.setMain(dispatcher)
-    @After fun tearDown() = Dispatchers.resetMain()
+    @get:Rule val savedStateHandleRule = SavedStateHandleRule()
 
     @Test
     fun selectedFreePracticeLoadsReferencedScenarioBeforeCallCanStart() = runTest {
-        val viewModel = ScenarioPreparationViewModel(
-            SavedStateHandle(mapOf("practiceId" to "fp-1")),
-            FakeScenarioPreparationPracticeRepository(),
-            FakeAuthRepository()
-        )
+        val practiceRepository =
+            FakePracticeRepository(
+                catalogResult = Result.success(listOf(FreePractice("fp-1", "FP-SC", "Daily"))),
+                metadataResult =
+                    Result.success(
+                        ScenarioPreparationMetadata(
+                            imageUrl = "https://example.com/coffee.jpg",
+                            uiContext = "You are in a coffee shop",
+                            aiRole = "Barista",
+                            preCallHint = "Ask about the menu"
+                        )
+                    )
+            )
+        val viewModel =
+            ScenarioPreparationViewModel(
+                SavedStateHandle(mapOf("practiceId" to "fp-1")),
+                practiceRepository,
+                FakeScenarioRepository(scenario = Scenario("FP-SC", "Coffee chat", "Order a drink", "Prompt")),
+                FakeAuthRepository()
+            )
 
         val state = viewModel.uiState.value
 
@@ -71,12 +81,12 @@ class ScenarioPreparationViewModelTest {
     @Test
     fun minimalScenarioWithMissingImageAndHintLoadsSuccess() = runTest {
         val repository = mockk<PracticeRepository>()
+        val scenarios = mockk<ScenarioRepository>()
         coEvery { repository.getScenarioCatalog(any()) } returns Result.success(
             listOf(FreePractice("fp-min", "sc-min", "Work"))
         )
-        coEvery { repository.getScenario("sc-min", any()) } returns Result.success(
+        coEvery { scenarios.getScenario("sc-min", any()) } returns
             Scenario("sc-min", "Office", "Talk with your manager", "Prompt")
-        )
         coEvery { repository.getScenarioPreparationMetadata("sc-min", any()) } returns Result.success(
             ScenarioPreparationMetadata(
                 imageUrl = "",
@@ -91,6 +101,7 @@ class ScenarioPreparationViewModelTest {
         val viewModel = ScenarioPreparationViewModel(
             SavedStateHandle(mapOf("practiceId" to "fp-min")),
             repository,
+            scenarios,
             FakeAuthRepository()
         )
 
@@ -107,11 +118,13 @@ class ScenarioPreparationViewModelTest {
     @Test
     fun missingPracticeMarksErrorAsRemoved() = runTest {
         val repository = mockk<PracticeRepository>()
+        val scenarios = mockk<ScenarioRepository>()
         coEvery { repository.getScenarioCatalog(any()) } returns Result.success(emptyList())
 
         val viewModel = ScenarioPreparationViewModel(
             SavedStateHandle(mapOf("practiceId" to "missing")),
             repository,
+            scenarios,
             FakeAuthRepository()
         )
 
@@ -124,11 +137,13 @@ class ScenarioPreparationViewModelTest {
     @Test
     fun loadFailureShowsErrorAndRetryRecovers() = runTest {
         val repository = mockk<PracticeRepository>()
+        val scenarios = mockk<ScenarioRepository>()
         coEvery { repository.getScenarioCatalog(any()) } returns Result.failure(IllegalStateException())
 
         val viewModel = ScenarioPreparationViewModel(
             SavedStateHandle(mapOf("practiceId" to "fp-1")),
             repository,
+            scenarios,
             FakeAuthRepository()
         )
 
@@ -138,9 +153,8 @@ class ScenarioPreparationViewModelTest {
         coEvery { repository.getScenarioCatalog(any()) } returns Result.success(
             listOf(FreePractice("fp-1", "FP-SC", "Daily"))
         )
-        coEvery { repository.getScenario("FP-SC", any()) } returns Result.success(
+        coEvery { scenarios.getScenario("FP-SC", any()) } returns
             Scenario("FP-SC", "Coffee chat", "Order a drink", "Prompt")
-        )
         coEvery { repository.getScenarioPreparationMetadata("FP-SC", any()) } returns Result.success(
             ScenarioPreparationMetadata(
                 imageUrl = "https://example.com/coffee.jpg",
@@ -160,12 +174,12 @@ class ScenarioPreparationViewModelTest {
     @Test
     fun refreshFailureAfterSuccessBlocksStartCallUntilReloadSucceeds() = runTest {
         val repository = mockk<PracticeRepository>()
+        val scenarios = mockk<ScenarioRepository>()
         coEvery { repository.getScenarioCatalog(any()) } returns Result.success(
             listOf(FreePractice("fp-1", "FP-SC", "Daily"))
         )
-        coEvery { repository.getScenario("FP-SC", any()) } returns Result.success(
+        coEvery { scenarios.getScenario("FP-SC", any()) } returns
             Scenario("FP-SC", "Coffee chat", "Order a drink", "Prompt")
-        )
         coEvery { repository.getScenarioPreparationMetadata("FP-SC", any()) } returns Result.success(
             ScenarioPreparationMetadata(
                 imageUrl = "https://example.com/coffee.jpg",
@@ -178,6 +192,7 @@ class ScenarioPreparationViewModelTest {
         val viewModel = ScenarioPreparationViewModel(
             SavedStateHandle(mapOf("practiceId" to "fp-1")),
             repository,
+            scenarios,
             FakeAuthRepository()
         )
         assertEquals(ScenarioPreparationPresentation.SUCCESS, viewModel.uiState.value.presentation)
@@ -197,10 +212,12 @@ class ScenarioPreparationViewModelTest {
     @Test
     fun blankPracticeIdMarksRemovedWithoutCallingRepository() = runTest {
         val repository = mockk<PracticeRepository>()
+        val scenarios = mockk<ScenarioRepository>()
 
         val viewModel = ScenarioPreparationViewModel(
             SavedStateHandle(mapOf("practiceId" to "  ")),
             repository,
+            scenarios,
             FakeAuthRepository()
         )
 
@@ -212,12 +229,12 @@ class ScenarioPreparationViewModelTest {
     @Test
     fun hotelScenarioLoadsCategoryRoleLevelAndTips() = runTest {
         val repository = mockk<PracticeRepository>()
+        val scenarios = mockk<ScenarioRepository>()
         coEvery { repository.getScenarioCatalog(any()) } returns Result.success(
             listOf(FreePractice("hotel", "s-hotel", "Du lịch"))
         )
-        coEvery { repository.getScenario("s-hotel", any()) } returns Result.success(
+        coEvery { scenarios.getScenario("s-hotel", any()) } returns
             Scenario("s-hotel", "Khách sạn", "Nhận phòng, hỏi tiện ích và dịch vụ", "Prompt")
-        )
         coEvery { repository.getScenarioPreparationMetadata("s-hotel", any()) } returns Result.success(
             ScenarioPreparationMetadata(
                 imageUrl = "https://example.com/hotel.jpg",
@@ -232,6 +249,7 @@ class ScenarioPreparationViewModelTest {
         val viewModel = ScenarioPreparationViewModel(
             SavedStateHandle(mapOf("practiceId" to "hotel")),
             repository,
+            scenarios,
             FakeAuthRepository()
         )
 
@@ -250,6 +268,7 @@ class ScenarioPreparationViewModelTest {
         val gate = CompletableDeferred<Unit>()
         var requireServerRequests = 0
         val repository = mockk<PracticeRepository>()
+        val scenarios = mockk<ScenarioRepository>()
         coEvery { repository.getScenarioCatalog(requireServer = false) } returns Result.success(
             listOf(FreePractice("cafe", "s-cafe", "Đời sống"))
         )
@@ -258,9 +277,8 @@ class ScenarioPreparationViewModelTest {
             gate.await()
             Result.success(listOf(FreePractice("cafe", "s-cafe", "Đời sống")))
         }
-        coEvery { repository.getScenario("s-cafe", any()) } returns Result.success(
+        coEvery { scenarios.getScenario("s-cafe", any()) } returns
             Scenario("s-cafe", "Gọi món tại quán cà phê", "Desc", "Prompt")
-        )
         coEvery { repository.getScenarioPreparationMetadata("s-cafe", any()) } returns Result.success(
             ScenarioPreparationMetadata("", "Cafe", "nhân viên quán", "Tip")
         )
@@ -268,6 +286,7 @@ class ScenarioPreparationViewModelTest {
         val viewModel = ScenarioPreparationViewModel(
             SavedStateHandle(mapOf("practiceId" to "cafe")),
             repository,
+            scenarios,
             FakeAuthRepository()
         )
         assertEquals(ScenarioPreparationPresentation.SUCCESS, viewModel.uiState.value.presentation)
@@ -287,6 +306,7 @@ class ScenarioPreparationViewModelTest {
         val reloadGate = CompletableDeferred<Unit>()
         var failServer = true
         val repository = mockk<PracticeRepository>()
+        val scenarios = mockk<ScenarioRepository>()
         coEvery { repository.getScenarioCatalog(requireServer = false) } returns Result.success(
             listOf(FreePractice("cafe", "s-cafe", "Đời sống"))
         )
@@ -298,9 +318,8 @@ class ScenarioPreparationViewModelTest {
                 Result.success(listOf(FreePractice("cafe", "s-cafe", "Đời sống")))
             }
         }
-        coEvery { repository.getScenario("s-cafe", any()) } returns Result.success(
+        coEvery { scenarios.getScenario("s-cafe", any()) } returns
             Scenario("s-cafe", "Gọi món tại quán cà phê", "Desc", "Prompt")
-        )
         coEvery { repository.getScenarioPreparationMetadata("s-cafe", any()) } returns Result.success(
             ScenarioPreparationMetadata("", "Cafe", "nhân viên quán", "Tip")
         )
@@ -308,6 +327,7 @@ class ScenarioPreparationViewModelTest {
         val viewModel = ScenarioPreparationViewModel(
             SavedStateHandle(mapOf("practiceId" to "cafe")),
             repository,
+            scenarios,
             FakeAuthRepository()
         )
 
@@ -332,12 +352,12 @@ class ScenarioPreparationViewModelTest {
     @Test
     fun preCallVerificationTransitionsToRemovedWhenScenarioDeletedOnServer() = runTest {
         val repository = mockk<PracticeRepository>()
+        val scenarios = mockk<ScenarioRepository>()
         coEvery { repository.getScenarioCatalog(requireServer = false) } returns Result.success(
             listOf(FreePractice("cafe", "s-cafe", "Đời sống"))
         )
-        coEvery { repository.getScenario("s-cafe", any()) } returns Result.success(
+        coEvery { scenarios.getScenario("s-cafe", any()) } returns
             Scenario("s-cafe", "Gọi món tại quán cà phê", "Desc", "Prompt")
-        )
         coEvery { repository.getScenarioPreparationMetadata("s-cafe", any()) } returns Result.success(
             ScenarioPreparationMetadata("", "Cafe", "nhân viên quán", "Tip")
         )
@@ -345,6 +365,7 @@ class ScenarioPreparationViewModelTest {
         val viewModel = ScenarioPreparationViewModel(
             SavedStateHandle(mapOf("practiceId" to "cafe")),
             repository,
+            scenarios,
             FakeAuthRepository()
         )
         assertEquals(ScenarioPreparationPresentation.SUCCESS, viewModel.uiState.value.presentation)
@@ -363,6 +384,7 @@ class ScenarioPreparationViewModelTest {
     fun cancelStartAbortsInFlightVerification() = runTest {
         val gate = CompletableDeferred<Unit>()
         val repository = mockk<PracticeRepository>()
+        val scenarios = mockk<ScenarioRepository>()
         coEvery { repository.getScenarioCatalog(requireServer = false) } returns Result.success(
             listOf(FreePractice("cafe", "s-cafe", "Đời sống"))
         )
@@ -370,9 +392,8 @@ class ScenarioPreparationViewModelTest {
             gate.await()
             Result.success(listOf(FreePractice("cafe", "s-cafe", "Đời sống")))
         }
-        coEvery { repository.getScenario("s-cafe", any()) } returns Result.success(
+        coEvery { scenarios.getScenario("s-cafe", any()) } returns
             Scenario("s-cafe", "Gọi món tại quán cà phê", "Desc", "Prompt")
-        )
         coEvery { repository.getScenarioPreparationMetadata("s-cafe", any()) } returns Result.success(
             ScenarioPreparationMetadata("", "Cafe", "nhân viên quán", "Tip")
         )
@@ -380,6 +401,7 @@ class ScenarioPreparationViewModelTest {
         val viewModel = ScenarioPreparationViewModel(
             SavedStateHandle(mapOf("practiceId" to "cafe")),
             repository,
+            scenarios,
             FakeAuthRepository()
         )
 

@@ -17,7 +17,7 @@ import com.project.speakmate.domain.model.durationInSeconds
 import com.project.speakmate.domain.repository.AuthRepository
 import com.project.speakmate.domain.repository.HistoryRepository
 import com.project.speakmate.domain.repository.PracticeCompletionRepository
-import com.project.speakmate.domain.repository.PracticeRepository
+import com.project.speakmate.domain.repository.ScenarioRepository
 import com.project.speakmate.domain.repository.TrainingRepository
 import com.project.speakmate.domain.rules.PracticeHistoryRules
 import com.project.speakmate.ui.components.assessment.AssessmentCriteriaUiMapper
@@ -48,7 +48,7 @@ class SessionDetailViewModel
 constructor(
     savedStateHandle: SavedStateHandle,
     private val historyRepository: HistoryRepository,
-    private val practiceRepository: PracticeRepository,
+    private val scenarioRepository: ScenarioRepository,
     private val completionRepository: PracticeCompletionRepository,
     private val trainingRepository: TrainingRepository,
     private val authRepository: AuthRepository
@@ -81,25 +81,20 @@ constructor(
 
     override fun onCleared() {
         completionRepository.releaseCompletion(attemptId)
-        super.onCleared()
     }
 
     fun loadSessionDetail() {
         loadJob?.cancel()
-        messagesJob?.cancel()
-        metadataJob?.cancel()
-        revision++
+        invalidateRequests()
         loadJob =
             viewModelScope.launch {
                 try {
                     require(attemptId.isNotBlank() && !attemptId.contains('/'))
                     authRepository.observeSignedInUserId().distinctUntilChanged().collectLatest { uid ->
                         if (uid != currentUserId) {
-                            revision++
+                            invalidateRequests()
                             wasSaveConfirmed = false
                             wasDiscarded = false
-                            messagesJob?.cancel()
-                            metadataJob?.cancel()
                             _uiState.value = SessionDetailUiState()
                         }
                         currentUserId = uid
@@ -112,10 +107,8 @@ constructor(
                             return@collectLatest
                         }
                         completionRepository.observeCompletion(attemptId).collectLatest { state ->
-                            check(authRepository.requireCurrentUserId() == uid)
-                            revision++
-                            messagesJob?.cancel()
-                            metadataJob?.cancel()
+                            if (authRepository.getCurrentUserId() != uid) return@collectLatest
+                            invalidateRequests()
                             when (state) {
                                 is PracticeCompletionState.Saving ->
                                     showTemporary(
@@ -193,12 +186,9 @@ constructor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    revision++
-                    messagesJob?.cancel()
-                    metadataJob?.cancel()
+                    invalidateRequests()
                     _uiState.update {
-                        if (it.result != null &&
-                            runCatching { authRepository.requireCurrentUserId() }.getOrNull() == currentUserId)
+                        if (it.result != null && authRepository.getCurrentUserId() == currentUserId)
                             it.copy(hasSavedRefreshError = true, isTranscriptLoading = false)
                         else SessionDetailUiState(presentation = SessionDetailPresentation.LOAD_ERROR)
                     }
@@ -214,7 +204,7 @@ constructor(
         val uid = currentUserId ?: return
         if (!_uiState.value.isTemporary &&
             _uiState.value.result != null &&
-            runCatching { authRepository.requireCurrentUserId() }.getOrNull() == uid)
+            authRepository.getCurrentUserId() == uid)
             loadMessages(uid, revision)
     }
 
@@ -267,9 +257,7 @@ constructor(
     private fun showTemporary(completion: PracticeCompletion, uid: String, status: PracticeCompletionStatus) {
         check(completion.attempt.attemptId == attemptId)
         wasTemporary = true
-        messagesJob?.cancel()
-        metadataJob?.cancel()
-        revision++
+        invalidateRequests()
         val actions =
             completion.training?.requiredActions.defaultEmpty()
                 .associate { it.requiredActionId to it.description } + completion.attempt.requiredActionDescriptions
@@ -291,7 +279,7 @@ constructor(
 
     private suspend fun loadPersisted(uid: String) {
         try {
-            val attempt = historyRepository.getPracticeAttempt(attemptId = attemptId, requireServer = true).getOrThrow()
+            val attempt = historyRepository.getPracticeAttempt(attemptId = attemptId).getOrThrow()
             currentCoroutineContext().ensureActive()
             check(authRepository.requireCurrentUserId() == uid && attempt.attemptId == attemptId)
             revision++
@@ -315,27 +303,17 @@ constructor(
             throw cancelled
         } catch (failure: Exception) {
             currentCoroutineContext().ensureActive()
-            val currentUid =
-                try {
-                    authRepository.requireCurrentUserId()
-                } catch (_: IllegalStateException) {
-                    null
-                }
-            if (currentUid != uid) return
+            if (authRepository.getCurrentUserId() != uid) return
             val reason = (failure as? HistoryReadException)?.reason
             if (reason == HistoryReadFailure.NOT_FOUND && wasTemporary) {
-                messagesJob?.cancel()
-                metadataJob?.cancel()
-                revision++
+                invalidateRequests()
                 _uiState.value =
                     SessionDetailUiState(
                         presentation = SessionDetailPresentation.PENDING_UNAVAILABLE,
                         loadFailure = reason
                     )
             } else if (reason == HistoryReadFailure.NOT_FOUND || reason == HistoryReadFailure.ACCESS_DENIED) {
-                messagesJob?.cancel()
-                metadataJob?.cancel()
-                revision++
+                invalidateRequests()
                 _uiState.value =
                     SessionDetailUiState(presentation = SessionDetailPresentation.LOAD_ERROR, loadFailure = reason)
             } else if (_uiState.value.result != null)
@@ -347,6 +325,12 @@ constructor(
         }
     }
 
+    private fun invalidateRequests() {
+        revision++
+        messagesJob?.cancel()
+        metadataJob?.cancel()
+    }
+
     private fun loadMessages(uid: String, request: Long) {
         messagesJob?.cancel()
         _uiState.update { it.copy(isTranscriptLoading = true) }
@@ -354,7 +338,7 @@ constructor(
             viewModelScope.launch {
                 try {
                     val messages =
-                        historyRepository.getSessionMessages(attemptId = attemptId, requireServer = true).getOrThrow()
+                        historyRepository.getSessionMessages(attemptId = attemptId).getOrThrow()
                     ensureActive()
                     if (request != revision || authRepository.requireCurrentUserId() != uid) return@launch
                     _uiState.update {
@@ -369,7 +353,7 @@ constructor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    if (request == revision && runCatching { authRepository.requireCurrentUserId() }.getOrNull() == uid)
+                    if (request == revision && authRepository.getCurrentUserId() == uid)
                         _uiState.update {
                             it.copy(
                                 presentation = SessionDetailPresentation.TRANSCRIPT_ERROR,
@@ -393,7 +377,7 @@ constructor(
                 val title =
                     try {
                         withTimeoutOrNull(CONTENT_TIMEOUT_MILLIS) {
-                            practiceRepository.getScenario(attempt.scenarioId).getOrThrow().name
+                            scenarioRepository.getScenario(attempt.scenarioId)?.name
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -401,8 +385,7 @@ constructor(
                         null
                     }
                 ensureActive()
-                if (request != revision || runCatching { authRepository.requireCurrentUserId() }.getOrNull() != uid)
-                    return@launch
+                if (request != revision || authRepository.getCurrentUserId() != uid) return@launch
                 if (!title.isNullOrBlank()) _uiState.update { it.copy(title = title) }
                 if (knownActions.keys.containsAll(attempt.requiredActionResults.keys)) return@launch
                 val paths =
@@ -420,9 +403,7 @@ constructor(
                             }
                         }
                 ensureActive()
-                if (paths.any { it == null } ||
-                    request != revision ||
-                    runCatching { authRepository.requireCurrentUserId() }.getOrNull() != uid)
+                if (paths.any { it == null } || request != revision || authRepository.getCurrentUserId() != uid)
                     return@launch
                 val descriptions =
                     PracticeHistoryRules.getActionDescriptions(

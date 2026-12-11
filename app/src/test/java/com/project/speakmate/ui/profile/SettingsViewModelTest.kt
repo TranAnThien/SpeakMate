@@ -227,4 +227,25 @@ class SettingsViewModelTest {
             startedAtEpochMillis = 1_000L,
             status = PracticeCompletionStatus.SAVE_FAILED
         )
+
+    @Test
+    fun signOutUserChangeResetPreservesSelectedLanguage() = runTest {
+        val auth = FakeAuthRepository("user-1")
+        every { completions.observePendingCompletions() } returns flowOf(emptyList())
+        every { languages.observeLanguage() } returns flowOf(AppLanguage.ENGLISH)
+        val viewModel = SettingsViewModel(auth, SavedStateHandle(), completions, languages).also {
+            store.put(VIEW_MODEL_KEY, it)
+        }
+        advanceUntilIdle()
+        viewModel.requestSignOut()
+        auth.signedInUserId.value = "user-2"
+        viewModel.confirmSignOut()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(AppLanguage.ENGLISH, state.selectedLanguage)
+        assertFalse(state.isLanguageLoading)
+        assertFalse(state.isSigningOut)
+        assertFalse(state.isSignOutFailed)
+    }
 }

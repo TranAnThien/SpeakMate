@@ -2,19 +2,12 @@ package com.project.speakmate.ui.placement
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,15 +18,12 @@ import com.project.speakmate.R
 import com.project.speakmate.ui.components.button.PrimaryButton
 import com.project.speakmate.ui.components.button.SecondaryButton
 import com.project.speakmate.ui.components.card.SpeakMateCard
-import com.project.speakmate.ui.components.header.BackAppBar
 import com.project.speakmate.ui.components.state.SpeakMateLoadingIndicator
 import com.project.speakmate.ui.components.text.BodyText
-import com.project.speakmate.ui.components.text.CaptionText
 import com.project.speakmate.ui.components.text.DetailText
-import com.project.speakmate.ui.components.text.HeadingText
 import com.project.speakmate.ui.components.text.TitleText
+import com.project.speakmate.ui.placement.components.AssessmentIntroductionContent
 import com.project.speakmate.ui.theme.DesignColor
-import com.project.speakmate.ui.theme.DesignTypography
 
 @Composable
 fun PlacementIntroductionScreen(
@@ -45,41 +35,20 @@ fun PlacementIntroductionScreen(
     isSaving: Boolean = false,
     isStarting: Boolean = false
 ) {
-    Column(modifier.fillMaxSize().background(DesignColor.Background)) {
-        BackAppBar(stringResource(R.string.placement_title), onBack)
-        Column(
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            CaptionText(
-                text = stringResource(R.string.assessment_introduction_eyebrow),
-                style = DesignTypography.Label
-            )
-            HeadingText(text = stringResource(R.string.placement_introduction_title))
-            SpeakMateCard(
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .border(width = 1.dp, color = DesignColor.Border, shape = RoundedCornerShape(16.dp)),
-                contentPadding = 16.dp,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TitleText(text = stringResource(R.string.assessment_conversation_heading))
-                BodyText(
-                    text = stringResource(R.string.placement_introduction_description),
-                    color = DesignColor.Muted
-                )
-            }
-            SpeakMateCard(
-                backgroundColor = DesignColor.SurfaceContainer,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TitleText(text = stringResource(R.string.assessment_estimate_heading))
-                DetailText(text = stringResource(R.string.placement_introduction_disclaimer))
-                DetailText(text = stringResource(R.string.placement_no_history))
-            }
+    AssessmentIntroductionContent(
+        appBarTitle = stringResource(R.string.placement_title),
+        eyebrow = stringResource(R.string.assessment_introduction_eyebrow),
+        title = stringResource(R.string.placement_introduction_title),
+        overviewTitle = stringResource(R.string.assessment_conversation_heading),
+        overviewDescription = stringResource(R.string.placement_introduction_description),
+        onBack = onBack,
+        modifier = modifier,
+        detailCardContent = {
+            TitleText(text = stringResource(R.string.assessment_estimate_heading))
+            DetailText(text = stringResource(R.string.placement_introduction_disclaimer))
+            DetailText(text = stringResource(R.string.placement_no_history))
+        },
+        extraContent = {
             TitleText(text = stringResource(R.string.promotion_before_start))
             PlacementRequirementRow(
                 iconRes = R.drawable.ic_placement_quiet,
@@ -98,14 +67,8 @@ fun PlacementIntroductionScreen(
             )
             if (hasSaveFailed)
                 DetailText(text = stringResource(R.string.placement_save_failed), color = DesignColor.Error)
-        }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        },
+        footerContent = {
             PrimaryButton(
                 text = stringResource(R.string.placement_start),
                 onClick = onStartAssessment,
@@ -119,7 +82,7 @@ fun PlacementIntroductionScreen(
                 enabled = !isSaving && !isStarting
             )
         }
-    }
+    )
 }
 
 @Composable

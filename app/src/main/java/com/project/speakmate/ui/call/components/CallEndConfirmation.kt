@@ -5,20 +5,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.project.speakmate.R
 import com.project.speakmate.domain.model.CallActivityType
+import com.project.speakmate.ui.call.state.CallActivityUiState
 import com.project.speakmate.ui.components.button.DialogActions
 import com.project.speakmate.ui.components.dialog.MessageDialog
 
 @Composable
 fun CallEndConfirmation(
-    activityType: CallActivityType,
+    activity: CallActivityUiState,
     hasUserSpeech: Boolean,
     hasInterimOnlySpeech: Boolean,
     onConfirmEndCall: () -> Unit,
     onContinueCall: () -> Unit,
-    modifier: Modifier = Modifier,
-    isReplay: Boolean = false,
-    shouldSavePractice: Boolean = true
+    modifier: Modifier = Modifier
 ) {
+    val activityType = activity.type
+    val shouldSavePractice = activity.shouldSavePractice
     val isSilent = !hasUserSpeech && !hasInterimOnlySpeech
     val isAssessment = activityType == CallActivityType.GOAL_ASSESSMENT ||
         activityType == CallActivityType.INITIAL_PLACEMENT || activityType == CallActivityType.REASSESSMENT
@@ -38,7 +39,7 @@ fun CallEndConfirmation(
                 hasInterimOnlySpeech -> R.string.call_end_interim_description
                 isSilent -> R.string.call_end_silent_description
                 activityType == CallActivityType.FREE_PRACTICE -> R.string.call_end_free_spoken_description
-                activityType == CallActivityType.TRAINING_UNIT && isReplay ->
+                activityType == CallActivityType.TRAINING_UNIT && activity.isReplay ->
                     R.string.call_end_unit_replay_description
                 activityType == CallActivityType.TRAINING_UNIT -> R.string.call_end_confirmation_description
                 activityType == CallActivityType.GOAL_ASSESSMENT -> R.string.call_end_goal_description

@@ -15,9 +15,9 @@ interface HistoryRepository {
         cursor: PracticeHistoryCursor? = null
     ): Result<PracticeHistoryPage>
 
-    suspend fun getPracticeAttempt(attemptId: String, requireServer: Boolean = false): Result<PracticeAttempt>
+    suspend fun getPracticeAttempt(attemptId: String): Result<PracticeAttempt>
 
-    suspend fun getSessionMessages(attemptId: String, requireServer: Boolean = false): Result<List<TranscriptMessage>>
+    suspend fun getSessionMessages(attemptId: String): Result<List<TranscriptMessage>>
 
-    suspend fun getSessionDetail(attemptId: String, requireServer: Boolean = false): Result<PracticeAttempt>
+    suspend fun getSessionDetail(attemptId: String): Result<PracticeAttempt>
 }

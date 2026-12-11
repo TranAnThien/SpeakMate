@@ -27,6 +27,7 @@ class AuthRepositoryImplTest {
     fun setUp() {
         authDataSource = mockk()
         callMarkers = mockk(relaxed = true)
+        every { authDataSource.getCurrentUserId() } returns "uid-current"
         every { authDataSource.requireCurrentUserId() } returns "uid-current"
         repository =
             AuthRepositoryImpl(
