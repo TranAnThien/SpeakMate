@@ -22,6 +22,7 @@ interface CallSessionMedia {
         onFailure: (CallFailure) -> Unit
     )
     fun getConnectionFailure(): CallFailure?
+    fun sendText(text: String): Boolean
     suspend fun awaitTurnBoundary()
     fun openAudio(
         onFailure: (CallFailure) -> Unit,

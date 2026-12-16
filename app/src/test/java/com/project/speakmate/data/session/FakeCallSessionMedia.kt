@@ -40,6 +40,8 @@ class FakeCallSessionMedia : CallSessionMedia {
     private var onInterrupted: (() -> Unit)? = null
     private var onMicrophoneSilenced: ((Boolean) -> Unit)? = null
     val reconnectHandles = mutableListOf<String>()
+    val sentTexts = mutableListOf<String>()
+    private var onPlayback: ((Boolean) -> Unit)? = null
     var isUplinkBlocked = false
         private set
 
@@ -210,6 +212,11 @@ class FakeCallSessionMedia : CallSessionMedia {
     override fun getConnectionFailure(): CallFailure? =
         if (hasConnection) null else terminalFailure ?: CallFailure.NETWORK
 
+    override fun sendText(text: String): Boolean {
+        check(hasConnection && isAudioOpen && playbackStarts > 0)
+        return sentTexts.add(text)
+    }
+
     override suspend fun awaitTurnBoundary() {
         isTurnIdle.first { it }
     }
@@ -232,7 +239,14 @@ class FakeCallSessionMedia : CallSessionMedia {
         isMediaCurrent: () -> Boolean,
         onPlaybackChanged: (Boolean) -> Unit
     ) {
-        if (isMediaCurrent()) playbackStarts++
+        if (isMediaCurrent()) {
+            playbackStarts++
+            onPlayback = onPlaybackChanged
+        }
+    }
+
+    fun emitPlayback(isPlaying: Boolean) {
+        onPlayback?.invoke(isPlaying)
     }
 
     override fun enableDownlink(generation: Long, requiresIdleTurn: Boolean): CallFailure? {

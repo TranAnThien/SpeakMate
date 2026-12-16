@@ -68,6 +68,8 @@ class CallSessionMediaAdapter @Inject constructor(
         return client.getConnectionFailure()
     }
 
+    override fun sendText(text: String): Boolean = transport?.sendText(text) == true
+
     override suspend fun awaitTurnBoundary() {
         checkNotNull(transport).isTurnPending.first { !it }
     }

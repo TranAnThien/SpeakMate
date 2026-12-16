@@ -42,6 +42,7 @@ class GeminiLiveClient(
     private var playbackGeneration: Long? = null
     private var hasSentAudio = false
     private var isModelTurnOpen = false
+    private var isResponsePending = false
     private var hasInputDuringModelTurn = false
     private var consecutiveBacklogDrops = 0
 
@@ -118,6 +119,22 @@ class GeminiLiveClient(
             suspendAudio()
             playbackGeneration = null
         }
+    }
+
+    fun sendText(text: String): Boolean {
+        val input = JSONObject().put(GeminiWireField.TEXT, text)
+        val message = JSONObject().put(GeminiWireField.REALTIME_INPUT, input).toString()
+        val sent = synchronized(socketLock) {
+            if (!isOpen || playbackGeneration == null || isModelTurnOpen || isResponsePending) return false
+            val accepted = socket?.send(message) == true
+            if (accepted) {
+                isResponsePending = true
+                markInputPending()
+            }
+            accepted
+        }
+        if (!sent) reportFailure(CallFailure.NETWORK)
+        return sent
     }
 
     fun sendAudio(generation: Long, audio: ByteArray, hasAudibleInput: Boolean): Boolean {
@@ -206,9 +223,13 @@ class GeminiLiveClient(
         synchronized(socketLock) {
             if (!isOpen) return
             when (event) {
-                is GeminiLiveEvent.SpeechActivity -> markInputPending()
+                is GeminiLiveEvent.SpeechActivity -> {
+                    isResponsePending = true
+                    markInputPending()
+                }
                 is GeminiLiveEvent.Content -> when {
                     event.isTurnFinished || event.isWaitingForInput -> {
+                        isResponsePending = false
                         mutableTurnPending.value = hasInputDuringModelTurn
                         isModelTurnOpen = false
                         hasInputDuringModelTurn = false

@@ -16,6 +16,10 @@ class CallSession(
     val activityType: CallActivityType
 ) {
     var timeoutJob: Job? = null
+    var silenceJob: Job? = null
+    var hasReminded = false
+    var hasPlayedResponse = false
+    var isTurnFinished = false
     var resumeJob: Job? = null
     var reconnectJob: Job? = null
     var microphoneJob: Job? = null

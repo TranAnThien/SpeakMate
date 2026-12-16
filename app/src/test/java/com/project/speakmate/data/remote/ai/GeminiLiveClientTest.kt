@@ -24,6 +24,10 @@ class GeminiLiveClientTest {
     companion object {
         private const val BACKLOG_LIMIT_BYTES = 16_384L
         private const val FRAME_LIMIT_BYTES = 524_288
+        private const val START_SIGNAL = "[SESSION_START]"
+        private const val SILENCE_REMINDER = "[USER_SILENT] Speak now in English only."
+        private const val TURN_COMPLETE = """{"serverContent":{"turnComplete":true}}"""
+        private const val MODEL_TURN = """{"serverContent":{"modelTurn":{"parts":[]}}}"""
     }
 
     private val socket = mockk<WebSocket>(relaxed = true)
@@ -56,6 +60,68 @@ class GeminiLiveClientTest {
         GeminiLiveClient(httpClient, "", events::add, failures::add).connect(systemPrompt)
         assertEquals(listOf(CallFailure.CONFIGURATION), failures)
         verify(exactly = 0) { httpClient.newWebSocket(any(), any()) }
+    }
+
+    @Test
+    fun textUsesRealtimeInputWithoutCreatingAnAudioStreamOrOverlappingTurns() {
+        open()
+        assertFalse(client.sendText(START_SIGNAL))
+        assertEquals(1, sent.size)
+        assertNull(client.enableDownlink(generation = 1L, requiresIdleTurn = false))
+        assertTrue(client.sendText(START_SIGNAL))
+        assertTrue(client.isTurnPending.value)
+        assertFalse(client.sendText(START_SIGNAL))
+        client.finishAudioInput()
+        assertEquals(2, sent.size)
+        assertEquals(START_SIGNAL, JSONObject(sent.last()).getJSONObject("realtimeInput").getString("text"))
+        listener.captured.onMessage(socket, "{\"serverContent\":{\"turnComplete\":true}}")
+        assertFalse(client.isTurnPending.value)
+        client.suspendMedia()
+        client.sendText(START_SIGNAL)
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun audibleNoiseWithoutVoiceActivityDoesNotBlockSilenceReminder() {
+        open()
+        val generation = checkNotNull(client.enableAudio())
+        assertNull(client.enableDownlink(generation, requiresIdleTurn = false))
+        assertTrue(client.sendText(START_SIGNAL))
+        listener.captured.onMessage(socket, MODEL_TURN)
+        assertTrue(client.sendAudio(generation = generation, audio = byteArrayOf(1, 2), hasAudibleInput = true))
+        listener.captured.onMessage(socket, TURN_COMPLETE)
+        assertTrue(client.sendAudio(generation = generation, audio = byteArrayOf(1, 2), hasAudibleInput = true))
+        assertTrue(client.sendAudio(generation = generation, audio = byteArrayOf(0, 0), hasAudibleInput = false))
+        assertTrue(client.isTurnPending.value)
+        assertTrue(client.sendText(SILENCE_REMINDER))
+        assertEquals(SILENCE_REMINDER, JSONObject(sent.last()).getJSONObject("realtimeInput").getString("text"))
+        assertFalse(client.sendText(SILENCE_REMINDER))
+        listener.captured.onMessage(socket, TURN_COMPLETE)
+        assertFalse(client.isTurnPending.value)
+    }
+
+    @Test
+    fun confirmedSpeechAndAnUnfinishedAnswerStillBlockReminders() {
+        open()
+        assertNull(client.enableDownlink(generation = 1L, requiresIdleTurn = false))
+        listener.captured.onMessage(socket, """{"voiceActivity":{"type":"ACTIVITY_START"}}""")
+        assertFalse(client.sendText(SILENCE_REMINDER))
+        listener.captured.onMessage(socket, """{"voiceActivity":{"type":"ACTIVITY_END"}}""")
+        assertFalse(client.sendText(SILENCE_REMINDER))
+        listener.captured.onMessage(socket, MODEL_TURN)
+        assertFalse(client.sendText(SILENCE_REMINDER))
+        listener.captured.onMessage(socket, TURN_COMPLETE)
+        assertTrue(client.sendText(SILENCE_REMINDER))
+    }
+
+    @Test
+    fun rejectedTextReportsNetworkFailureOnce() {
+        open()
+        assertNull(client.enableDownlink(generation = 1L, requiresIdleTurn = false))
+        every { socket.send(any<String>()) } returns false
+        assertFalse(client.sendText(START_SIGNAL))
+        assertFalse(client.sendText(START_SIGNAL))
+        assertEquals(listOf(CallFailure.NETWORK), failures)
     }
 
     @Test
