@@ -44,6 +44,9 @@ class CallSessionManagerTest {
         private const val TEST_AUDIO_BYTES = 32_000
         private const val MAX_TRANSCRIPT_CONTENT_LENGTH = 2_000
         private const val SYSTEM_PROMPT = "Act as a barista"
+        private const val START_SIGNAL = "[SESSION_START]"
+        private const val SILENCE_SIGNAL = "[USER_SILENT]"
+        private const val SILENCE_DELAY_MILLIS = 8_000L
     }
 
     @get:Rule val folder = TemporaryFolder()
@@ -415,6 +418,161 @@ class CallSessionManagerTest {
         assertTrue(manager.sessionState.value.isClosed)
         assertEquals(CallFailure.AUDIO, manager.sessionState.value.failure)
         assertEquals(1, media.closeCount)
+    }
+
+    @Test
+    fun openingAndReminderAloneNeverCreateLearnerEvidence() = withManager { manager, attempts ->
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.FREE_PRACTICE)
+        runCurrent()
+        val media = attempts.single()
+        assertTrue(media.sentTexts.isEmpty())
+        media.acknowledgeSetup()
+        media.acknowledgeSetup()
+        runCurrent()
+        assertEquals(listOf(START_SIGNAL), media.sentTexts)
+        media.emitOutputTranscription("Welcome!")
+        media.emitAudio(media.playbackGeneration)
+        media.emitPlayback(isPlaying = true)
+        media.emitTurnComplete()
+        runCurrent()
+        advanceTimeBy(SILENCE_DELAY_MILLIS)
+        runCurrent()
+        assertEquals(listOf(START_SIGNAL), media.sentTexts)
+        media.emitPlayback(isPlaying = false)
+        runCurrent()
+        advanceTimeBy(SILENCE_DELAY_MILLIS - 1)
+        runCurrent()
+        assertEquals(listOf(START_SIGNAL), media.sentTexts)
+        advanceTimeBy(1)
+        runCurrent()
+        val reminder = media.sentTexts.drop(1).single()
+        assertTrue(reminder.startsWith(SILENCE_SIGNAL))
+        assertTrue(reminder.contains("English only"))
+        assertTrue(reminder.contains("two short choices"))
+        playResponse(media)
+        advanceTimeBy(RESPONSE_TIMEOUT_MILLIS)
+        runCurrent()
+        assertEquals(listOf(START_SIGNAL, reminder), media.sentTexts)
+        assertEquals("Welcome!", manager.sessionState.value.transcript.single().content)
+        endAndSettle(manager)
+        assertEquals(CallOutcome.CANCELLED, manager.sessionState.value.outcome)
+    }
+
+    @Test
+    fun trainingWaitsForBothPlaybackAndTurnCompletionAndResetsAfterSpeech() = withManager { manager, attempts ->
+        manager.startCall(SYSTEM_PROMPT, CallActivityType.TRAINING_UNIT)
+        runCurrent()
+        val media = attempts.single()
+        media.acknowledgeSetup()
+        runCurrent()
+        media.emitAudio(media.playbackGeneration)
+        media.emitPlayback(isPlaying = true)
+        media.emitPlayback(isPlaying = false)
+        runCurrent()
+        advanceTimeBy(SILENCE_DELAY_MILLIS)
+        runCurrent()
+        assertEquals(listOf(START_SIGNAL), media.sentTexts)
+        media.emitTurnComplete()
+        advanceTimeBy(SILENCE_DELAY_MILLIS)
+        runCurrent()
+        val reminder = media.sentTexts.drop(1).single()
+        assertTrue(reminder.startsWith(SILENCE_SIGNAL))
+        assertTrue(reminder.contains("English only"))
+        assertTrue(reminder.contains("Do not suggest an answer"))
+        assertFalse(reminder.contains("choices"))
+        speak(media, LONG_SPEECH_MILLIS)
+        playResponse(media)
+        advanceTimeBy(SILENCE_DELAY_MILLIS)
+        runCurrent()
+        assertEquals(listOf(START_SIGNAL, reminder, reminder), media.sentTexts)
+    }
+
+    @Test
+    fun speechOrTranscriptionCancelsThePendingReminder() = withManager { manager, attempts ->
+        val media = startActive(manager, attempts)
+        playResponse(media)
+        advanceTimeBy(SILENCE_DELAY_MILLIS - 1)
+        media.emitSpeechActivity(isSpeaking = true)
+        advanceTimeBy(SILENCE_DELAY_MILLIS)
+        runCurrent()
+        assertEquals(listOf(START_SIGNAL), media.sentTexts)
+        media.emitSpeechActivity(isSpeaking = false)
+        media.emitInputTranscription(text = "Coffee", isFinished = true)
+        runCurrent()
+        playResponse(media)
+        media.emitInputTranscription(text = "Small", isFinished = true)
+        advanceTimeBy(SILENCE_DELAY_MILLIS)
+        runCurrent()
+        assertEquals(listOf(START_SIGNAL), media.sentTexts)
+    }
+
+    @Test
+    fun interruptedPlaybackCannotStartASilenceTimerWhenTheSpeakerStops() = withManager { manager, attempts ->
+        val media = startActive(manager, attempts)
+        media.emitAudio(media.playbackGeneration)
+        media.emitPlayback(isPlaying = true)
+        runCurrent()
+        media.emitInterrupted()
+        media.emitTurnComplete()
+        runCurrent()
+        media.emitPlayback(isPlaying = false)
+        advanceTimeBy(SILENCE_DELAY_MILLIS)
+        runCurrent()
+        assertEquals(listOf(START_SIGNAL), media.sentTexts)
+    }
+
+    @Test
+    fun mutePronunciationAndPausePreventStaleReminders() = withManager { manager, attempts ->
+        val media = startActive(manager, attempts)
+        playResponse(media)
+        manager.toggleMute()
+        advanceTimeBy(SILENCE_DELAY_MILLIS)
+        runCurrent()
+        manager.toggleMute()
+        manager.playPronunciation("Coffee")
+        advanceTimeBy(SILENCE_DELAY_MILLIS)
+        runCurrent()
+        media.finishPronunciation(isSuccess = true)
+        runCurrent()
+        advanceTimeBy(SILENCE_DELAY_MILLIS - 1)
+        manager.setForeground(isForeground = false)
+        runCurrent()
+        manager.setForeground(isForeground = true)
+        manager.resumeCall()
+        advanceTimeBy(SILENCE_DELAY_MILLIS)
+        runCurrent()
+        assertEquals(CallState.ACTIVE, manager.sessionState.value.state)
+        assertEquals(listOf(START_SIGNAL), media.sentTexts)
+    }
+
+    @Test
+    fun assessmentsOpenWithoutAutomaticHints() = withManager { manager, attempts ->
+        val assessments = listOf(
+            CallActivityType.INITIAL_PLACEMENT,
+            CallActivityType.REASSESSMENT,
+            CallActivityType.GOAL_ASSESSMENT
+        )
+        for (activity in assessments) {
+            manager.startCall(SYSTEM_PROMPT, activity)
+            runCurrent()
+            val media = attempts.last()
+            media.acknowledgeSetup()
+            runCurrent()
+            playResponse(media)
+            advanceTimeBy(RESPONSE_TIMEOUT_MILLIS)
+            runCurrent()
+            assertEquals(listOf(START_SIGNAL), media.sentTexts)
+            endAndSettle(manager)
+        }
+    }
+
+    private fun TestScope.playResponse(media: FakeCallSessionMedia) {
+        media.emitAudio(media.playbackGeneration)
+        media.emitPlayback(isPlaying = true)
+        media.emitTurnComplete()
+        runCurrent()
+        media.emitPlayback(isPlaying = false)
+        runCurrent()
     }
 
     @Test
@@ -1158,6 +1316,7 @@ class CallSessionManagerTest {
         assertEquals(CallState.ACTIVE, resumed.state)
         assertEquals(null, resumed.interruption)
         assertEquals(startedAt, resumed.startedAtMillis)
+        assertEquals(listOf(START_SIGNAL), media.sentTexts)
         assertEquals("Hello", resumed.transcript.single().content)
         assertTrue(media.isAudioOpen)
     }

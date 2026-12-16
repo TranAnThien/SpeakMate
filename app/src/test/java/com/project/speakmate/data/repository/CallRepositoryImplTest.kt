@@ -29,6 +29,9 @@ class CallRepositoryImplTest {
         private const val ACTION_STEERING = "create natural situations where each required action could happen"
         private const val TRAINING_HINT = "give one short hint or an example phrase"
         private const val ASSESSMENT_TURNS = "takes at least four turns"
+        private const val START_SIGNAL = "[SESSION_START]"
+        private const val SILENCE_SIGNAL = "[USER_SILENT]"
+        private const val STYLE_RULE = "Apply only the speaking style corresponding to the assigned target level."
     }
 
     private val scenario = Scenario("cafe", "Cafe", "Order a drink", "Act as a barista")
@@ -46,8 +49,17 @@ class CallRepositoryImplTest {
         assertTrue(prompt.startsWith(ROLE_START))
         assertTrue(prompt.contains("${scenario.name}\n${scenario.description}\n${scenario.promptTemplate}\n"))
         assertTrue(prompt.contains("Learner target level: A2."))
+        assertTrue(prompt.contains(STYLE_RULE))
+        assertTrue(prompt.contains("A1 (Beginner):\n- Speak slowly and clearly"))
+        assertTrue(prompt.contains("Pause briefly between meaningful groups of words."))
+        assertTrue(prompt.contains("A2 (Elementary):\n- Speak slightly slower"))
+        assertTrue(prompt.contains("B1 (Intermediate):\n- Speak at a normal conversational pace."))
+        assertTrue(prompt.contains("B2 (Upper Intermediate):\n- Speak at a natural or slightly faster"))
+        assertTrue(prompt.contains("from the very first utterance"))
         assertTrue(prompt.contains("Communicative goal: $GOAL"))
         assertTrue(prompt.contains("Activity: Initial Placement."))
+        assertTrue(prompt.contains(START_SIGNAL))
+        assertFalse(prompt.contains(SILENCE_SIGNAL))
         assertTrue(prompt.contains(ASSESSMENT_TURNS))
         assertTrue(prompt.contains(RESTRICTION))
         assertFalse(prompt.contains(ACTION_STEERING))
@@ -59,10 +71,19 @@ class CallRepositoryImplTest {
         val prompt = getPrompt(CallActivityContext.FreePractice(scenario))
         assertTrue(prompt.startsWith(ROLE_START))
         assertTrue(prompt.contains(scenario.promptTemplate))
-        assertTrue(prompt.endsWith("without explaining grammar."))
+        assertTrue(prompt.contains("without explaining grammar."))
+        assertTrue(prompt.contains("two concrete choices in English"))
+        assertTrue(prompt.contains("English expression in context"))
+        assertFalse(prompt.contains("switch to Vietnamese", ignoreCase = true))
+        assertTrue(prompt.substringAfter("Activity: Free Practice.").contains("RESPOND IN ENGLISH ONLY"))
+        assertTrue(prompt.contains("including hints, examples and questions"))
         assertTrue(prompt.contains("Activity: Free Practice."))
+        assertTrue(prompt.contains(START_SIGNAL))
+        assertTrue(prompt.contains(SILENCE_SIGNAL))
+        assertTrue(prompt.contains("sentence starter"))
         assertFalse(prompt.contains("Communicative goal:"))
         assertFalse(prompt.contains("Learner target level:"))
+        assertFalse(prompt.contains(STYLE_RULE))
         assertFalse(prompt.contains(RESTRICTION))
     }
 
@@ -73,6 +94,12 @@ class CallRepositoryImplTest {
         assertTrue(prompt.contains("Required actions the learner should perform in this conversation:\n- $ACTION_DESCRIPTION"))
         assertFalse(prompt.contains(ACTION_ID))
         assertTrue(prompt.contains("Activity: Guided Roleplay Training Unit."))
+        assertTrue(prompt.contains(START_SIGNAL))
+        assertTrue(prompt.contains(SILENCE_SIGNAL))
+        assertTrue(prompt.contains("two consecutive spoken learner turns"))
+        assertTrue(prompt.contains("RESPOND IN ENGLISH ONLY"))
+        assertFalse(prompt.contains("two concrete choices"))
+        assertFalse(prompt.contains("sentence starter"))
         assertTrue(prompt.contains(TRAINING_HINT))
         assertFalse(prompt.contains(RESTRICTION))
     }
@@ -82,6 +109,8 @@ class CallRepositoryImplTest {
         val prompt = getPrompt(createTraining(TrainingActivity.GoalAssessmentActivity(goalIndex = 0)))
         assertTrue(prompt.contains("- $ACTION_DESCRIPTION"))
         assertTrue(prompt.contains("Activity: Goal Assessment."))
+        assertTrue(prompt.contains(START_SIGNAL))
+        assertFalse(prompt.contains(SILENCE_SIGNAL))
         assertTrue(prompt.contains(ACTION_STEERING))
         assertTrue(prompt.contains(RESTRICTION))
         assertFalse(prompt.contains(TRAINING_HINT))

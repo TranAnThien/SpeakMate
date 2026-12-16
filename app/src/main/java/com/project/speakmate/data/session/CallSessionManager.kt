@@ -10,6 +10,7 @@ import com.project.speakmate.domain.model.CallState
 import com.project.speakmate.domain.model.PronunciationState
 import com.project.speakmate.domain.rules.CallTerminalRules
 import com.project.speakmate.domain.rules.CallTimingRules
+import com.project.speakmate.utils.AppConstant
 import com.project.speakmate.utils.extension.default
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -47,6 +48,13 @@ class CallSessionManager(
     companion object {
         private const val SETUP_TIMEOUT_MILLIS = 15_000L
         private const val RESPONSE_TIMEOUT_MILLIS = 20_000L
+        private const val SILENCE_DELAY_MILLIS = 8_000L
+        private const val FREE_PRACTICE_REMINDER =
+            "${AppConstant.CALL_USER_SILENT} Speak now in English only. Help me answer your last question " +
+                "by offering two short choices that fit the situation. Ask one question, then wait."
+        private const val TRAINING_REMINDER =
+            "${AppConstant.CALL_USER_SILENT} Speak now in English only. Ask your last question in simpler words. " +
+                "Do not suggest an answer."
         private const val PAUSE_TIMEOUT_MILLIS = 30_000L
         private const val RESUME_TURN_TIMEOUT_MILLIS = 4_000L
         private const val RECONNECT_WINDOW_MILLIS = 30_000L
@@ -149,6 +157,7 @@ class CallSessionManager(
                     }
                 }
                 mutableSessionState.update { it.copy(isMuted = isMuted) }
+                updateSilenceTimer(current)
             }
         }
     }
@@ -526,6 +535,7 @@ class CallSessionManager(
     ) {
         if (!canHandleAudio || event.playbackGeneration != current.audioGeneration) return
         if (event.isSpeaking) {
+            onLearnerSpeech(current)
             current.timeoutJob?.cancel()
             current.speechEvidence.startSpeech(nowMillis())
             current.transcript.startUserTurn()
@@ -546,6 +556,7 @@ class CallSessionManager(
 
     private fun handleInputTranscription(current: CallSession, event: GeminiLiveEvent.InputTranscription) {
         if (session === current && mutableSessionState.value.startedAtMillis != null) {
+            if (event.text.isNotBlank() && !current.transcript.hasOpenUserTurn) onLearnerSpeech(current)
             current.speechEvidence.recordUserTranscript(text = event.text, isFinished = event.isFinished)
             publishSpeechEvidence(current)
             current.transcript.appendUserText(event.text, event.isFinished)
@@ -558,6 +569,8 @@ class CallSessionManager(
     private fun handleContent(current: CallSession, content: GeminiLiveEvent.Content) {
         if (content.playbackGeneration != current.audioGeneration) return
         if (content.hasModelTurn) {
+            current.isTurnFinished = false
+            current.silenceJob = current.silenceJob.cancelled()
             current.speechEvidence.recordModelTurn()
             publishSpeechEvidence(current)
             if (!current.transcript.hasOpenAiTurn) current.media.markPlaybackTurn()
@@ -576,6 +589,8 @@ class CallSessionManager(
         if (isTurnEnded) {
             current.timeoutJob?.cancel()
             mutableSessionState.update { it.copy(isProcessing = false) }
+            current.isTurnFinished = true
+            updateSilenceTimer(current)
         } else if (content.hasModelTurn) {
             startTimeout(
                 current = current,
@@ -616,6 +631,8 @@ class CallSessionManager(
                 commands.trySend {
                     if (canOpenAudio(current) && audioGeneration == current.audioGeneration) {
                         mutableSessionState.update { it.copy(isPlaying = isPlaying) }
+                        if (isPlaying) current.hasPlayedResponse = true
+                        updateSilenceTimer(current)
                     }
                 }
             }
@@ -676,6 +693,7 @@ class CallSessionManager(
         if (state.state != CallState.ACTIVE || current.isFinalizing) return
         if (isSilenced) {
             if (state.interruption == CallInterruption.MICROPHONE) return
+            current.silenceJob = current.silenceJob.cancelled()
             current.speechEvidence.endSpeech(nowMillis())
             publishSpeechEvidence(current)
             runMediaOperation(current) {
@@ -701,11 +719,13 @@ class CallSessionManager(
         current.microphoneJob = current.microphoneJob.cancelled()
         mutableSessionState.update { it.copy(interruption = null, hasMicrophoneRecoveryFailed = false) }
         if (shouldSendMicrophone(current)) runMediaOperation(current) { enableUplink(current, uplinkRevision.get()) }
+        updateSilenceTimer(current)
     }
 
     private fun holdCallAudio(current: CallSession) {
         if (mutableSessionState.value.state != CallState.ACTIVE || !canOpenAudio(current)) return
         current.pronunciation.beginHold()
+        current.silenceJob = current.silenceJob.cancelled()
         runSupportOperation {
             current.media.suspendUplink()
             current.media.finishAudioInput()
@@ -721,6 +741,7 @@ class CallSessionManager(
             current.media.setPlaybackPaused(isPaused = false)
             if (shouldSendMicrophone(current)) enableUplink(current, uplinkRevision.get())
         }
+        updateSilenceTimer(current)
     }
 
     private fun cancelPronunciation(current: CallSession) {
@@ -743,7 +764,8 @@ class CallSessionManager(
     }
 
     private fun activate(current: CallSession, audioLevel: StateFlow<Float>, activeAt: Long) {
-        if (mutableSessionState.value.startedAtMillis == null) runSupportOperation { saveActiveMarker(markerOwnerId) }
+        val isFirstActivation = mutableSessionState.value.startedAtMillis == null
+        if (isFirstActivation) runSupportOperation { saveActiveMarker(markerOwnerId) }
         current.timeoutJob?.cancel()
         if (mutableSessionState.value.interruption == CallInterruption.MICROPHONE) {
             current.microphoneJob = current.microphoneJob.cancelled()
@@ -766,6 +788,39 @@ class CallSessionManager(
                 hasMicrophoneRecoveryFailed = false
             )
         }
+        if (isFirstActivation && canOpenAudio(current)) current.media.sendText(AppConstant.CALL_SESSION_START)
+    }
+
+    private fun onLearnerSpeech(current: CallSession) {
+        current.hasReminded = false
+        current.hasPlayedResponse = false
+        current.isTurnFinished = false
+        current.silenceJob = current.silenceJob.cancelled()
+    }
+
+    private fun updateSilenceTimer(current: CallSession) {
+        val reminder = when (current.activityType) {
+            CallActivityType.FREE_PRACTICE -> FREE_PRACTICE_REMINDER
+            CallActivityType.TRAINING_UNIT -> TRAINING_REMINDER
+            else -> return
+        }
+        if (!canRemind(current)) {
+            current.silenceJob = current.silenceJob.cancelled()
+            return
+        }
+        if (current.silenceJob?.isActive == true) return
+        current.silenceJob = current.scope.launch {
+            delay(SILENCE_DELAY_MILLIS)
+            if (!canRemind(current)) return@launch
+            runMediaOperation(current) { current.hasReminded = current.media.sendText(reminder) }
+        }
+    }
+
+    private fun canRemind(current: CallSession): Boolean {
+        val state = mutableSessionState.value
+        return current.isTurnFinished && current.hasPlayedResponse && !current.hasReminded &&
+            state.state == CallState.ACTIVE && !state.isPlaying && !state.isProcessing && !state.isUserSpeaking &&
+            !current.isFinalizing && canOpenAudio(current) && shouldSendMicrophone(current)
     }
 
     private fun pause(current: CallSession, shouldKeepMicrophoneRecovery: Boolean = false) {
@@ -819,6 +874,9 @@ class CallSessionManager(
     }
 
     private fun interruptPlayback(current: CallSession, closeUserTurn: Boolean) {
+        current.silenceJob = current.silenceJob.cancelled()
+        current.hasPlayedResponse = false
+        current.isTurnFinished = false
         val playedRatio = current.media.clearPlayback()
         if (closeUserTurn) current.transcript.interruptOpenTurns(playedRatio)
         else current.transcript.interruptAiTurn(playedRatio)
