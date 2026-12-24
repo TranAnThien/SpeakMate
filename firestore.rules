@@ -1,0 +1,31 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.userId == userId;
+
+      match /practiceAttempts/{attemptId} {
+        allow read, create: if isOwner(userId);
+
+        match /messages/{messageId} {
+          allow read, create: if isOwner(userId);
+        }
+      }
+    }
+
+    match /{collection}/{documentId} {
+      allow read: if request.auth != null && collection in [
+        'assessmentTasks', 'freePractices', 'goal_assessments',
+        'grammar_points', 'scenarios', 'sentence_patterns',
+        'training_goals', 'training_paths', 'training_units', 'vocabularies'
+      ];
+    }
+  }
+}
